@@ -30,7 +30,7 @@ src/
 │   │   ├── OcrScanner.tsx            # 약봉투/진료안내문 카메라 촬영 및 OCR 판독 컴포넌트
 │   │   └── VoiceInputStt.tsx         # 마이크 음성인식(STT) 병원 일정 등록 컴포넌트
 │   │
-│   └── settings/              # [공통 / 보조 영역]
+│   └── settings/              # [설정/공통 전담 브랜치: feat/common-settings]
 │       ├── Settings.tsx              # 글자 크기(보통/크게/아주크게), 알림 소리/진동 설정
 │       ├── UserGuide.tsx             # 어르신 및 자녀를 위한 이용 가이드 (사진 잘 찍는 법)
 │       ├── Faq.tsx                   # 자주 묻는 질문 FAQ (아코디언 토글)
@@ -47,7 +47,7 @@ src/
 
 ### 1단계: 본인의 담당 브랜치로 전환
 
-로컬 저장소에 이미 브랜치 3개가 생성되어 있으므로 아래 명령어로 바로 이동하여 작업을 시작할 수 있습니다.
+로컬 및 원격 저장소(`origin`)에 총 4개의 기능 브랜치가 구성되어 있습니다. 담당 영역에 맞춰 이동하여 작업을 시작할 수 있습니다.
 
 ```bash
 # [개발자 A - 대시보드 및 상세 페이지 전담]
@@ -58,7 +58,15 @@ git checkout feat/dev-b-auth
 
 # [개발자 C - 약/병원 등록 (OCR & STT) 전담]
 git checkout feat/dev-c-register
+
+# [설정 및 보조 페이지 작업 시 - feat/common-settings]
+git checkout feat/common-settings
 ```
+
+> 💡 **3인 팀에서 `feat/common-settings` 작업 방식 안내:**
+> 1. **방안 1 (도메인 연계 - 추천)**: 계정 프로필(`auth`)과 시스템 환경설정(`settings`)의 성격이 유사하므로, **개발자 B**가 본인 인증 작업을 마친 후 `feat/common-settings` 브랜치를 이어받아 작업합니다.
+> 2. **방안 2 (자율 분담)**: A, B, C 세 명 중 **본인의 핵심 작업을 가장 먼저 마친 개발자**가 `feat/common-settings` 브랜치를 체크아웃하여 추가 보조 기능(FAQ, 가이드 등)을 고도화합니다.
+> 3. **독립 격리 머지**: `src/features/settings/` 폴더 역시 A/B/C 폴더와 철저히 분리되어 있으므로, 누가 언제 작업하여 `main`으로 Merge/PR을 올려도 **코드 충돌(Conflict)이 전혀 발생하지 않습니다.**
 
 ---
 

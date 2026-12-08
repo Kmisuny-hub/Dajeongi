@@ -33,9 +33,9 @@ export const App: React.FC = () => {
 
   return (
     <MobileContainer>
-      {/* 3인 개발자 영역 빠른 점검 바 (PC 상단) */}
+      {/* 개발자 영역 빠른 점검 바 (PC 상단) */}
       <div className="bg-slate-100 border-b border-slate-200 px-3 py-1.5 flex items-center justify-between text-[11px] overflow-x-auto no-scrollbar gap-1">
-        <span className="font-bold text-slate-500 flex-shrink-0">개발자 바로가기:</span>
+        <span className="font-bold text-slate-500 flex-shrink-0">개발 바로가기:</span>
         <div className="flex items-center gap-1 flex-shrink-0">
           <button
             onClick={() => setCurrentView('dashboard')}
@@ -66,6 +66,16 @@ export const App: React.FC = () => {
             }`}
           >
             C.등록(OCR/STT)
+          </button>
+          <button
+            onClick={() => setCurrentView('settings')}
+            className={`px-2 py-0.5 rounded-md font-bold transition ${
+              currentView === 'settings' || currentView === 'guide' || currentView === 'faq' || currentView === 'privacy'
+                ? 'bg-orange-500 text-white'
+                : 'bg-white text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            공통.설정
           </button>
         </div>
       </div>
