@@ -1,15 +1,23 @@
 import { useState, useEffect } from 'react';
-import { MedicineItem, HospitalSchedule, SeniorStatus, UserRole, WeeklyComplianceReport } from '../types';
+import {
+  MedicineItem,
+  HospitalSchedule,
+  SeniorStatus,
+  UserRole,
+  WeeklyComplianceReport,
+  AppSettings,
+} from '../types';
 
 const STORAGE_KEYS = {
   ROLE: 'dajeong_user_role',
   SENIOR: 'dajeong_senior_status',
   MEDICINES: 'dajeong_medicines',
   HOSPITALS: 'dajeong_hospital_schedules',
-  ACTIVE_ALARM_ID: 'dajeong_active_alarm_id',
+  SETTINGS: 'dajeong_app_settings',
+  SELECTED_MED: 'dajeong_selected_med_id',
+  SELECTED_HOSP: 'dajeong_selected_hosp_id',
 };
 
-// 기본 초기 데이터
 const INITIAL_SENIOR: SeniorStatus = {
   id: 'senior_01',
   name: '박길순 어르신',
@@ -20,6 +28,10 @@ const INITIAL_SENIOR: SeniorStatus = {
   pairCode: '782914',
   emergencyPhone: '010-8765-4321',
   guardianName: '김민수 (아들)',
+  guardianList: [
+    { id: 'g_1', name: '김민수', relation: '아들', phone: '010-8765-4321' },
+    { id: 'g_2', name: '김다정', relation: '딸', phone: '010-2345-6789' },
+  ],
 };
 
 const INITIAL_MEDICINES: MedicineItem[] = [
@@ -32,10 +44,17 @@ const INITIAL_MEDICINES: MedicineItem[] = [
     isTaken: true,
     takenAt: '08:32',
     pills: ['노란색 원형 알약 1정 (혈압)', '흰색 타원형 1정 (위장보호)'],
-    precautions: '식후 30분, 따뜻한 물과 함께 복용',
-    imageUrl: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=300&q=80',
+    precautions: '식후 30분, 따뜻한 물과 함께 복용. 혈압이 낮아질 수 있으니 갑자기 일어나지 마세요.',
+    imageUrl: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=400&q=80',
     registeredBy: 'SENIOR',
     createdAt: '2026-12-08T08:00:00Z',
+    history: [
+      { date: '12/08', time: '08:32', isTaken: true },
+      { date: '12/07', time: '08:29', isTaken: true },
+      { date: '12/06', time: '08:45', isTaken: true },
+      { date: '12/05', time: '08:30', isTaken: true },
+      { date: '12/04', time: '08:31', isTaken: true },
+    ],
   },
   {
     id: 'med_02',
@@ -45,10 +64,15 @@ const INITIAL_MEDICINES: MedicineItem[] = [
     scheduledTime: '12:30',
     isTaken: false,
     pills: ['갈색 캡슐 1정 (소염진통)', '비타민D 복합정 1정'],
-    precautions: '식사 도중 또는 식사 직후 복용 (위장장애 주의)',
-    imageUrl: 'https://images.unsplash.com/photo-1471864190281-a93a3070b6de?w=300&q=80',
+    precautions: '식사 도중 또는 식사 직후 복용 (빈속 복용 시 속쓰림 주의)',
+    imageUrl: 'https://images.unsplash.com/photo-1471864190281-a93a3070b6de?w=400&q=80',
     registeredBy: 'GUARDIAN',
     createdAt: '2026-12-08T08:00:00Z',
+    history: [
+      { date: '12/07', time: '12:40', isTaken: true },
+      { date: '12/06', time: '12:35', isTaken: true },
+      { date: '12/05', time: '12:30', isTaken: true },
+    ],
   },
   {
     id: 'med_03',
@@ -57,11 +81,15 @@ const INITIAL_MEDICINES: MedicineItem[] = [
     timeSlot: 'DINNER',
     scheduledTime: '18:30',
     isTaken: false,
-    pills: ['작은 흰색 원형 1정 (다이아벡스)'],
-    precautions: '저녁 식사 시작 직전 또는 식후 즉시 복용',
-    imageUrl: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?w=300&q=80',
+    pills: ['작은 흰색 원형 1정 (다이아벡스 500mg)'],
+    precautions: '저녁 식사 시작 직전 또는 식후 즉시 복용 (저혈당 증세 주의)',
+    imageUrl: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?w=400&q=80',
     registeredBy: 'GUARDIAN',
     createdAt: '2026-12-08T08:00:00Z',
+    history: [
+      { date: '12/07', time: '18:35', isTaken: true },
+      { date: '12/06', time: '18:40', isTaken: true },
+    ],
   },
 ];
 
@@ -75,24 +103,33 @@ const INITIAL_HOSPITALS: HospitalSchedule[] = [
     time: '10:30',
     dDay: 7,
     fastingRequired: true,
-    fastingNote: '★주의★ 당일 아침 채혈 검사 예정! 전날 밤 10시 이후 물 포함 절대 금식',
-    memo: '본관 2층 심혈관센터, 진료 전 혈압 측정 필수',
-    guideImageUrl: 'https://images.unsplash.com/photo-1586773860418-d37222d8fce3?w=300&q=80',
+    fastingNote: '★주의★ 당일 아침 채혈 및 심전도 검사 예정! 전날 밤 10시 이후 물 포함 절대 금식',
+    location: '대한외래 지하 2층 순환기내과 진료실 3번',
+    memo: '진료 전 혈압 2회 측정 후 수치 기록지 제출, 이전 복용 약 처방전 지참',
+    guideImageUrl: 'https://images.unsplash.com/photo-1586773860418-d37222d8fce3?w=400&q=80',
     registeredBy: 'SENIOR',
   },
   {
     id: 'hosp_02',
     hospitalName: '다정안과의원',
-    department: '안과 (백내장 경과 관찰)',
+    department: '안과 (백내장 정기 경과 관찰)',
     doctorName: '박서연 원장',
     date: '2026-12-22',
     time: '14:00',
     dDay: 14,
     fastingRequired: false,
-    memo: '안약 처방전 수령 및 시력 검사',
+    location: '다정메디컬빌딩 4층',
+    memo: '안약 처방전 수령 및 안압 검사 예정. 당일 운전 삼가',
     registeredBy: 'GUARDIAN',
   },
 ];
+
+const INITIAL_SETTINGS: AppSettings = {
+  fontSize: 'LARGE',
+  soundEnabled: true,
+  vibrationEnabled: true,
+  highContrast: false,
+};
 
 const INITIAL_WEEKLY_REPORT: WeeklyComplianceReport = {
   weekRange: '12월 2일(월) ~ 12월 8일(일)',
@@ -112,7 +149,6 @@ const INITIAL_WEEKLY_REPORT: WeeklyComplianceReport = {
   ],
 };
 
-// 브라우저 탭 간 동기화를 위한 이벤트 버스
 const STORE_EVENT = 'dajeongi_store_update';
 
 function notifyStoreChange() {
@@ -139,11 +175,19 @@ export function useDajeongStore() {
     return saved ? JSON.parse(saved) : INITIAL_HOSPITALS;
   });
 
-  const [activeAlarmId, setActiveAlarmIdState] = useState<string | null>(() => {
-    return localStorage.getItem(STORAGE_KEYS.ACTIVE_ALARM_ID) || null;
+  const [settings, setSettingsState] = useState<AppSettings>(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+    return saved ? JSON.parse(saved) : INITIAL_SETTINGS;
   });
 
-  // 상태 동기화 구독
+  const [selectedMedicineId, setSelectedMedicineIdState] = useState<string | null>(() => {
+    return localStorage.getItem(STORAGE_KEYS.SELECTED_MED) || null;
+  });
+
+  const [selectedHospitalId, setSelectedHospitalIdState] = useState<string | null>(() => {
+    return localStorage.getItem(STORAGE_KEYS.SELECTED_HOSP) || null;
+  });
+
   useEffect(() => {
     const handleStorage = () => {
       const savedRole = localStorage.getItem(STORAGE_KEYS.ROLE) as UserRole;
@@ -158,8 +202,11 @@ export function useDajeongStore() {
       const savedHosps = localStorage.getItem(STORAGE_KEYS.HOSPITALS);
       if (savedHosps) setHospitalsState(JSON.parse(savedHosps));
 
-      const savedAlarm = localStorage.getItem(STORAGE_KEYS.ACTIVE_ALARM_ID);
-      setActiveAlarmIdState(savedAlarm);
+      const savedSettings = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+      if (savedSettings) setSettingsState(JSON.parse(savedSettings));
+
+      setSelectedMedicineIdState(localStorage.getItem(STORAGE_KEYS.SELECTED_MED));
+      setSelectedHospitalIdState(localStorage.getItem(STORAGE_KEYS.SELECTED_HOSP));
     };
 
     window.addEventListener(STORE_EVENT, handleStorage);
@@ -170,26 +217,29 @@ export function useDajeongStore() {
     };
   }, []);
 
-  // 역할 변경
   const setRole = (newRole: UserRole) => {
     localStorage.setItem(STORAGE_KEYS.ROLE, newRole);
     setRoleState(newRole);
     notifyStoreChange();
   };
 
-  // 복약 완료 체크 / 토글
   const toggleMedicineTaken = (id: string) => {
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    
+    const dateStr = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+
     setMedicinesState((prev) => {
       const next = prev.map((med) => {
         if (med.id === id) {
           const isTaken = !med.isTaken;
+          const updatedHistory = isTaken
+            ? [{ date: dateStr, time: timeStr, isTaken: true }, ...(med.history || [])]
+            : (med.history || []);
           return {
             ...med,
             isTaken,
             takenAt: isTaken ? timeStr : undefined,
+            history: updatedHistory,
           };
         }
         return med;
@@ -197,20 +247,15 @@ export function useDajeongStore() {
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
       return next;
     });
-
-    // 알람이 켜져있었다면 닫기
-    if (activeAlarmId === id) {
-      closeAlarm();
-    }
     notifyStoreChange();
   };
 
-  // 신규 약 추가
   const addMedicine = (item: Omit<MedicineItem, 'id' | 'createdAt'>) => {
     const newItem: MedicineItem = {
       ...item,
       id: `med_${Date.now()}`,
       createdAt: new Date().toISOString(),
+      history: [],
     };
     setMedicinesState((prev) => {
       const next = [newItem, ...prev];
@@ -220,7 +265,6 @@ export function useDajeongStore() {
     notifyStoreChange();
   };
 
-  // 신규 병원 일정 추가
   const addHospitalSchedule = (item: Omit<HospitalSchedule, 'id'>) => {
     const newItem: HospitalSchedule = {
       ...item,
@@ -234,41 +278,59 @@ export function useDajeongStore() {
     notifyStoreChange();
   };
 
-  // 복약 알람 모달 열기/닫기
-  const triggerAlarm = (medicineId: string) => {
-    localStorage.setItem(STORAGE_KEYS.ACTIVE_ALARM_ID, medicineId);
-    setActiveAlarmIdState(medicineId);
+  const selectMedicine = (id: string | null) => {
+    if (id) {
+      localStorage.setItem(STORAGE_KEYS.SELECTED_MED, id);
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.SELECTED_MED);
+    }
+    setSelectedMedicineIdState(id);
     notifyStoreChange();
   };
 
-  const closeAlarm = () => {
-    localStorage.removeItem(STORAGE_KEYS.ACTIVE_ALARM_ID);
-    setActiveAlarmIdState(null);
+  const selectHospital = (id: string | null) => {
+    if (id) {
+      localStorage.setItem(STORAGE_KEYS.SELECTED_HOSP, id);
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.SELECTED_HOSP);
+    }
+    setSelectedHospitalIdState(id);
     notifyStoreChange();
   };
 
-  // 부모님 배터리 상태 모의 업데이트
-  const updateBattery = (level: number, isCharging: boolean) => {
+  const updateSettings = (newSettings: Partial<AppSettings>) => {
+    setSettingsState((prev) => {
+      const next = { ...prev, ...newSettings };
+      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(next));
+      return next;
+    });
+    notifyStoreChange();
+  };
+
+  const updateSeniorProfile = (profile: Partial<SeniorStatus>) => {
     setSeniorState((prev) => {
-      const next = { ...prev, batteryLevel: level, isCharging };
+      const next = { ...prev, ...profile };
       localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(next));
       return next;
     });
     notifyStoreChange();
   };
 
-  // 데이터 초기화 (테스트용)
   const resetToDefault = () => {
     localStorage.setItem(STORAGE_KEYS.ROLE, 'SENIOR');
     localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(INITIAL_SENIOR));
     localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(INITIAL_MEDICINES));
     localStorage.setItem(STORAGE_KEYS.HOSPITALS, JSON.stringify(INITIAL_HOSPITALS));
-    localStorage.removeItem(STORAGE_KEYS.ACTIVE_ALARM_ID);
+    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(INITIAL_SETTINGS));
+    localStorage.removeItem(STORAGE_KEYS.SELECTED_MED);
+    localStorage.removeItem(STORAGE_KEYS.SELECTED_HOSP);
     setRoleState('SENIOR');
     setSeniorState(INITIAL_SENIOR);
     setMedicinesState(INITIAL_MEDICINES);
     setHospitalsState(INITIAL_HOSPITALS);
-    setActiveAlarmIdState(null);
+    setSettingsState(INITIAL_SETTINGS);
+    setSelectedMedicineIdState(null);
+    setSelectedHospitalIdState(null);
     notifyStoreChange();
   };
 
@@ -278,14 +340,17 @@ export function useDajeongStore() {
     senior,
     medicines,
     hospitals,
-    activeAlarmId,
+    settings,
+    selectedMedicineId,
+    selectedHospitalId,
     weeklyReport: INITIAL_WEEKLY_REPORT,
     toggleMedicineTaken,
     addMedicine,
     addHospitalSchedule,
-    triggerAlarm,
-    closeAlarm,
-    updateBattery,
+    selectMedicine,
+    selectHospital,
+    updateSettings,
+    updateSeniorProfile,
     resetToDefault,
   };
 }

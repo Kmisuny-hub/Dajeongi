@@ -10,25 +10,40 @@ import {
   PhoneCall,
   PlusCircle,
   ChevronRight,
-  TrendingUp,
 } from 'lucide-react';
 
-interface GuardianHomeProps {
-  onOpenSchedule: () => void;
-  onOpenReport: () => void;
+interface GuardianDashboardProps {
+  onOpenMedicineDetail: (id: string) => void;
+  onOpenHospitalDetail: (id: string) => void;
+  onOpenRegister: () => void;
 }
 
-export const GuardianHome: React.FC<GuardianHomeProps> = ({ onOpenSchedule, onOpenReport }) => {
-  const { senior, medicines, hospitals, weeklyReport, toggleMedicineTaken } = useDajeongStore();
+export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
+  onOpenMedicineDetail,
+  onOpenHospitalDetail,
+  onOpenRegister,
+}) => {
+  const { senior, medicines, hospitals, toggleMedicineTaken, selectMedicine, selectHospital } =
+    useDajeongStore();
 
   const nextHospital = hospitals[0];
   const takenCount = medicines.filter((m) => m.isTaken).length;
   const totalCount = medicines.length;
   const progressPercent = Math.round((takenCount / (totalCount || 1)) * 100);
 
+  const handleClickMed = (id: string) => {
+    selectMedicine(id);
+    onOpenMedicineDetail(id);
+  };
+
+  const handleClickHospital = (id: string) => {
+    selectHospital(id);
+    onOpenHospitalDetail(id);
+  };
+
   return (
     <div className="p-5 space-y-6">
-      {/* 1. 상단 부모님 상태 모니터링 헤더 (SB-00, SB-02) */}
+      {/* 1. 상단 부모님 상태 모니터링 카드 */}
       <section className="bg-slate-800 text-white rounded-3xl p-5 shadow-lg relative overflow-hidden">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -48,7 +63,7 @@ export const GuardianHome: React.FC<GuardianHomeProps> = ({ onOpenSchedule, onOp
             </div>
           </div>
 
-          {/* 배터리 잔량 카드 (SB-02 핵심 요구사항) */}
+          {/* 배터리 상태 */}
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-slate-700/80 border border-slate-600">
             {senior.isCharging ? (
               <BatteryCharging className="w-4 h-4 text-emerald-400" />
@@ -86,26 +101,7 @@ export const GuardianHome: React.FC<GuardianHomeProps> = ({ onOpenSchedule, onOp
         </div>
       </section>
 
-      {/* 2. 주간 안심 리포트 배너 (SB-03) */}
-      <section
-        onClick={onOpenReport}
-        className="bg-gradient-to-r from-orange-500 to-amber-500 text-white rounded-3xl p-4 shadow-md flex items-center justify-between cursor-pointer active:scale-98 transition"
-      >
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-white/20 rounded-2xl">
-            <TrendingUp className="w-5 h-5 text-white" />
-          </div>
-          <div>
-            <span className="text-xs font-bold text-orange-100">주간 안심 리포트</span>
-            <h4 className="text-sm font-black">
-              이번 주 복약 성공률 <strong className="underline">{weeklyReport.averageRate}%</strong> (목표 90% 달성!)
-            </h4>
-          </div>
-        </div>
-        <ChevronRight className="w-5 h-5 text-white/80" />
-      </section>
-
-      {/* 3. 오늘 부모님 복약 타임라인 */}
+      {/* 2. 오늘 부모님 복약 타임라인 */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-black text-slate-800 flex items-center gap-1.5">
@@ -113,11 +109,11 @@ export const GuardianHome: React.FC<GuardianHomeProps> = ({ onOpenSchedule, onOp
             <span>오늘 복약 타임라인</span>
           </h3>
           <button
-            onClick={onOpenSchedule}
+            onClick={onOpenRegister}
             className="text-xs font-bold text-orange-600 flex items-center gap-1 hover:underline"
           >
             <PlusCircle className="w-3.5 h-3.5" />
-            <span>약 대리 등록</span>
+            <span>일정 대리 등록</span>
           </button>
         </div>
 
@@ -133,9 +129,16 @@ export const GuardianHome: React.FC<GuardianHomeProps> = ({ onOpenSchedule, onOp
                 key={med.id}
                 className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center justify-between gap-3"
               >
-                <div className="flex items-start gap-3">
+                <div
+                  onClick={() => handleClickMed(med.id)}
+                  className="flex items-start gap-3 flex-1 cursor-pointer active:opacity-80"
+                >
                   <button
-                    onClick={() => toggleMedicineTaken(med.id)}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleMedicineTaken(med.id);
+                    }}
                     className={`mt-0.5 p-1 rounded-full transition ${
                       med.isTaken ? 'text-emerald-600' : 'text-slate-300 hover:text-slate-400'
                     }`}
@@ -144,7 +147,7 @@ export const GuardianHome: React.FC<GuardianHomeProps> = ({ onOpenSchedule, onOp
                     <CheckCircle2 className="w-6 h-6" />
                   </button>
 
-                  <div>
+                  <div className="flex-1">
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] font-bold text-slate-500">
                         {timeSlotLabel} • {med.scheduledTime}
@@ -159,7 +162,10 @@ export const GuardianHome: React.FC<GuardianHomeProps> = ({ onOpenSchedule, onOp
                         </span>
                       )}
                     </div>
-                    <h4 className="text-sm font-black text-slate-800 mt-0.5">{med.name}</h4>
+                    <h4 className="text-sm font-black text-slate-800 mt-0.5 flex items-center justify-between">
+                      <span>{med.name}</span>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </h4>
                     <p className="text-[11px] text-slate-400">{med.hospitalName}</p>
                   </div>
                 </div>
@@ -177,9 +183,12 @@ export const GuardianHome: React.FC<GuardianHomeProps> = ({ onOpenSchedule, onOp
         </div>
       </section>
 
-      {/* 4. 다음 병원 일정 모니터링 (금식 지침 동행 확인) */}
+      {/* 3. 다음 병원 방문 예정 모니터링 */}
       {nextHospital && (
-        <section className="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm space-y-3">
+        <section
+          onClick={() => handleClickHospital(nextHospital.id)}
+          className="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm space-y-3 cursor-pointer hover:border-blue-300 transition active:scale-98"
+        >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-blue-600 font-black text-sm">
               <Calendar className="w-4 h-4" />
@@ -191,7 +200,10 @@ export const GuardianHome: React.FC<GuardianHomeProps> = ({ onOpenSchedule, onOp
           </div>
 
           <div>
-            <h4 className="text-base font-black text-slate-800">{nextHospital.hospitalName}</h4>
+            <h4 className="text-base font-black text-slate-800 flex items-center justify-between">
+              <span>{nextHospital.hospitalName}</span>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </h4>
             <p className="text-xs font-bold text-slate-600 mt-0.5">
               {nextHospital.department} ({nextHospital.doctorName})
             </p>
@@ -209,10 +221,14 @@ export const GuardianHome: React.FC<GuardianHomeProps> = ({ onOpenSchedule, onOp
               </div>
             </div>
           )}
+
+          <p className="text-right text-[11px] text-blue-500 font-bold">
+            상세 일정 및 동행 메모 확인 &gt;
+          </p>
         </section>
       )}
 
-      {/* 5. 부모님께 안부 전화 */}
+      {/* 4. 부모님께 안부 전화 */}
       <section className="pt-2">
         <a
           href={`tel:${senior.emergencyPhone}`}

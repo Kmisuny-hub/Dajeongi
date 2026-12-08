@@ -5,44 +5,16 @@
 
 ---
 
-## 📱 프로젝트 핵심 가치 및 특징
+## 👥 3인 협업 개발 역할 분담 및 브랜치 매핑
 
-1. **시니어(고령 사용자) 중심 UX**:
-   - 노안을 고려한 **초대형 글꼴 및 고대비 색상** 체계
-   - 정시 PUSH 알림과 친절한 **어린이/다정이 음성 안내(TTS)**
-   - 복잡한 조작 없는 **원터치 [약 먹었어요] 완료 버튼** (60px 이상 터치 영역)
-   - 약봉투 및 병원 안내문 **사진 촬영 OCR 자동 일정 추출 및 등록**
-   - 위급 시 자녀에게 바로 전화하는 **긴급 SOS 버튼**
+본 프로젝트는 3인의 개발자가 각자의 브랜치에서 독립적으로 개발하고 나중에 `main` 브랜치로 병합할 때 충돌(Conflict)이 발생하지 않도록 기능별 폴더 구조가 분리되어 있습니다.
 
-2. **보호자(자녀) 안심 모니터링**:
-   - 부모님 오늘 **복약 완료 타임라인 실시간 원격 확인**
-   - 부모님 스마트폰 **배터리 잔량 및 방전 예방 모니터링**
-   - 부모님 진료일(D-Day) 및 **채혈 검사 전 금식 지침 리마인드**
-   - 타지에서도 대신 등록해 드리는 **약/병원 일정 대리 등록**
-   - 주간 복약 성공률 통계 및 **주간 안심 리포트**
-
-3. **1:N 가족 연동 시스템**:
-   - 시니어 기기에서 발급된 **6자리 초대코드(Pair Code)** 로 손쉬운 가족 매칭
-
----
-
-## 🛠️ 기술 스택
-
-- **Frontend**: React 19, TypeScript, Vite
-- **Styling**: Tailwind CSS, Pretendard Font
-- **Icons & Effects**: Lucide React, Canvas Confetti
-- **Audio**: Web Speech API (한국어 음성 TTS 안내)
-- **Architecture**: Domain-Driven Feature-Sliced Architecture (3인 병렬 협업 최적화)
-
----
-
-## 👥 3인 협업 개발 가이드
-
-자세한 Git 브랜치 전략 및 역할 분담은 [COLLABORATION.md](file:///c:/Users/MISUN/OneDrive/Desktop/Dajeongi/COLLABORATION.md) 문서를 참고해 주세요.
-
-- `feat/senior-care` (개발자 A): `src/features/senior/` (시니어 홈, 전체화면 알람, 촬영 등록)
-- `feat/guardian-dashboard` (개발자 B): `src/features/guardian/` (보호자 홈, 대리 등록, 주간 리포트)
-- `feat/common-pairing` (개발자 C): `src/features/common/`, `src/store/` (역할 선택, 기기 연동, 코어 스토어)
+| 개발자 | 역할 및 전담 기능 | 담당 디렉토리 | 작업 Git 브랜치 |
+| :--- | :--- | :--- | :--- |
+| **개발자 A** | **홈 대시보드 및 상세 페이지 전담**<br>• 시니어 홈 대시보드 (`SeniorDashboard.tsx`)<br>• 보호자 홈 대시보드 (`GuardianDashboard.tsx`)<br>• 약 상세 페이지 (`MedicineDetail.tsx`)<br>• 병원 진료 일정 상세 페이지 (`HospitalDetail.tsx`) | `src/features/dashboard/` | `feat/dev-a-dashboard` |
+| **개발자 B** | **회원가입, 로그인 및 가족 연동 전담**<br>• 카카오 간편 로그인 & 빠른 로그인 (`Login.tsx`)<br>• 회원가입 및 프로필 설정 (`Signup.tsx`)<br>• 6자리 초대코드 및 1:N 기기 연동 (`Pairing.tsx`)<br>• 계정 및 가족 관리 (`AccountManagement.tsx`) | `src/features/auth/` | `feat/dev-b-auth` |
+| **개발자 C** | **약 및 병원 일정 등록 (OCR/STT) 전담**<br>• 약 등록 (사진 OCR / 직접 입력) (`MedicineRegister.tsx`)<br>• 병원 일정 등록 (사진 OCR / 음성 STT / 직접 입력) (`HospitalRegister.tsx`)<br>• 문서 활자 카메라 스캐너 (`OcrScanner.tsx`)<br>• 마이크 음성인식 말로 등록 (`VoiceInputStt.tsx`) | `src/features/register/` | `feat/dev-c-register` |
+| **공통 영역** | **설정 및 기본 보조 페이지**<br>• 글자 크기, 알림 소리/진동 설정 (`Settings.tsx`)<br>• 이용 가이드 (`UserGuide.tsx`), FAQ (`Faq.tsx`), 개인정보방침 (`PrivacyPolicy.tsx`) | `src/features/settings/`<br>`src/components/`<br>`src/store/` | `main` (공통 베이스) |
 
 ---
 
@@ -55,9 +27,11 @@ npm install
 # 2. 로컬 개발 서버 실행 (기본 포트: 3000)
 npm run dev
 
-# 3. 모바일 기기에서 Wi-Fi로 접속 테스트 시
+# 3. 모바일 기기 접속 테스트
 npm run dev -- --host
 
 # 4. 프로덕션 빌드 검증
 npm run build
 ```
+
+자세한 Git 브랜치 및 Merge 가이드는 [COLLABORATION.md](file:///c:/Users/MISUN/OneDrive/Desktop/Dajeongi/COLLABORATION.md)를 참고해 주세요.
