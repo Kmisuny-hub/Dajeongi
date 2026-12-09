@@ -1,38 +1,56 @@
-import React, { useState } from 'react';
-import { useDajeongStore } from './store/dajeongStore';
+import React, { useState, useEffect } from 'react';
 import { MobileContainer } from './components/MobileContainer';
-import { NavigationBar } from './components/NavigationBar';
-
-// [개발자 A 영역 - Dashboard & Details]
-import { SeniorDashboard } from './features/dashboard/SeniorDashboard';
-import { GuardianDashboard } from './features/dashboard/GuardianDashboard';
-import { MedicineDetail } from './features/dashboard/MedicineDetail';
-import { HospitalDetail } from './features/dashboard/HospitalDetail';
-
-// [개발자 B 영역 - Auth & Pairing]
-import { Login } from './features/auth/Login';
+import { Splash } from './features/auth/Splash';
 import { Signup } from './features/auth/Signup';
-import { Pairing } from './features/auth/Pairing';
-import { AccountManagement } from './features/auth/AccountManagement';
-
-// [개발자 C 영역 - Register]
-import { MedicineRegister } from './features/register/MedicineRegister';
-import { HospitalRegister } from './features/register/HospitalRegister';
-
-// [공통 보조 영역 - Settings & Guide]
-import { Settings } from './features/settings/Settings';
-import { UserGuide } from './features/settings/UserGuide';
-import { Faq } from './features/settings/Faq';
-import { PrivacyPolicy } from './features/settings/PrivacyPolicy';
 
 export const App: React.FC = () => {
-  const { role } = useDajeongStore();
+  // 앱 시작 시 URL에 code 파라미터나 /signup 경로가 있으면 signup 화면으로 즉시 진입
+  const [currentScreen, setCurrentScreen] = useState<'splash' | 'signup'>(() => {
+    if (typeof window !== 'undefined') {
+      const searchParams = new URLSearchParams(window.location.search);
+      const pathname = window.location.pathname;
+      if (pathname.includes('/signup') || searchParams.has('code')) {
+        return 'signup';
+      }
+    }
+    return 'splash';
+  });
+  const [userName, setUserName] = useState<string>('');
 
-  // 현재 화면 상태
-  const [currentView, setCurrentView] = useState<string>('dashboard');
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const searchParams = new URLSearchParams(window.location.search);
+      const pathname = window.location.pathname;
+      if (pathname.includes('/signup') || searchParams.has('code')) {
+        setCurrentScreen('signup');
+      }
+    }
+  }, []);
 
   return (
     <MobileContainer>
+ feat/dev-b-auth
+      <div className="flex-1 bg-slate-50 min-h-full">
+        {currentScreen === 'splash' ? (
+          <Splash
+            onStartWithKakao={(nickname?: string) => {
+              if (nickname) {
+                setUserName(nickname);
+                if (typeof window !== 'undefined') {
+                  sessionStorage.setItem('temp_user_name', nickname);
+                }
+              }
+              setCurrentScreen('signup');
+            }}
+            onStartWithNormal={() => {
+              setUserName('');
+              if (typeof window !== 'undefined') {
+                sessionStorage.removeItem('temp_user_name');
+                localStorage.removeItem('kakao_name');
+              }
+              setCurrentScreen('signup');
+            }}
+
       {/* 개발자 영역 빠른 점검 바 (PC 상단) */}
       <div className="bg-slate-100 border-b border-slate-200 px-3 py-1.5 flex items-center justify-between text-[11px] overflow-x-auto no-scrollbar gap-1">
         <span className="font-bold text-slate-500 flex-shrink-0">개발 바로가기:</span>
@@ -114,147 +132,24 @@ export const App: React.FC = () => {
           <Login
             onSuccess={() => setCurrentView('dashboard')}
             onGoSignup={() => setCurrentView('signup')}
+ main
           />
-        )}
-        {currentView === 'signup' && (
+        ) : (
           <Signup
-            onBack={() => setCurrentView('login')}
-            onSuccess={() => setCurrentView('dashboard')}
+            initialName={userName}
+            onBack={() => {
+              // 회원가입 화면에서 뒤로가기 시 URL 정리 및 스플래시 화면 복귀
+              if (typeof window !== 'undefined') {
+                window.history.replaceState({}, '', '/');
+              }
+              setCurrentScreen('splash');
+            }}
+            onSuccess={() => {
+              console.log('회원가입 완료');
+            }}
           />
-        )}
-        {currentView === 'pairing' && <Pairing />}
-        {currentView === 'account' && (
-          <AccountManagement
-            onGoLogin={() => setCurrentView('login')}
-            onGoPairing={() => setCurrentView('pairing')}
-          />
-        )}
-
-        {/* [개발자 C: 약 / 병원 일정 등록 (OCR & STT)] */}
-        {currentView === 'register_medicine' && (
-          <div className="space-y-4">
-            <MedicineRegister
-              onBack={() => setCurrentView('dashboard')}
-              onSuccess={() => setCurrentView('dashboard')}
-            />
-            <div className="px-5 pb-6">
-              <button
-                onClick={() => setCurrentView('register_hospital')}
-                className="w-full py-2.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 font-bold text-xs hover:bg-blue-100 transition"
-              >
-                + 병원 방문 일정 등록하러 가기
-              </button>
-            </div>
-          </div>
-        )}
-        {currentView === 'register_hospital' && (
-          <div className="space-y-4">
-            <HospitalRegister
-              onBack={() => setCurrentView('dashboard')}
-              onSuccess={() => setCurrentView('dashboard')}
-            />
-            <div className="px-5 pb-6">
-              <button
-                onClick={() => setCurrentView('register_medicine')}
-                className="w-full py-2.5 rounded-xl border border-orange-200 bg-orange-50 text-orange-700 font-bold text-xs hover:bg-orange-100 transition"
-              >
-                + 약 복용 일정 등록하러 가기
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* [공통 보조 영역: 설정, 가이드, FAQ, 개인정보] */}
-        {currentView === 'settings' && (
-          <div className="space-y-4">
-            <Settings />
-            <div className="px-6 space-y-2">
-              <button
-                onClick={() => setCurrentView('guide')}
-                className="w-full py-3 px-4 bg-white rounded-2xl border border-slate-200 text-xs font-bold text-slate-700 flex justify-between items-center hover:bg-slate-50 shadow-sm"
-              >
-                <span>📖 다정이 이용 가이드 (사진 잘 찍는 법)</span>
-                <span>&gt;</span>
-              </button>
-              <button
-                onClick={() => setCurrentView('faq')}
-                className="w-full py-3 px-4 bg-white rounded-2xl border border-slate-200 text-xs font-bold text-slate-700 flex justify-between items-center hover:bg-slate-50 shadow-sm"
-              >
-                <span>❓ 자주 묻는 질문 (FAQ)</span>
-                <span>&gt;</span>
-              </button>
-              <button
-                onClick={() => setCurrentView('privacy')}
-                className="w-full py-3 px-4 bg-white rounded-2xl border border-slate-200 text-xs font-bold text-slate-700 flex justify-between items-center hover:bg-slate-50 shadow-sm"
-              >
-                <span>🔒 개인정보 및 건강정보 처리방침</span>
-                <span>&gt;</span>
-              </button>
-              <button
-                onClick={() => setCurrentView('account')}
-                className="w-full py-3 px-4 bg-white rounded-2xl border border-slate-200 text-xs font-bold text-slate-700 flex justify-between items-center hover:bg-slate-50 shadow-sm"
-              >
-                <span>👤 계정 및 가족 연결 관리</span>
-                <span>&gt;</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {currentView === 'guide' && (
-          <div className="space-y-4">
-            <UserGuide />
-            <div className="px-6 pb-6">
-              <button
-                onClick={() => setCurrentView('settings')}
-                className="w-full py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs"
-              >
-                설정 메뉴로 돌아가기
-              </button>
-            </div>
-          </div>
-        )}
-
-        {currentView === 'faq' && (
-          <div className="space-y-4">
-            <Faq />
-            <div className="px-6 pb-6">
-              <button
-                onClick={() => setCurrentView('settings')}
-                className="w-full py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs"
-              >
-                설정 메뉴로 돌아가기
-              </button>
-            </div>
-          </div>
-        )}
-
-        {currentView === 'privacy' && (
-          <div className="space-y-4">
-            <PrivacyPolicy />
-            <div className="px-6 pb-6">
-              <button
-                onClick={() => setCurrentView('settings')}
-                className="w-full py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs"
-              >
-                설정 메뉴로 돌아가기
-              </button>
-            </div>
-          </div>
         )}
       </div>
-
-      {/* 하단 고정 내비게이션 바 */}
-      <NavigationBar
-        role={role}
-        currentTab={currentView.includes('dashboard') ? 'dashboard' : currentView}
-        onTabChange={(tab) => {
-          if (tab === 'dashboard') setCurrentView('dashboard');
-          else if (tab === 'pairing') setCurrentView('pairing');
-          else if (tab === 'settings') setCurrentView('settings');
-        }}
-        onOpenRegister={() => setCurrentView('register_medicine')}
-      />
     </MobileContainer>
   );
 };

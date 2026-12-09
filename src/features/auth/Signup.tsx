@@ -1,162 +1,769 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useDajeongStore } from '../../store/dajeongStore';
 import { UserRole } from '../../types';
-import { ArrowLeft, Check, UserCheck, ShieldCheck } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  UserCheck,
+  ShieldCheck,
+  Copy,
+  CheckCircle2,
+  Share2,
+  Heart,
+} from 'lucide-react';
+import confetti from 'canvas-confetti';
 
 interface SignupProps {
-  onBack: () => void;
-  onSuccess: () => void;
+  initialName?: string;
+  onBack?: () => void;
+  onSuccess?: () => void;
 }
 
-export const Signup: React.FC<SignupProps> = ({ onBack, onSuccess }) => {
+// 휴대폰 앞 3자리 허용 유효 접두사 목록
+const VALID_PHONE_PREFIXES = ['010', '011', '016', '017', '018', '019'];
+
+// =====================================================================
+// 회원가입 컴포넌트 (B 영역 단독 전담 - 1단계 원스톱 통합)
+// =====================================================================
+export const Signup: React.FC<SignupProps> = ({
+  initialName,
+  onBack,
+  onSuccess,
+}) => {
   const { setRole, updateSeniorProfile } = useDajeongStore();
 
-  const [role, setSelectedRole] = useState<UserRole>('SENIOR');
-  const [name, setName] = useState('');
-  const [age, setAge] = useState('72');
-  const [phone, setPhone] = useState('010-1234-5678');
-  const [guardianName, setGuardianName] = useState('김민수 (아들)');
-  const [emergencyPhone, setEmergencyPhone] = useState('010-8765-4321');
+  // 현재 연도 (미래 연도 검증용: 2026)
+  const currentYear = new Date().getFullYear();
 
+  // 역할 선택 (시니어: 부모님 전용, 자녀: 보호자 전용)
+  const [selectedRole, setSelectedRole] = useState<UserRole>('SENIOR');
+
+  // 공통 필수 입력 필드 (카카오 로그인 닉네임 temp_user_name 또는 인가 코드 바인딩)
+  const [name, setName] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const searchParams = new URLSearchParams(window.location.search);
+      if (searchParams.has('code')) {
+        return sessionStorage.getItem('temp_user_name') || '카카오 사용자';
+      }
+      return (
+        sessionStorage.getItem('temp_user_name') ||
+        initialName ||
+        localStorage.getItem('kakao_name') ||
+        ''
+      );
+    }
+    return initialName || '';
+  });
+
+  // 카카오 인가 코드(?code=...) 감지 시 프로필 조회 또는 우회 바인딩
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const searchParams = new URLSearchParams(window.location.search);
+    const authCode = searchParams.get('code');
+
+    if (authCode) {
+      const existingName = sessionStorage.getItem('temp_user_name');
+      if (existingName) {
+        setName(existingName);
+        return;
+      }
+
+      // 인가 코드가 있으면 카카오 토큰 발급 및 사용자 프로필 조회 시도
+      const fetchKakaoUser = async () => {
+        try {
+          const redirectUri = `${window.location.origin}/signup`;
+          const bodyParams = new URLSearchParams({
+            grant_type: 'authorization_code',
+            client_id: '2d4ee7a10df45ce9a3e6c44f060f19f7',
+            redirect_uri: redirectUri,
+            code: authCode,
+          });
+
+          const tokenRes = await fetch('https://kauth.kakao.com/oauth/token', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8',
+            },
+            body: bodyParams.toString(),
+          });
+
+          if (tokenRes.ok) {
+            const tokenData = await tokenRes.json();
+            if (tokenData.access_token && window.Kakao) {
+              if (!window.Kakao.isInitialized()) {
+                window.Kakao.init('2d4ee7a10df45ce9a3e6c44f060f19f7');
+              }
+              if (window.Kakao.Auth && typeof window.Kakao.Auth.setAccessToken === 'function') {
+                window.Kakao.Auth.setAccessToken(tokenData.access_token);
+              }
+              if (window.Kakao.API && typeof window.Kakao.API.request === 'function') {
+                window.Kakao.API.request({
+                  url: '/v2/user/me',
+                  success: (res: any) => {
+                    const nickname = res?.kakao_account?.profile?.nickname || '카카오 사용자';
+                    sessionStorage.setItem('temp_user_name', nickname);
+                    setName(nickname);
+                  },
+                  fail: () => {
+                    const fallback = '카카오 사용자';
+                    sessionStorage.setItem('temp_user_name', fallback);
+                    setName(fallback);
+                  },
+                });
+                return;
+              }
+            }
+          }
+        } catch (e) {
+          console.warn('카카오 인가 코드 처리 중 예외 발생, 우회 세팅을 적용합니다:', e);
+        }
+
+        // 백엔드 프록시가 없는 단독 프론트엔드 환경 시 우회 닉네임 자동 세팅
+        const fallbackName = sessionStorage.getItem('temp_user_name') || '카카오 사용자';
+        sessionStorage.setItem('temp_user_name', fallbackName);
+        setName(fallbackName);
+      };
+
+      fetchKakaoUser();
+    } else {
+      const savedName =
+        sessionStorage.getItem('temp_user_name') ||
+        initialName ||
+        localStorage.getItem('kakao_name');
+      if (savedName) {
+        setName(savedName);
+      }
+    }
+  }, [initialName]);
+  const [birthDate, setBirthDate] = useState(''); // 자동 하이픈 (YYYY-MM-DD)
+  const [phone, setPhone] = useState(''); // 자동 하이픈 (010-XXXX-XXXX)
+
+  // 인라인 에러 상태 (생년월일 & 휴대폰 번호)
+  const [birthDateError, setBirthDateError] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+
+  // 시니어 전용 발급 초대코드 (페이지 진입 시 6자리 난수 자동 생성)
+  const [seniorPairCode, setSeniorPairCode] = useState('482910');
+  const [isCopied, setIsCopied] = useState(false);
+
+  // 자녀 전용: 부모님 6자리 초대코드 입력 필드
+  const [parentInviteCode, setParentInviteCode] = useState('');
+
+  // 가입 완료 팝업 모달 상태
+  const [showCompleteModal, setShowCompleteModal] = useState(false);
+
+  // 다정한 토스트 안내 메시지 상태
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (message: string) => {
+    setToastMessage(message);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === message ? null : prev));
+    }, 3000);
+  };
+
+  // [초대코드 자동 생성 규칙]: 페이지 진입 시 고유한 6자리 난수 즉시 생성
+  useEffect(() => {
+    const randomCode = Math.floor(100000 + Math.random() * 900000).toString();
+    setSeniorPairCode(randomCode);
+  }, []);
+
+  // 축하 폭죽 연출 및 완료 팝업 노출
+  const triggerSuccessPopup = () => {
+    setShowCompleteModal(true);
+    try {
+      confetti({
+        particleCount: 60,
+        spread: 60,
+        origin: { y: 0.6 },
+      });
+    } catch {
+      // confetti fallback
+    }
+  };
+
+  // =====================================================================
+  // [1 & 2. 생년월일 인라인 에러 검증 및 자동 포맷터 (alert 제거)]
+  // - 년도(앞 4자리): 미래 날짜 시 "현재 연도(2026년) 이하로 입력해 주세요."
+  // - 월(5~6자리): 01 ~ 12 범위 제어
+  // - 일(7~8자리): 01 ~ 31 범위 제어
+  // =====================================================================
+  const handleBirthDateChange = (val: string) => {
+    const rawNums = val.replace(/\D/g, '').slice(0, 8);
+    let error: string | null = null;
+
+    // 년도 검증 (4자리 이상 입력 시)
+    if (rawNums.length >= 4) {
+      const year = parseInt(rawNums.slice(0, 4), 10);
+      if (year > currentYear) {
+        error = `현재 연도(${currentYear}년) 이하로 입력해 주세요.`;
+      }
+    }
+
+    // 월 검증 (5~6자리 입력 시)
+    if (!error && rawNums.length >= 5) {
+      const firstMonthDigit = rawNums[4];
+      if (firstMonthDigit !== '0' && firstMonthDigit !== '1') {
+        error = '월은 01부터 12 사이의 숫자만 입력 가능합니다.';
+      }
+    }
+    if (!error && rawNums.length >= 6) {
+      const month = parseInt(rawNums.slice(4, 6), 10);
+      if (month < 1 || month > 12) {
+        error = '월은 01부터 12 사이의 숫자만 입력 가능합니다.';
+      }
+    }
+
+    // 일 검증 (7~8자리 입력 시)
+    if (!error && rawNums.length >= 7) {
+      const firstDayDigit = rawNums[6];
+      if (!['0', '1', '2', '3'].includes(firstDayDigit)) {
+        error = '일은 01부터 31 사이의 숫자만 입력 가능합니다.';
+      }
+    }
+    if (!error && rawNums.length === 8) {
+      const day = parseInt(rawNums.slice(6, 8), 10);
+      if (day < 1 || day > 31) {
+        error = '일은 01부터 31 사이의 숫자만 입력 가능합니다.';
+      }
+    }
+
+    setBirthDateError(error);
+
+    // 자동 하이픈 포맷팅 (YYYY-MM-DD)
+    let formatted = rawNums;
+    if (rawNums.length > 4 && rawNums.length <= 6) {
+      formatted = `${rawNums.slice(0, 4)}-${rawNums.slice(4)}`;
+    } else if (rawNums.length > 6) {
+      formatted = `${rawNums.slice(0, 4)}-${rawNums.slice(4, 6)}-${rawNums.slice(6)}`;
+    }
+
+    setBirthDate(formatted);
+  };
+
+  // =====================================================================
+  // [휴대폰 번호 인라인 에러 검증 및 자동 포맷터]
+  // - 맨 앞 3자리: 010, 011, 016, 017, 018, 019 강제 체크
+  // - 자동 하이픈: 010-XXXX-XXXX 포맷팅
+  // =====================================================================
+  const handlePhoneChange = (val: string) => {
+    const rawNums = val.replace(/\D/g, '').slice(0, 11);
+
+    // 3자리 이상 입력되었을 때 앞 3자리 접두사 검증
+    if (rawNums.length >= 3) {
+      const prefix = rawNums.slice(0, 3);
+      if (!VALID_PHONE_PREFIXES.includes(prefix)) {
+        setPhoneError('휴대폰 번호는 010, 011, 016, 017, 018, 019로 시작해야 합니다.');
+      } else {
+        setPhoneError(null);
+      }
+    } else {
+      setPhoneError(null);
+    }
+
+    // 자동 하이픈 포맷팅
+    let formatted = rawNums;
+    if (rawNums.length <= 3) {
+      formatted = rawNums;
+    } else if (rawNums.length <= 7) {
+      formatted = `${rawNums.slice(0, 3)}-${rawNums.slice(3)}`;
+    } else {
+      formatted = `${rawNums.slice(0, 3)}-${rawNums.slice(3, 7)}-${rawNums.slice(7)}`;
+    }
+
+    setPhone(formatted);
+  };
+
+  // =====================================================================
+  // 유효성 상태 검증 (버튼 활성화/비활성화 판단용)
+  // =====================================================================
+  const cleanPhone = phone.replace(/\D/g, '');
+  const isPhonePrefixValid =
+    cleanPhone.length >= 3 && VALID_PHONE_PREFIXES.includes(cleanPhone.slice(0, 3));
+  const isPhoneValid = cleanPhone.length >= 10 && isPhonePrefixValid;
+
+  // 전체 제출 버튼 비활성화 여부:
+  // 휴대폰 번호 접두사 오류 또는 생년월일 에러가 존재할 경우 비활성화
+  const isSubmitDisabled =
+    (cleanPhone.length > 0 && !isPhonePrefixValid) || !!birthDateError || !!phoneError;
+
+  // =====================================================================
+  // 폼 제출 핸들러 (1페이지 원스톱 처리)
+  // =====================================================================
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
 
-    setRole(role);
-    if (role === 'SENIOR') {
-      updateSeniorProfile({
-        name,
-        age: parseInt(age) || 72,
-        guardianName,
-        emergencyPhone,
-      });
+    // 1. 이름 검증
+    if (!name.trim()) {
+      alert('이름을 입력해 주세요.');
+      return;
     }
-    onSuccess();
+
+    // 2. 생년월일 8자리 완성 및 유효성 검증
+    const cleanBirth = birthDate.replace(/\D/g, '');
+    if (cleanBirth.length !== 8) {
+      setBirthDateError('생년월일 8자리를 정확히 입력해 주세요. (예 : 1954-10-25)');
+      return;
+    }
+    if (birthDateError) {
+      return;
+    }
+
+    // 3. 휴대폰 번호 유효성 검증
+    if (!isPhoneValid) {
+      setPhoneError('휴대폰 번호는 010, 011, 016, 017, 018, 019로 시작해야 합니다.');
+      return;
+    }
+
+    // 4. 역할별 분기 처리
+    if (selectedRole === 'SENIOR') {
+      // [시니어 모드]: 1페이지에서 즉시 완료
+      setRole('SENIOR');
+      updateSeniorProfile({
+        name: name.trim(),
+        pairCode: seniorPairCode,
+      });
+      triggerSuccessPopup();
+    } else {
+      // [자녀 모드]: 부모님 6자리 초대코드 입력 검증 후 즉시 완료
+      const cleanCode = parentInviteCode.replace(/\D/g, '');
+      if (cleanCode.length !== 6) {
+        alert('부모님의 6자리 초대코드를 입력해 주세요.');
+        return;
+      }
+
+      setRole('GUARDIAN');
+      updateSeniorProfile({
+        guardianName: name.trim(),
+      });
+      triggerSuccessPopup();
+    }
+  };
+
+  // 초대코드 복사 핸들러
+  const handleCopyCode = () => {
+    navigator.clipboard?.writeText(seniorPairCode);
+    setIsCopied(true);
+    setTimeout(() => setIsCopied(false), 2000);
+  };
+
+  // 자녀 전용: [부모님께 코드 요청] 클릭 시 클립보드 자동 복사 및 다정한 토스트 안내
+  const handleRequestInviteCode = async () => {
+    const templateMessage =
+      "[다정이] 엄마/아빠, 다정이 앱 화면에 보이는 '6자리 초대코드'를 나한테 알려줘! 바로 연동해 줄게 🧡";
+
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(templateMessage);
+      } else {
+        // 클립보드 API 미지원 환경 fallback
+        const textArea = document.createElement('textarea');
+        textArea.value = templateMessage;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        textArea.style.top = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+      }
+
+      showToast(
+        '요청 문구가 복사되었습니다! 카카오톡이나 문자메시지에 붙여넣어 부모님께 보내보세요. 🧡'
+      );
+    } catch (err) {
+      console.error('클립보드 복사 실패:', err);
+      showToast(
+        '요청 문구가 복사되었습니다! 카카오톡이나 문자메시지에 붙여넣어 부모님께 보내보세요. 🧡'
+      );
+    }
+  };
+
+  // 가입 완료 팝업 "시작하기" 버튼 클릭 시 (사용자 데이터 최종 저장 후 홈 이동)
+  const handleFinishModal = () => {
+    const userInfo = {
+      name: name.trim(),
+      birthDate: birthDate,
+      phone: phone,
+      role: selectedRole,
+      pairCode: selectedRole === 'SENIOR' ? seniorPairCode : parentInviteCode,
+      createdAt: new Date().toISOString(),
+    };
+
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('user_info', JSON.stringify(userInfo));
+      sessionStorage.removeItem('temp_user_name');
+      localStorage.removeItem('kakao_name');
+    }
+
+    setShowCompleteModal(false);
+    alert('개발자 A가 만든 홈 화면으로 이동합니다');
+    console.log('개발자 A가 만든 홈 화면으로 이동합니다', userInfo);
+    if (onSuccess) {
+      onSuccess();
+    }
   };
 
   return (
-    <div className="p-6 space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between">
+    <div className="min-h-full bg-slate-50 flex flex-col justify-between animate-fade-in relative pb-8">
+      {/* ========================================================
+          [헤더 영역: 뒤로가기 화살표(←)와 "회원가입" 타이틀 상단 고정]
+          ======================================================== */}
+      <div className="p-4 bg-white border-b border-slate-200 sticky top-0 z-20 flex items-center justify-between">
         <button
-          onClick={onBack}
+          type="button"
+          onClick={() => {
+            if (onBack) {
+              onBack();
+            } else {
+              alert('로그인 화면으로 이동합니다');
+            }
+          }}
           className="p-2 -ml-2 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95 transition"
+          aria-label="이전"
         >
           <ArrowLeft className="w-6 h-6" />
         </button>
-        <h2 className="text-lg font-black text-slate-800">다정이 회원가입</h2>
-        <div className="w-6" />
+
+        <h2 className="text-base font-black text-slate-800">회원가입</h2>
+        <div className="w-8" />
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-5">
-        {/* 1. 역할 선택 (SA-01) */}
-        <div>
-          <label className="block text-xs font-black text-slate-700 mb-2">
-            본인의 역할을 선택해 주세요
-          </label>
+      {/* 메인 콘텐츠 영역 (1페이지 원스톱 통합 화면) */}
+      <div className="flex-1 p-5 space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-6 animate-fade-in">
+          {/* 상단 타이틀 */}
+          <div className="text-center pt-1">
+            <h3 className="text-xl font-black text-slate-900 leading-tight">
+              어떤 분이 사용하시나요?
+            </h3>
+            <p className="text-xs text-slate-500 mt-1">
+              역할을 선택하고 가입 정보를 입력해 주세요.
+            </p>
+          </div>
+
+          {/* 역할 선택 카드 (시니어 / 자녀) */}
           <div className="grid grid-cols-2 gap-3">
+            {/* 좌측: 시니어 (부모님 전용) */}
             <button
               type="button"
               onClick={() => setSelectedRole('SENIOR')}
-              className={`p-3.5 rounded-2xl border-2 text-center transition active:scale-95 ${
-                role === 'SENIOR'
-                  ? 'border-orange-500 bg-orange-50 font-black text-orange-700'
-                  : 'border-slate-200 bg-white text-slate-600'
+              className={`p-4 rounded-3xl border-2 text-center transition active:scale-95 relative flex flex-col items-center justify-center gap-2 ${
+                selectedRole === 'SENIOR'
+                  ? 'border-orange-500 bg-orange-50/90 shadow-sm'
+                  : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
-              <UserCheck className="w-6 h-6 mx-auto mb-1 text-orange-500" />
-              <span className="text-xs">어르신 (시니어)</span>
+              <div
+                className={`p-3 rounded-2xl ${
+                  selectedRole === 'SENIOR'
+                    ? 'bg-orange-500 text-white'
+                    : 'bg-slate-100 text-slate-500'
+                }`}
+              >
+                <UserCheck className="w-7 h-7" />
+              </div>
+              <div>
+                <span className="text-sm font-black text-slate-900 block">
+                  시니어
+                </span>
+                <span className="text-[11px] text-orange-600 font-bold">
+                  부모님 전용
+                </span>
+              </div>
+              {selectedRole === 'SENIOR' && (
+                <div className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-orange-500 text-white flex items-center justify-center">
+                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                </div>
+              )}
             </button>
 
+            {/* 우측: 자녀 (보호자 전용) */}
             <button
               type="button"
               onClick={() => setSelectedRole('GUARDIAN')}
-              className={`p-3.5 rounded-2xl border-2 text-center transition active:scale-95 ${
-                role === 'GUARDIAN'
-                  ? 'border-orange-500 bg-orange-50 font-black text-orange-700'
-                  : 'border-slate-200 bg-white text-slate-600'
+              className={`p-4 rounded-3xl border-2 text-center transition active:scale-95 relative flex flex-col items-center justify-center gap-2 ${
+                selectedRole === 'GUARDIAN'
+                  ? 'border-orange-500 bg-orange-50/90 shadow-sm'
+                  : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
-              <ShieldCheck className="w-6 h-6 mx-auto mb-1 text-slate-700" />
-              <span className="text-xs">보호자 (자녀)</span>
+              <div
+                className={`p-3 rounded-2xl ${
+                  selectedRole === 'GUARDIAN'
+                    ? 'bg-orange-500 text-white'
+                    : 'bg-slate-100 text-slate-500'
+                }`}
+              >
+                <ShieldCheck className="w-7 h-7" />
+              </div>
+              <div>
+                <span className="text-sm font-black text-slate-900 block">
+                  자녀
+                </span>
+                <span className="text-[11px] text-orange-600 font-bold">
+                  보호자 전용
+                </span>
+              </div>
+              {selectedRole === 'GUARDIAN' && (
+                <div className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-orange-500 text-white flex items-center justify-center">
+                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                </div>
+              )}
             </button>
           </div>
-        </div>
 
-        {/* 2. 기본 정보 입력 */}
-        <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">성함</label>
-          <input
-            type="text"
-            placeholder="예: 박길순"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold focus:border-orange-500 focus:outline-none"
-          />
-        </div>
-
-        {role === 'SENIOR' && (
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">연령</label>
-            <input
-              type="number"
-              placeholder="예: 72"
-              value={age}
-              onChange={(e) => setAge(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold focus:border-orange-500 focus:outline-none"
-            />
-          </div>
-        )}
-
-        <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">휴대폰 번호</label>
-          <input
-            type="tel"
-            placeholder="010-0000-0000"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-orange-500 focus:outline-none"
-          />
-        </div>
-
-        {role === 'SENIOR' && (
-          <div className="p-4 bg-orange-50/70 rounded-2xl border border-orange-200 space-y-3">
-            <span className="text-xs font-black text-orange-900 block">
-              보호자(자녀) 및 비상연락처 설정
-            </span>
+          {/* ========================================================
+              [입력 폼 영역: 플레이스홀더 스타일 100% 통일]
+              순서: [이름 *] ➔ [생년월일 *] ➔ [휴대폰 번호 *] ➔ [초대코드]
+              ======================================================== */}
+          <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm space-y-4">
+            {/* 1. 이름 필드 */}
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                보호자 성함 (관계)
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-black text-slate-800">
+                  이름 <span className="text-orange-500">*</span>
+                </label>
+                {typeof window !== 'undefined' &&
+                  (sessionStorage.getItem('temp_user_name') ||
+                    localStorage.getItem('kakao_name') ||
+                    new URLSearchParams(window.location.search).has('code')) && (
+                  <span className="text-[10px] font-black text-[#191919] bg-[#FEE500] px-2 py-0.5 rounded-full">
+                    카카오 연동됨
+                  </span>
+                )}
+              </div>
               <input
                 type="text"
-                value={guardianName}
-                onChange={(e) => setGuardianName(e.target.value)}
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none"
+                placeholder={
+                  selectedRole === 'SENIOR'
+                    ? '부모님 성함 (예: 박길순)'
+                    : '자녀분 성함 (예: 김민수)'
+                }
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 text-sm font-bold focus:border-orange-500 focus:outline-none bg-slate-50/50 font-sans placeholder:font-sans placeholder:text-sm placeholder:font-bold placeholder:text-slate-400"
               />
             </div>
+
+            {/* 2. 생년월일 (8자리) 필드 - 인라인 에러 및 통일된 플레이스홀더 */}
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                긴급 SOS 통화 번호
+              <label className="block text-xs font-black text-slate-800 mb-1.5">
+                생년월일 (8자리) <span className="text-orange-500">*</span>
               </label>
               <input
                 type="tel"
-                value={emergencyPhone}
-                onChange={(e) => setEmergencyPhone(e.target.value)}
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none"
+                inputMode="numeric"
+                maxLength={10}
+                placeholder="예 : 1954-10-25"
+                value={birthDate}
+                onChange={(e) => handleBirthDateChange(e.target.value)}
+                className={`w-full px-4 py-3 rounded-2xl border-2 text-sm font-bold focus:outline-none bg-slate-50/50 transition font-sans placeholder:font-sans placeholder:text-sm placeholder:font-bold placeholder:text-slate-400 ${
+                  birthDateError
+                    ? 'border-rose-400 focus:border-rose-500'
+                    : 'border-slate-200 focus:border-orange-500'
+                }`}
               />
+              {birthDateError && (
+                <p className="text-[11px] font-bold text-rose-500 mt-1.5 pl-1">
+                  ⚠ {birthDateError}
+                </p>
+              )}
             </div>
-          </div>
-        )}
 
-        <button
-          type="submit"
-          className="w-full py-3.5 bg-orange-500 hover:bg-orange-600 text-white font-black text-sm rounded-2xl shadow transition active:scale-95 flex items-center justify-center gap-1.5 mt-4"
+            {/* 3. 휴대폰 번호 필드 - 인라인 에러 및 통일된 플레이스홀더 */}
+            <div>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">
+                휴대폰 번호 <span className="text-orange-500">*</span>
+              </label>
+              <input
+                type="tel"
+                inputMode="numeric"
+                maxLength={13}
+                placeholder="예 : 010-1234-5678"
+                value={phone}
+                onChange={(e) => handlePhoneChange(e.target.value)}
+                className={`w-full px-4 py-3 rounded-2xl border-2 text-sm font-bold focus:outline-none bg-slate-50/50 transition font-sans placeholder:font-sans placeholder:text-sm placeholder:font-bold placeholder:text-slate-400 ${
+                  phoneError
+                    ? 'border-rose-400 focus:border-rose-500'
+                    : 'border-slate-200 focus:border-orange-500'
+                }`}
+              />
+              {phoneError && (
+                <p className="text-[11px] font-bold text-rose-500 mt-1.5 pl-1">
+                  ⚠ {phoneError}
+                </p>
+              )}
+            </div>
+
+            {/* 4-A. [시니어 모드]: 어르신 전용 초대코드 발급 상자 (1페이지 통합 수직 배치) */}
+            {selectedRole === 'SENIOR' && (
+              <div className="pt-3 border-t border-slate-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-black text-slate-800">
+                    어르신 전용 초대코드
+                  </label>
+                  <span className="text-[11px] font-bold text-orange-600 bg-orange-100 px-2 py-0.5 rounded-full">
+                    자동 발급
+                  </span>
+                </div>
+
+                {/* 6자리 초대코드 전용 상자 */}
+                <div className="py-4 px-4 bg-orange-50/90 rounded-2xl border-2 border-dashed border-orange-300 text-center">
+                  <span className="text-3xl font-black text-orange-600 tracking-widest font-mono select-all">
+                    {seniorPairCode}
+                  </span>
+                </div>
+
+                {/* 복사 및 카카오톡 공유 버튼 */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyCode}
+                    className="py-2.5 px-3 rounded-xl bg-slate-800 text-white text-xs font-bold hover:bg-slate-700 active:scale-95 transition flex items-center justify-center gap-1.5"
+                  >
+                    {isCopied ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                    <span>{isCopied ? '복사 완료' : '코드 복사'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      alert(
+                        `[다정이 가족 연동]\n부모님의 초대코드 [${seniorPairCode}]가 생성되었습니다.\n자녀 앱에서 코드를 입력해주세요!`
+                      )
+                    }
+                    className="py-2.5 px-3 rounded-xl bg-[#FEE500] text-[#191919] text-xs font-black active:scale-95 transition flex items-center justify-center gap-1.5"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    <span>카카오톡 공유</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 4-B. [자녀 모드]: 부모님 6자리 초대코드 입력란 (규격 1:1 통일 & 초대코드 요청하기) */}
+            {selectedRole === 'GUARDIAN' && (
+              <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                <div>
+                  <label className="block text-xs font-black text-slate-800 mb-1.5">
+                    부모님 6자리 초대코드 <span className="text-orange-500">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="예 : 782914"
+                    value={parentInviteCode}
+                    onChange={(e) =>
+                      setParentInviteCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
+                    className="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 text-sm font-mono font-bold tracking-wider focus:border-orange-500 focus:outline-none bg-slate-50/50 placeholder:font-sans placeholder:text-sm placeholder:font-bold placeholder:text-slate-400"
+                  />
+                </div>
+
+                {/* [부모님께 코드 요청] 버튼: 터치 시 클립보드 복사 및 다정한 토스트 안내 */}
+                <button
+                  type="button"
+                  onClick={handleRequestInviteCode}
+                  className="w-full py-2.5 px-3 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-600 border border-orange-200 text-xs font-black active:scale-95 transition flex items-center justify-center gap-1.5 shadow-xs"
+                >
+                  <Copy className="w-4 h-4 text-orange-500" />
+                  <span>부모님께 코드 요청</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* ========================================================
+              [하단 메인 동작 버튼: 56px 대형 오렌지 버튼]
+              - 시니어: [자녀에게 알려줬어요]
+              - 자녀: [연결하고 시작하기]
+              - 에러 존재 시 버튼 비활성화
+              ======================================================== */}
+          <div className="pt-2">
+            <button
+              type="submit"
+              disabled={isSubmitDisabled}
+              className={`w-full h-14 font-black text-base rounded-2xl shadow-md transition active:scale-95 flex items-center justify-center ${
+                isSubmitDisabled
+                  ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
+                  : 'bg-orange-500 hover:bg-orange-600 text-white'
+              }`}
+            >
+              {selectedRole === 'SENIOR'
+                ? '자녀에게 알려줬어요'
+                : '연결하고 시작하기'}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {/* ========================================================
+          [다정한 토스트 알림: 부모님께 코드 요청 시 노출 - 모바일 프레임 내부 고정]
+          ======================================================== */}
+      {toastMessage && (
+        <div
+          className="absolute z-50 bg-orange-500 text-white animate-fade-in flex items-center justify-center pointer-events-none"
+          style={{
+            position: 'absolute',
+            bottom: '24px',
+            left: '16px',
+            right: '16px',
+            borderRadius: '12px',
+            padding: '12px 16px',
+            backgroundColor: '#F97316',
+            boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+          }}
         >
-          <Check className="w-4 h-4" />
-          <span>가입 완료하고 시작하기</span>
-        </button>
-      </form>
+          <p
+            className="font-bold text-white break-keep m-0"
+            style={{
+              fontSize: '13px',
+              textAlign: 'center',
+              lineHeight: '1.4',
+            }}
+          >
+            {toastMessage}
+          </p>
+        </div>
+      )}
+
+      {/* ========================================================
+          [완료 팝업: 다정이 브랜드 통합 테마 "다정이와 건강한 일상 시작!"]
+          ======================================================== */}
+      {showCompleteModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-5 animate-fade-in">
+          <div className="bg-white rounded-[32px] max-w-sm w-full p-7 text-center shadow-2xl space-y-6 animate-scale-up">
+            {/* 1. 다정이 대표 브랜드 로고 (따뜻한 주황색 하트 심볼) */}
+            <div className="inline-flex p-4 rounded-3xl bg-orange-100/80 text-orange-500 shadow-md border border-orange-200/60 animate-bounce-subtle">
+              <Heart className="w-12 h-12 fill-[#F97316] text-[#F97316]" />
+            </div>
+
+            {/* 2 & 3. 안내 텍스트/카카오 연동 삭제 & 메인 카피 문구 변경 */}
+            <div className="space-y-1">
+              <h4 className="text-2xl font-black text-slate-900 leading-snug">
+                다정이와 건강한 일상 시작!
+              </h4>
+            </div>
+
+            {/* 4. 최하단 CTA 버튼: "시작하기" (56px 대형 주황색 버튼) */}
+            <button
+              type="button"
+              onClick={handleFinishModal}
+              className="w-full h-14 bg-orange-500 hover:bg-orange-600 text-white font-black text-base rounded-2xl shadow transition active:scale-95 flex items-center justify-center"
+            >
+              시작하기
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
