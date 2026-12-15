@@ -4,6 +4,8 @@ import { Home, Pill, SquarePlus } from 'lucide-react';
 export interface NavigationBarProps {
   currentTab?: string;
   onTabChange?: (tab: string) => void;
+  role?: any;
+  onOpenRegister?: () => void;
 }
 
 /**

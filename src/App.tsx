@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useDajeongStore } from './store/dajeongStore';
 import { Layout } from './components/Layout';
 import { TopGnb } from './components/TopGnb';
-import { MedicineTimeSlot } from './types';
+import { MedicineTimeSlot, UserRole } from './types';
 
 // [개발자 A 전담 영역 - Dashboard & Medicine Detail & Hospital Detail]
 import { SeniorDashboard } from './features/dashboard/SeniorDashboard';
@@ -13,36 +13,57 @@ import { RegisterMedicineIntroScreen } from './features/medicine/RegisterMedicin
 import { RegisterMedicineDetailScreen } from './features/medicine/RegisterMedicineDetailScreen';
 import { RegisterHospitalIntroScreen } from './features/hospital/RegisterHospitalIntroScreen';
 
+// [공통 및 친구들 최신 메인 코드 - Settings & Auth (Signup, Splash)]
+import { Settings, SETTINGS_ROUTE } from './features/settings/Settings';
+import { Signup } from './features/auth/Signup';
+import { Splash } from './features/auth/Splash';
+
 export type AppScreen =
   | 'home'
   | 'medicine_detail'
   | 'hospital_detail'
   | 'register_medicine'
   | 'register_medicine_detail'
-  | 'register_hospital';
+  | 'register_hospital'
+  | 'settings'
+  | 'splash'
+  | 'signup';
 
 export const App: React.FC = () => {
-  const { role } = useDajeongStore();
+  const { role, setRole } = useDajeongStore();
 
   // 모바일 카메라 촬영 등 OS 메모리 정리로 인한 브라우저 새로고침 시에도 이전 화면을 그대로 유지하도록 복원
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(() => {
-    try {
-      const saved = sessionStorage.getItem('dajeong_current_screen');
-      if (
-        saved &&
-        [
-          'home',
-          'medicine_detail',
-          'hospital_detail',
-          'register_medicine',
-          'register_medicine_detail',
-          'register_hospital',
-        ].includes(saved)
-      ) {
-        return saved as AppScreen;
+    if (typeof window !== 'undefined') {
+      const searchParams = new URLSearchParams(window.location.search);
+      const pathname = window.location.pathname;
+      if (pathname.includes('/signup') || searchParams.has('code')) {
+        return 'signup';
       }
-    } catch {
-      // ignore
+      if (pathname.includes('/splash')) {
+        return 'splash';
+      }
+      try {
+        const saved = sessionStorage.getItem('dajeong_current_screen');
+        if (
+          saved &&
+          [
+            'home',
+            'medicine_detail',
+            'hospital_detail',
+            'register_medicine',
+            'register_medicine_detail',
+            'register_hospital',
+            'settings',
+            'splash',
+            'signup',
+          ].includes(saved)
+        ) {
+          return saved as AppScreen;
+        }
+      } catch {
+        // ignore
+      }
     }
     return 'home';
   });
@@ -57,6 +78,13 @@ export const App: React.FC = () => {
       // ignore
     }
     return 'MORNING';
+  });
+
+  const [userName, setUserName] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      return sessionStorage.getItem('temp_user_name') || localStorage.getItem('kakao_name') || '';
+    }
+    return '';
   });
 
   // currentScreen 변경 시 sessionStorage 실시간 동기화
@@ -81,23 +109,19 @@ export const App: React.FC = () => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // 1. 브라우저 창 스크롤 즉시 리셋
     window.scrollTo(0, 0);
     if (document.documentElement) document.documentElement.scrollTop = 0;
     if (document.body) document.body.scrollTop = 0;
 
-    // 2. MobileContainer / Layout의 메인 스크롤 div 리셋
     const mobileMainScroll = document.getElementById('mobile-main-scroll');
     if (mobileMainScroll) {
       mobileMainScroll.scrollTop = 0;
     }
 
-    // 3. 내부 렌더링 컨테이너 리셋
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = 0;
     }
 
-    // 4. 안전장치: 모든 overflow-y-auto 요소 일괄 리셋
     const scrollables = document.querySelectorAll('.overflow-y-auto');
     scrollables.forEach((el) => {
       el.scrollTop = 0;
@@ -132,7 +156,7 @@ export const App: React.FC = () => {
   };
 
   const handleOpenPairing = () => {
-    alert('가족 연동 초대 기능은 준비 중입니다.');
+    setCurrentScreen('settings');
   };
 
   const handleGoHome = () => {
@@ -143,8 +167,12 @@ export const App: React.FC = () => {
     setCurrentScreen('home');
   };
 
+  const isAuthScreen = currentScreen === 'splash' || currentScreen === 'signup';
+
   return (
     <Layout
+      showTopBar={!isAuthScreen}
+      showBottomNav={!isAuthScreen}
       currentTab={
         currentScreen === 'home'
           ? 'home'
@@ -154,10 +182,12 @@ export const App: React.FC = () => {
           ? 'medicine'
           : currentScreen === 'hospital_detail' || currentScreen === 'register_hospital'
           ? 'hospital'
+          : currentScreen === 'settings'
+          ? 'settings'
           : 'home'
       }
       onTabChange={(tab) => {
-        if (tab === 'home') {
+        if (tab === 'home' || tab === 'dashboard') {
           handleGoHome();
         } else if (tab === 'medicine') {
           try {
@@ -170,17 +200,17 @@ export const App: React.FC = () => {
             sessionStorage.setItem('hosp_entry_mode', 'intro');
           } catch {}
           setCurrentScreen('hospital_detail');
-        } else if (tab === 'settings' || tab === 'account_settings') {
-          // 사용자 요청: 계정/설정 화면 대신 '준비 중인 기능입니다.' 알림창만 띄움
-          alert('준비 중인 기능입니다.');
+        } else if (tab === 'settings' || tab === 'account_settings' || tab === SETTINGS_ROUTE) {
+          setCurrentScreen('settings');
         }
       }}
     >
-      {/* 화면 렌더링 (개발자 A 전담 영역) */}
+      {/* 화면 렌더링 영역 */}
       <div ref={scrollContainerRef} className="flex-1 flex flex-col min-h-0 relative overflow-hidden">
+        {/* 1. 홈 대시보드 (개발자 A 전담 영역) */}
         {currentScreen === 'home' && (
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-            {/* 홈 화면 상단 GNB: '박할매' / '김자녀' 고정 헤더 (스크롤 시에도 상단 고정 유지) */}
+            {/* 홈 화면 상단 GNB: '박할매' / '김자녀' 고정 헤더 */}
             <TopGnb />
 
             {/* 홈 대시보드 스크롤 영역 */}
@@ -204,6 +234,8 @@ export const App: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* 2. 약 상세 화면 */}
         {currentScreen === 'medicine_detail' && (
           <MedicineDetailScreen
             initialSlot={selectedSlot}
@@ -211,18 +243,24 @@ export const App: React.FC = () => {
             onOpenRegisterMedicine={handleOpenRegisterMedicine}
           />
         )}
+
+        {/* 3. 병원 상세 화면 */}
         {currentScreen === 'hospital_detail' && (
           <HospitalDetailScreen
             onBackToHome={handleGoHome}
             onOpenRegisterHospital={handleOpenRegisterHospital}
           />
         )}
+
+        {/* 4. 약 등록 가이드/촬영 화면 */}
         {currentScreen === 'register_medicine' && (
           <RegisterMedicineIntroScreen
             onBackToHome={handleGoHome}
             onGoToDetailRegister={() => setCurrentScreen('register_medicine_detail')}
           />
         )}
+
+        {/* 5. 약 상세 등록 폼 화면 */}
         {currentScreen === 'register_medicine_detail' && (
           <RegisterMedicineDetailScreen
             onBackToHome={handleGoHome}
@@ -247,10 +285,71 @@ export const App: React.FC = () => {
             })()}
           />
         )}
+
+        {/* 6. 병원 등록 화면 */}
         {currentScreen === 'register_hospital' && (
           <RegisterHospitalIntroScreen
             onBackToHome={handleGoHome}
             onGoToDetailRegister={() => setCurrentScreen('hospital_detail')}
+          />
+        )}
+
+        {/* 7. 설정 및 계정 관리 화면 (친구들의 최신 메인 기능 연동) */}
+        {currentScreen === 'settings' && (
+          <div className="flex-1 overflow-y-auto no-scrollbar">
+            <Settings
+              currentRole={role}
+              onRoleChange={(newRole: UserRole) => setRole(newRole)}
+              onGoBack={handleGoHome}
+              onNavigateTab={(tab: string) => {
+                if (tab === 'home' || tab === 'dashboard') handleGoHome();
+                else if (tab === 'medicine') {
+                  setSelectedSlot('MORNING');
+                  setCurrentScreen('medicine_detail');
+                } else if (tab === 'hospital') {
+                  setCurrentScreen('hospital_detail');
+                }
+              }}
+            />
+          </div>
+        )}
+
+        {/* 8. 스플래시 화면 */}
+        {currentScreen === 'splash' && (
+          <Splash
+            onStartWithKakao={(nickname?: string) => {
+              if (nickname) {
+                setUserName(nickname);
+                if (typeof window !== 'undefined') {
+                  sessionStorage.setItem('temp_user_name', nickname);
+                }
+              }
+              setCurrentScreen('signup');
+            }}
+            onStartWithNormal={() => {
+              setUserName('');
+              if (typeof window !== 'undefined') {
+                sessionStorage.removeItem('temp_user_name');
+                localStorage.removeItem('kakao_name');
+              }
+              setCurrentScreen('signup');
+            }}
+          />
+        )}
+
+        {/* 9. 회원가입 화면 */}
+        {currentScreen === 'signup' && (
+          <Signup
+            initialName={userName}
+            onBack={() => {
+              if (typeof window !== 'undefined') {
+                window.history.replaceState({}, '', '/');
+              }
+              handleGoHome();
+            }}
+            onSuccess={() => {
+              handleGoHome();
+            }}
           />
         )}
       </div>
