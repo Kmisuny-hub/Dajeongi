@@ -1,250 +1,106 @@
 import React, { useState } from 'react';
-import { useDajeongStore } from './store/dajeongStore';
 import { MobileContainer } from './components/MobileContainer';
-import { NavigationBar } from './components/NavigationBar';
-
-// [개발자 A 영역 - Dashboard & Details]
-import { SeniorDashboard } from './features/dashboard/SeniorDashboard';
-import { GuardianDashboard } from './features/dashboard/GuardianDashboard';
-import { MedicineDetail } from './features/dashboard/MedicineDetail';
-import { HospitalDetail } from './features/dashboard/HospitalDetail';
-
-// [개발자 B 영역 - Auth & Pairing]
-import { Login } from './features/auth/Login';
-import { Signup } from './features/auth/Signup';
-import { Pairing } from './features/auth/Pairing';
-import { AccountManagement } from './features/auth/AccountManagement';
-
-// [개발자 C 영역 - Register]
-import { MedicineRegister } from './features/register/MedicineRegister';
-import { HospitalRegister } from './features/register/HospitalRegister';
-
-// [공통 보조 영역 - Settings & Guide]
-import { Settings } from './features/settings/Settings';
-import { UserGuide } from './features/settings/UserGuide';
-import { Faq } from './features/settings/Faq';
-import { PrivacyPolicy } from './features/settings/PrivacyPolicy';
+import { RegisterPillView } from './components/PillRegister/RegisterPillView';
+import { ClinicNoticeView } from './components/ClinicNotice/ClinicNoticeView';
+import { Home, Camera, Users, Settings } from 'lucide-react';
 
 export const App: React.FC = () => {
-  const { role } = useDajeongStore();
+  const [activeTab, setActiveTab] = useState<'notice' | 'pill'>('notice');
 
-  // 현재 화면 상태
-  const [currentView, setCurrentView] = useState<string>('dashboard');
+  const handleLockedClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    alert('준비 중인 기능입니다.');
+  };
 
   return (
     <MobileContainer>
-      {/* 3인 개발자 영역 빠른 점검 바 (PC 상단) */}
-      <div className="bg-slate-100 border-b border-slate-200 px-3 py-1.5 flex items-center justify-between text-[11px] overflow-x-auto no-scrollbar gap-1">
-        <span className="font-bold text-slate-500 flex-shrink-0">개발자 바로가기:</span>
-        <div className="flex items-center gap-1 flex-shrink-0">
-          <button
-            onClick={() => setCurrentView('dashboard')}
-            className={`px-2 py-0.5 rounded-md font-bold transition ${
-              currentView.includes('dashboard') || currentView.includes('detail')
-                ? 'bg-orange-500 text-white'
-                : 'bg-white text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            A.대시보드
-          </button>
-          <button
-            onClick={() => setCurrentView('login')}
-            className={`px-2 py-0.5 rounded-md font-bold transition ${
-              currentView === 'login' || currentView === 'signup' || currentView === 'pairing'
-                ? 'bg-orange-500 text-white'
-                : 'bg-white text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            B.인증·연동
-          </button>
-          <button
-            onClick={() => setCurrentView('register_medicine')}
-            className={`px-2 py-0.5 rounded-md font-bold transition ${
-              currentView.includes('register')
-                ? 'bg-orange-500 text-white'
-                : 'bg-white text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            C.등록(OCR/STT)
-          </button>
-        </div>
+      {/* C담당자 테스트용 상단 전환 탭 */}
+      <div className="bg-white border-b border-gray-200 px-4 py-2.5 flex items-center justify-center space-x-2 z-30 sticky top-0 shadow-sm">
+        <button
+          type="button"
+          onClick={() => setActiveTab('notice')}
+          className={`flex-1 py-2 px-3 text-base font-bold rounded-xl transition-all ${
+            activeTab === 'notice'
+              ? 'bg-[#e6f4ea] text-[#137333] shadow-sm'
+              : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+          }`}
+        >
+          📋 병원 안내문 등록
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('pill')}
+          className={`flex-1 py-2 px-3 text-base font-bold rounded-xl transition-all ${
+            activeTab === 'pill'
+              ? 'bg-amber-50 text-amber-700 shadow-sm'
+              : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+          }`}
+        >
+          💊 약 봉투 등록
+        </button>
       </div>
 
-      {/* 화면 라우팅 렌더링 */}
+      {/* 메인 뷰 영역 */}
       <div className="flex-1 pb-16">
-        {/* [개발자 A: 대시보드 홈] */}
-        {currentView === 'dashboard' && (
-          <>
-            {role === 'SENIOR' ? (
-              <SeniorDashboard
-                onOpenMedicineDetail={() => setCurrentView('medicine_detail')}
-                onOpenHospitalDetail={() => setCurrentView('hospital_detail')}
-                onOpenRegister={() => setCurrentView('register_medicine')}
-              />
-            ) : (
-              <GuardianDashboard
-                onOpenMedicineDetail={() => setCurrentView('medicine_detail')}
-                onOpenHospitalDetail={() => setCurrentView('hospital_detail')}
-                onOpenRegister={() => setCurrentView('register_medicine')}
-              />
-            )}
-          </>
-        )}
-
-        {/* [개발자 A: 상세 페이지] */}
-        {currentView === 'medicine_detail' && (
-          <MedicineDetail onBack={() => setCurrentView('dashboard')} />
-        )}
-        {currentView === 'hospital_detail' && (
-          <HospitalDetail onBack={() => setCurrentView('dashboard')} />
-        )}
-
-        {/* [개발자 B: 회원가입, 로그인, 연동] */}
-        {currentView === 'login' && (
-          <Login
-            onSuccess={() => setCurrentView('dashboard')}
-            onGoSignup={() => setCurrentView('signup')}
+        {activeTab === 'notice' ? (
+          <ClinicNoticeView
+            onComplete={(saved) => {
+              console.log('병원 일정 등록 완료:', saved);
+              alert(`병원 일정이 정상적으로 저장되었습니다! (총 ${saved.length}건)`);
+            }}
+            onCancel={() => setActiveTab('pill')}
           />
-        )}
-        {currentView === 'signup' && (
-          <Signup
-            onBack={() => setCurrentView('login')}
-            onSuccess={() => setCurrentView('dashboard')}
+        ) : (
+          <RegisterPillView
+            onBack={() => alert('준비 중인 기능입니다.')}
+            onSuccess={() => alert('준비 중인 기능입니다.')}
           />
-        )}
-        {currentView === 'pairing' && <Pairing />}
-        {currentView === 'account' && (
-          <AccountManagement
-            onGoLogin={() => setCurrentView('login')}
-            onGoPairing={() => setCurrentView('pairing')}
-          />
-        )}
-
-        {/* [개발자 C: 약 / 병원 일정 등록 (OCR & STT)] */}
-        {currentView === 'register_medicine' && (
-          <div className="space-y-4">
-            <MedicineRegister
-              onBack={() => setCurrentView('dashboard')}
-              onSuccess={() => setCurrentView('dashboard')}
-            />
-            <div className="px-5 pb-6">
-              <button
-                onClick={() => setCurrentView('register_hospital')}
-                className="w-full py-2.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 font-bold text-xs hover:bg-blue-100 transition"
-              >
-                + 병원 방문 일정 등록하러 가기
-              </button>
-            </div>
-          </div>
-        )}
-        {currentView === 'register_hospital' && (
-          <div className="space-y-4">
-            <HospitalRegister
-              onBack={() => setCurrentView('dashboard')}
-              onSuccess={() => setCurrentView('dashboard')}
-            />
-            <div className="px-5 pb-6">
-              <button
-                onClick={() => setCurrentView('register_medicine')}
-                className="w-full py-2.5 rounded-xl border border-orange-200 bg-orange-50 text-orange-700 font-bold text-xs hover:bg-orange-100 transition"
-              >
-                + 약 복용 일정 등록하러 가기
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* [공통 보조 영역: 설정, 가이드, FAQ, 개인정보] */}
-        {currentView === 'settings' && (
-          <div className="space-y-4">
-            <Settings />
-            <div className="px-6 space-y-2">
-              <button
-                onClick={() => setCurrentView('guide')}
-                className="w-full py-3 px-4 bg-white rounded-2xl border border-slate-200 text-xs font-bold text-slate-700 flex justify-between items-center hover:bg-slate-50 shadow-sm"
-              >
-                <span>📖 다정이 이용 가이드 (사진 잘 찍는 법)</span>
-                <span>&gt;</span>
-              </button>
-              <button
-                onClick={() => setCurrentView('faq')}
-                className="w-full py-3 px-4 bg-white rounded-2xl border border-slate-200 text-xs font-bold text-slate-700 flex justify-between items-center hover:bg-slate-50 shadow-sm"
-              >
-                <span>❓ 자주 묻는 질문 (FAQ)</span>
-                <span>&gt;</span>
-              </button>
-              <button
-                onClick={() => setCurrentView('privacy')}
-                className="w-full py-3 px-4 bg-white rounded-2xl border border-slate-200 text-xs font-bold text-slate-700 flex justify-between items-center hover:bg-slate-50 shadow-sm"
-              >
-                <span>🔒 개인정보 및 건강정보 처리방침</span>
-                <span>&gt;</span>
-              </button>
-              <button
-                onClick={() => setCurrentView('account')}
-                className="w-full py-3 px-4 bg-white rounded-2xl border border-slate-200 text-xs font-bold text-slate-700 flex justify-between items-center hover:bg-slate-50 shadow-sm"
-              >
-                <span>👤 계정 및 가족 연결 관리</span>
-                <span>&gt;</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {currentView === 'guide' && (
-          <div className="space-y-4">
-            <UserGuide />
-            <div className="px-6 pb-6">
-              <button
-                onClick={() => setCurrentView('settings')}
-                className="w-full py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs"
-              >
-                설정 메뉴로 돌아가기
-              </button>
-            </div>
-          </div>
-        )}
-
-        {currentView === 'faq' && (
-          <div className="space-y-4">
-            <Faq />
-            <div className="px-6 pb-6">
-              <button
-                onClick={() => setCurrentView('settings')}
-                className="w-full py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs"
-              >
-                설정 메뉴로 돌아가기
-              </button>
-            </div>
-          </div>
-        )}
-
-        {currentView === 'privacy' && (
-          <div className="space-y-4">
-            <PrivacyPolicy />
-            <div className="px-6 pb-6">
-              <button
-                onClick={() => setCurrentView('settings')}
-                className="w-full py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs"
-              >
-                설정 메뉴로 돌아가기
-              </button>
-            </div>
-          </div>
         )}
       </div>
 
-      {/* 하단 고정 내비게이션 바 */}
-      <NavigationBar
-        role={role}
-        currentTab={currentView.includes('dashboard') ? 'dashboard' : currentView}
-        onTabChange={(tab) => {
-          if (tab === 'dashboard') setCurrentView('dashboard');
-          else if (tab === 'pairing') setCurrentView('pairing');
-          else if (tab === 'settings') setCurrentView('settings');
-        }}
-        onOpenRegister={() => setCurrentView('register_medicine')}
-      />
+      {/* 이벤트 락(Lock)이 걸린 하단 GNB 네비게이션 바 */}
+      <nav className="absolute bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-5 py-2 flex items-center justify-between z-20 shadow-lg">
+        {/* 1. 홈 / 오늘 할 일 (Lock) */}
+        <button
+          type="button"
+          onClick={(e) => handleLockedClick(e)}
+          className="flex flex-col items-center gap-1 text-slate-400 font-medium hover:text-slate-600 transition"
+        >
+          <Home className="w-6 h-6" />
+          <span className="text-[11px]">오늘 할 일</span>
+        </button>
+
+        {/* 2. C담당자 전용 일정 등록 (활성) */}
+        <button
+          type="button"
+          className="flex flex-col items-center -mt-6 bg-gradient-to-tr from-orange-500 to-amber-400 text-white p-3 rounded-full shadow-touch active:scale-90 transition border-4 border-white"
+          title="사진으로 약 등록하기"
+        >
+          <Camera className="w-6 h-6" />
+          <span className="text-[10px] font-bold mt-0.5">일정 등록</span>
+        </button>
+
+        {/* 3. 가족 연결 (Lock) */}
+        <button
+          type="button"
+          onClick={(e) => handleLockedClick(e)}
+          className="flex flex-col items-center gap-1 text-slate-400 font-medium hover:text-slate-600 transition"
+        >
+          <Users className="w-6 h-6" />
+          <span className="text-[11px]">가족 연결</span>
+        </button>
+
+        {/* 4. 설정·안내 (Lock) */}
+        <button
+          type="button"
+          onClick={(e) => handleLockedClick(e)}
+          className="flex flex-col items-center gap-1 text-slate-400 font-medium hover:text-slate-600 transition"
+        >
+          <Settings className="w-6 h-6" />
+          <span className="text-[11px]">설정·안내</span>
+        </button>
+      </nav>
     </MobileContainer>
   );
 };
