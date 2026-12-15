@@ -1,0 +1,90 @@
+name: PR Automated Test & Conflict Detection
+
+on:
+  pull_request:
+    branches:
+      - main
+      - 'feat/**'
+  push:
+    branches:
+      - main
+      - 'feat/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  pr-integrity-test:
+    name: 🔍 PR 사전 충돌 점검 & 빌드 검증
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 코드 저장소 체크아웃
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: ⚙️ Git 기본 사용자 설정
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: 🔀 main 브랜치와의 병합 충돌 사전 점검
+        id: conflict_check
+        run: |
+          echo "## 🔍 1. main 브랜치 병합 충돌 점검 결과" >> $GITHUB_STEP_SUMMARY
+          
+          # origin/main 브랜치 최신 상태 동기화
+          git fetch origin main
+          
+          # 가상 병합(dry-run) 시도
+          if git merge --no-commit --no-ff origin/main; then
+            echo "status=clean" >> $GITHUB_OUTPUT
+            echo "✅ **충돌 없음 (Clean)**: `main` 브랜치와 충돌 없이 안전하게 병합할 수 있습니다." >> $GITHUB_STEP_SUMMARY
+            git merge --abort || true
+          else
+            echo "status=conflict" >> $GITHUB_OUTPUT
+            echo "⚠️ **병합 충돌 감지 (Conflict Detected)**: `main` 브랜치와 충돌하는 파일이 있습니다!" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "### 💥 충돌 발생 파일 목록:" >> $GITHUB_STEP_SUMMARY
+            CONFLICT_FILES=$(git diff --name-only --diff-filter=U)
+            for file in $CONFLICT_FILES; do
+              echo "- \`$file\`" >> $GITHUB_STEP_SUMMARY
+            done
+            echo "conflict_files=$CONFLICT_FILES" >> $GITHUB_OUTPUT
+            git merge --abort || true
+          fi
+
+      - name: 🟢 Node.js 환경 설정
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: 📦 의존성 패키지 설치
+        run: |
+          npm ci || npm install
+
+      - name: 🧪 TypeScript 컴파일 및 타입 검증 (tsc --noEmit)
+        run: |
+          echo "## 🧪 2. TypeScript 타입 무결성 검증" >> $GITHUB_STEP_SUMMARY
+          npx tsc --noEmit
+          echo "✅ **TypeScript 검증 통과**: 타입 에러 및 미참조 변수 0건" >> $GITHUB_STEP_SUMMARY
+
+      - name: 🏗️ Vite 프로덕션 빌드 검증 (npm run build)
+        run: |
+          echo "## 🏗️ 3. Vite 빌드 검증" >> $GITHUB_STEP_SUMMARY
+          npm run build
+          echo "✅ **빌드 통과**: 배포 번들이 정상적으로 빌드되었습니다." >> $GITHUB_STEP_SUMMARY
+
+      - name: 📊 종합 검증 결과 리포트
+        if: always()
+        run: |
+          echo "## 📋 종합 점검 요약" >> $GITHUB_STEP_SUMMARY
+          echo "| 검증 항목 | 상태 |" >> $GITHUB_STEP_SUMMARY
+          echo "| :--- | :--- |" >> $GITHUB_STEP_SUMMARY
+          echo "| 🔀 **main 충돌 사전 감지** | ${{ steps.conflict_check.outputs.status == 'clean' && '✅ 충돌 없음' || '⚠️ 충돌 발생' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| 🧪 **TypeScript 무결성** | ${{ job.status == 'success' && '✅ 정상' || '❌ 확인 필요' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| 🏗️ **프로덕션 빌드** | ${{ job.status == 'success' && '✅ 통과' || '❌ 확인 필요' }} |" >> $GITHUB_STEP_SUMMARY
