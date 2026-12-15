@@ -9,26 +9,52 @@ export type FontSizeOption = 'NORMAL' | 'LARGE' | 'XLARGE';
 
 export type MedicineTimeSlot = 'MORNING' | 'LUNCH' | 'DINNER' | 'BEDTIME';
 
+export type TrafficLightStatus = 'GRAY' | 'RED' | 'ORANGE' | 'GREEN' | 'EMPTY';
+
+export interface TimeSlotInfo {
+  slot: MedicineTimeSlot;
+  label: string;
+  defaultTime: string;
+}
+
 export interface MedicineHistoryItem {
   date: string;       // "2026-12-08"
   time: string;       // "08:32"
   isTaken: boolean;   // 복약 성공 여부
 }
 
+export interface MedicinePhotoItem {
+  imageUrl: string;
+  dosageText: string;
+}
+
 export interface MedicineItem {
   id: string;
-  name: string;               // 약 명칭 (예: 혈압·위장약)
+  seniorId?: string;          // 시니어 ID (예: 'senior_01', 'senior_02')
+  name: string;               // 약 명칭 (예: 혈압·위장약 / 소론도정 외 5개)
   hospitalName: string;       // 처방 병원 (예: 서울아산병원 순환기내과)
   timeSlot: MedicineTimeSlot; // 아침 / 점심 / 저녁 / 취침전
   scheduledTime: string;      // 예정 시각 (예: "08:30")
   isTaken: boolean;           // 오늘 복약 완료 여부
   takenAt?: string;           // 실제 복약 시각 (예: "08:32")
+  isOverdue?: boolean;        // 복용 시간 1시간 초과 여부 플래그
   pills: string[];            // 알약 구성 (예: ["노란색 원형 알약 1정", "흰색 타원형 1정"])
+  dosageText?: string;        // 투약량 문구 (예: "1포 (소론도정 외 3개)")
+  photoItems?: MedicinePhotoItem[]; // 복수 약 사진 및 개별 투약량 정보
   precautions: string;        // 복약 주의사항 (예: "식후 30분, 따뜻한 물과 함께 복용")
   imageUrl?: string;          // 약봉투 또는 약 알약 사진
   registeredBy: 'SENIOR' | 'GUARDIAN'; // 등록 주체
   createdAt: string;
   history?: MedicineHistoryItem[];     // 최근 복약 기록 로그
+}
+
+export interface PastMedicationRecord {
+  id: string;
+  seniorId?: string;          // 시니어 ID (예: 'senior_01', 'senior_02')
+  hospitalName: string;       // 병원명 (예: 현성의원)
+  startDate: string;          // 복용 시작일 (예: "2026/12/01")
+  endDate: string;            // 복용 완료일 (예: "2026/12/03")
+  medicines: string[];        // 처방 약 목록 (예: ["페니라민정", "알레스틴정", ...])
 }
 
 export interface HospitalSchedule {

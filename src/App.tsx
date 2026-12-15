@@ -1,251 +1,260 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useDajeongStore } from './store/dajeongStore';
-import { MobileContainer } from './components/MobileContainer';
-import { NavigationBar } from './components/NavigationBar';
+import { Layout } from './components/Layout';
+import { TopGnb } from './components/TopGnb';
+import { MedicineTimeSlot } from './types';
 
-// [개발자 A 영역 - Dashboard & Details]
+// [개발자 A 전담 영역 - Dashboard & Medicine Detail & Hospital Detail]
 import { SeniorDashboard } from './features/dashboard/SeniorDashboard';
 import { GuardianDashboard } from './features/dashboard/GuardianDashboard';
-import { MedicineDetail } from './features/dashboard/MedicineDetail';
-import { HospitalDetail } from './features/dashboard/HospitalDetail';
+import { MedicineDetailScreen } from './features/medicine/MedicineDetailScreen';
+import { HospitalDetailScreen } from './features/hospital/HospitalDetailScreen';
+import { RegisterMedicineIntroScreen } from './features/medicine/RegisterMedicineIntroScreen';
+import { RegisterMedicineDetailScreen } from './features/medicine/RegisterMedicineDetailScreen';
+import { RegisterHospitalIntroScreen } from './features/hospital/RegisterHospitalIntroScreen';
 
-// [개발자 B 영역 - Auth & Pairing]
-import { Login } from './features/auth/Login';
-import { Signup } from './features/auth/Signup';
-import { Pairing } from './features/auth/Pairing';
-import { AccountManagement } from './features/auth/AccountManagement';
-
-// [개발자 C 영역 - Register]
-import { MedicineRegister } from './features/register/MedicineRegister';
-import { HospitalRegister } from './features/register/HospitalRegister';
-
-// [공통 보조 영역 - Settings & Guide]
-import { Settings } from './features/settings/Settings';
-import { UserGuide } from './features/settings/UserGuide';
-import { Faq } from './features/settings/Faq';
-import { PrivacyPolicy } from './features/settings/PrivacyPolicy';
+export type AppScreen =
+  | 'home'
+  | 'medicine_detail'
+  | 'hospital_detail'
+  | 'register_medicine'
+  | 'register_medicine_detail'
+  | 'register_hospital';
 
 export const App: React.FC = () => {
   const { role } = useDajeongStore();
 
-  // 현재 화면 상태
-  const [currentView, setCurrentView] = useState<string>('dashboard');
+  // 모바일 카메라 촬영 등 OS 메모리 정리로 인한 브라우저 새로고침 시에도 이전 화면을 그대로 유지하도록 복원
+  const [currentScreen, setCurrentScreen] = useState<AppScreen>(() => {
+    try {
+      const saved = sessionStorage.getItem('dajeong_current_screen');
+      if (
+        saved &&
+        [
+          'home',
+          'medicine_detail',
+          'hospital_detail',
+          'register_medicine',
+          'register_medicine_detail',
+          'register_hospital',
+        ].includes(saved)
+      ) {
+        return saved as AppScreen;
+      }
+    } catch {
+      // ignore
+    }
+    return 'home';
+  });
+
+  const [selectedSlot, setSelectedSlot] = useState<MedicineTimeSlot>(() => {
+    try {
+      const saved = sessionStorage.getItem('dajeong_selected_slot');
+      if (saved && ['MORNING', 'LUNCH', 'DINNER', 'BEDTIME'].includes(saved)) {
+        return saved as MedicineTimeSlot;
+      }
+    } catch {
+      // ignore
+    }
+    return 'MORNING';
+  });
+
+  // currentScreen 변경 시 sessionStorage 실시간 동기화
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('dajeong_current_screen', currentScreen);
+    } catch {
+      // ignore
+    }
+  }, [currentScreen]);
+
+  // selectedSlot 변경 시 sessionStorage 실시간 동기화
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('dajeong_selected_slot', selectedSlot);
+    } catch {
+      // ignore
+    }
+  }, [selectedSlot]);
+
+  // 화면 전환 시 브라우저 윈도우 및 모든 스크롤 컨테이너를 항상 최상단(0, 0)으로 완벽하게 초기화
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // 1. 브라우저 창 스크롤 즉시 리셋
+    window.scrollTo(0, 0);
+    if (document.documentElement) document.documentElement.scrollTop = 0;
+    if (document.body) document.body.scrollTop = 0;
+
+    // 2. MobileContainer / Layout의 메인 스크롤 div 리셋
+    const mobileMainScroll = document.getElementById('mobile-main-scroll');
+    if (mobileMainScroll) {
+      mobileMainScroll.scrollTop = 0;
+    }
+
+    // 3. 내부 렌더링 컨테이너 리셋
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+
+    // 4. 안전장치: 모든 overflow-y-auto 요소 일괄 리셋
+    const scrollables = document.querySelectorAll('.overflow-y-auto');
+    scrollables.forEach((el) => {
+      el.scrollTop = 0;
+    });
+  }, [currentScreen]);
+
+  // 홈의 약 대시보드에서 특정 시간대(아침/점심/저녁/자기전) 슬롯을 클릭했을 때
+  const handleOpenMedicineSlotDetail = (slot: MedicineTimeSlot) => {
+    setSelectedSlot(slot);
+    setCurrentScreen('medicine_detail');
+  };
+
+  // 약 등록하기 액션 (약 등록하기 초입 화면으로 이동)
+  const handleOpenRegisterMedicine = () => {
+    try {
+      sessionStorage.setItem('reg_entry_mode', 'intro');
+    } catch {}
+    setCurrentScreen('register_medicine');
+  };
+
+  // 병원 등록하기 액션 (병원 등록하기 초입 화면으로 이동)
+  const handleOpenRegisterHospital = () => {
+    try {
+      sessionStorage.setItem('hosp_entry_mode', 'intro');
+    } catch {}
+    setCurrentScreen('register_hospital');
+  };
+
+  // 병원 상세정보 페이지로 이동
+  const handleOpenHospitalDetail = (_id?: string) => {
+    setCurrentScreen('hospital_detail');
+  };
+
+  const handleOpenPairing = () => {
+    alert('가족 연동 초대 기능은 준비 중입니다.');
+  };
+
+  const handleGoHome = () => {
+    try {
+      sessionStorage.setItem('reg_entry_mode', 'intro');
+      sessionStorage.setItem('hosp_entry_mode', 'intro');
+    } catch {}
+    setCurrentScreen('home');
+  };
 
   return (
-    <MobileContainer>
-      {/* 3인 개발자 영역 빠른 점검 바 (PC 상단) */}
-      <div className="bg-slate-100 border-b border-slate-200 px-3 py-1.5 flex items-center justify-between text-[11px] overflow-x-auto no-scrollbar gap-1">
-        <span className="font-bold text-slate-500 flex-shrink-0">개발자 바로가기:</span>
-        <div className="flex items-center gap-1 flex-shrink-0">
-          <button
-            onClick={() => setCurrentView('dashboard')}
-            className={`px-2 py-0.5 rounded-md font-bold transition ${
-              currentView.includes('dashboard') || currentView.includes('detail')
-                ? 'bg-orange-500 text-white'
-                : 'bg-white text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            A.대시보드
-          </button>
-          <button
-            onClick={() => setCurrentView('login')}
-            className={`px-2 py-0.5 rounded-md font-bold transition ${
-              currentView === 'login' || currentView === 'signup' || currentView === 'pairing'
-                ? 'bg-orange-500 text-white'
-                : 'bg-white text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            B.인증·연동
-          </button>
-          <button
-            onClick={() => setCurrentView('register_medicine')}
-            className={`px-2 py-0.5 rounded-md font-bold transition ${
-              currentView.includes('register')
-                ? 'bg-orange-500 text-white'
-                : 'bg-white text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            C.등록(OCR/STT)
-          </button>
-        </div>
-      </div>
+    <Layout
+      currentTab={
+        currentScreen === 'home'
+          ? 'home'
+          : currentScreen === 'medicine_detail' ||
+            currentScreen === 'register_medicine' ||
+            currentScreen === 'register_medicine_detail'
+          ? 'medicine'
+          : currentScreen === 'hospital_detail' || currentScreen === 'register_hospital'
+          ? 'hospital'
+          : 'home'
+      }
+      onTabChange={(tab) => {
+        if (tab === 'home') {
+          handleGoHome();
+        } else if (tab === 'medicine') {
+          try {
+            sessionStorage.setItem('reg_entry_mode', 'intro');
+          } catch {}
+          setSelectedSlot('MORNING');
+          setCurrentScreen('medicine_detail');
+        } else if (tab === 'hospital') {
+          try {
+            sessionStorage.setItem('hosp_entry_mode', 'intro');
+          } catch {}
+          setCurrentScreen('hospital_detail');
+        } else if (tab === 'settings' || tab === 'account_settings') {
+          // 사용자 요청: 계정/설정 화면 대신 '준비 중인 기능입니다.' 알림창만 띄움
+          alert('준비 중인 기능입니다.');
+        }
+      }}
+    >
+      {/* 화면 렌더링 (개발자 A 전담 영역) */}
+      <div ref={scrollContainerRef} className="flex-1 flex flex-col min-h-0 relative overflow-hidden">
+        {currentScreen === 'home' && (
+          <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+            {/* 홈 화면 상단 GNB: '박할매' / '김자녀' 고정 헤더 (스크롤 시에도 상단 고정 유지) */}
+            <TopGnb />
 
-      {/* 화면 라우팅 렌더링 */}
-      <div className="flex-1 pb-16">
-        {/* [개발자 A: 대시보드 홈] */}
-        {currentView === 'dashboard' && (
-          <>
-            {role === 'SENIOR' ? (
-              <SeniorDashboard
-                onOpenMedicineDetail={() => setCurrentView('medicine_detail')}
-                onOpenHospitalDetail={() => setCurrentView('hospital_detail')}
-                onOpenRegister={() => setCurrentView('register_medicine')}
-              />
-            ) : (
-              <GuardianDashboard
-                onOpenMedicineDetail={() => setCurrentView('medicine_detail')}
-                onOpenHospitalDetail={() => setCurrentView('hospital_detail')}
-                onOpenRegister={() => setCurrentView('register_medicine')}
-              />
-            )}
-          </>
+            {/* 홈 대시보드 스크롤 영역 */}
+            <div className="flex-1 overflow-y-auto no-scrollbar pb-6">
+              {role === 'SENIOR' ? (
+                <SeniorDashboard
+                  onOpenRegisterMedicine={handleOpenRegisterMedicine}
+                  onOpenRegisterHospital={handleOpenRegisterHospital}
+                  onOpenMedicineSlotDetail={handleOpenMedicineSlotDetail}
+                  onOpenHospitalDetail={handleOpenHospitalDetail}
+                />
+              ) : (
+                <GuardianDashboard
+                  onOpenRegisterMedicine={handleOpenRegisterMedicine}
+                  onOpenRegisterHospital={handleOpenRegisterHospital}
+                  onOpenPairing={handleOpenPairing}
+                  onOpenMedicineSlotDetail={handleOpenMedicineSlotDetail}
+                  onOpenHospitalDetail={handleOpenHospitalDetail}
+                />
+              )}
+            </div>
+          </div>
         )}
-
-        {/* [개발자 A: 상세 페이지] */}
-        {currentView === 'medicine_detail' && (
-          <MedicineDetail onBack={() => setCurrentView('dashboard')} />
-        )}
-        {currentView === 'hospital_detail' && (
-          <HospitalDetail onBack={() => setCurrentView('dashboard')} />
-        )}
-
-        {/* [개발자 B: 회원가입, 로그인, 연동] */}
-        {currentView === 'login' && (
-          <Login
-            onSuccess={() => setCurrentView('dashboard')}
-            onGoSignup={() => setCurrentView('signup')}
+        {currentScreen === 'medicine_detail' && (
+          <MedicineDetailScreen
+            initialSlot={selectedSlot}
+            onBackToHome={handleGoHome}
+            onOpenRegisterMedicine={handleOpenRegisterMedicine}
           />
         )}
-        {currentView === 'signup' && (
-          <Signup
-            onBack={() => setCurrentView('login')}
-            onSuccess={() => setCurrentView('dashboard')}
+        {currentScreen === 'hospital_detail' && (
+          <HospitalDetailScreen
+            onBackToHome={handleGoHome}
+            onOpenRegisterHospital={handleOpenRegisterHospital}
           />
         )}
-        {currentView === 'pairing' && <Pairing />}
-        {currentView === 'account' && (
-          <AccountManagement
-            onGoLogin={() => setCurrentView('login')}
-            onGoPairing={() => setCurrentView('pairing')}
+        {currentScreen === 'register_medicine' && (
+          <RegisterMedicineIntroScreen
+            onBackToHome={handleGoHome}
+            onGoToDetailRegister={() => setCurrentScreen('register_medicine_detail')}
           />
         )}
-
-        {/* [개발자 C: 약 / 병원 일정 등록 (OCR & STT)] */}
-        {currentView === 'register_medicine' && (
-          <div className="space-y-4">
-            <MedicineRegister
-              onBack={() => setCurrentView('dashboard')}
-              onSuccess={() => setCurrentView('dashboard')}
-            />
-            <div className="px-5 pb-6">
-              <button
-                onClick={() => setCurrentView('register_hospital')}
-                className="w-full py-2.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 font-bold text-xs hover:bg-blue-100 transition"
-              >
-                + 병원 방문 일정 등록하러 가기
-              </button>
-            </div>
-          </div>
+        {currentScreen === 'register_medicine_detail' && (
+          <RegisterMedicineDetailScreen
+            onBackToHome={handleGoHome}
+            onBackToIntro={() => setCurrentScreen('register_medicine')}
+            onComplete={(slot) => {
+              setSelectedSlot(slot || 'MORNING');
+              setCurrentScreen('medicine_detail');
+            }}
+            initialPaperPhotoUrl={(() => {
+              try {
+                return sessionStorage.getItem('reg_paper_photo_url');
+              } catch {
+                return null;
+              }
+            })()}
+            initialPillPhotoUrl={(() => {
+              try {
+                return sessionStorage.getItem('reg_pill_photo_url');
+              } catch {
+                return null;
+              }
+            })()}
+          />
         )}
-        {currentView === 'register_hospital' && (
-          <div className="space-y-4">
-            <HospitalRegister
-              onBack={() => setCurrentView('dashboard')}
-              onSuccess={() => setCurrentView('dashboard')}
-            />
-            <div className="px-5 pb-6">
-              <button
-                onClick={() => setCurrentView('register_medicine')}
-                className="w-full py-2.5 rounded-xl border border-orange-200 bg-orange-50 text-orange-700 font-bold text-xs hover:bg-orange-100 transition"
-              >
-                + 약 복용 일정 등록하러 가기
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* [공통 보조 영역: 설정, 가이드, FAQ, 개인정보] */}
-        {currentView === 'settings' && (
-          <div className="space-y-4">
-            <Settings />
-            <div className="px-6 space-y-2">
-              <button
-                onClick={() => setCurrentView('guide')}
-                className="w-full py-3 px-4 bg-white rounded-2xl border border-slate-200 text-xs font-bold text-slate-700 flex justify-between items-center hover:bg-slate-50 shadow-sm"
-              >
-                <span>📖 다정이 이용 가이드 (사진 잘 찍는 법)</span>
-                <span>&gt;</span>
-              </button>
-              <button
-                onClick={() => setCurrentView('faq')}
-                className="w-full py-3 px-4 bg-white rounded-2xl border border-slate-200 text-xs font-bold text-slate-700 flex justify-between items-center hover:bg-slate-50 shadow-sm"
-              >
-                <span>❓ 자주 묻는 질문 (FAQ)</span>
-                <span>&gt;</span>
-              </button>
-              <button
-                onClick={() => setCurrentView('privacy')}
-                className="w-full py-3 px-4 bg-white rounded-2xl border border-slate-200 text-xs font-bold text-slate-700 flex justify-between items-center hover:bg-slate-50 shadow-sm"
-              >
-                <span>🔒 개인정보 및 건강정보 처리방침</span>
-                <span>&gt;</span>
-              </button>
-              <button
-                onClick={() => setCurrentView('account')}
-                className="w-full py-3 px-4 bg-white rounded-2xl border border-slate-200 text-xs font-bold text-slate-700 flex justify-between items-center hover:bg-slate-50 shadow-sm"
-              >
-                <span>👤 계정 및 가족 연결 관리</span>
-                <span>&gt;</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {currentView === 'guide' && (
-          <div className="space-y-4">
-            <UserGuide />
-            <div className="px-6 pb-6">
-              <button
-                onClick={() => setCurrentView('settings')}
-                className="w-full py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs"
-              >
-                설정 메뉴로 돌아가기
-              </button>
-            </div>
-          </div>
-        )}
-
-        {currentView === 'faq' && (
-          <div className="space-y-4">
-            <Faq />
-            <div className="px-6 pb-6">
-              <button
-                onClick={() => setCurrentView('settings')}
-                className="w-full py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs"
-              >
-                설정 메뉴로 돌아가기
-              </button>
-            </div>
-          </div>
-        )}
-
-        {currentView === 'privacy' && (
-          <div className="space-y-4">
-            <PrivacyPolicy />
-            <div className="px-6 pb-6">
-              <button
-                onClick={() => setCurrentView('settings')}
-                className="w-full py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs"
-              >
-                설정 메뉴로 돌아가기
-              </button>
-            </div>
-          </div>
+        {currentScreen === 'register_hospital' && (
+          <RegisterHospitalIntroScreen
+            onBackToHome={handleGoHome}
+            onGoToDetailRegister={() => setCurrentScreen('hospital_detail')}
+          />
         )}
       </div>
-
-      {/* 하단 고정 내비게이션 바 */}
-      <NavigationBar
-        role={role}
-        currentTab={currentView.includes('dashboard') ? 'dashboard' : currentView}
-        onTabChange={(tab) => {
-          if (tab === 'dashboard') setCurrentView('dashboard');
-          else if (tab === 'pairing') setCurrentView('pairing');
-          else if (tab === 'settings') setCurrentView('settings');
-        }}
-        onOpenRegister={() => setCurrentView('register_medicine')}
-      />
-    </MobileContainer>
+    </Layout>
   );
 };
 
