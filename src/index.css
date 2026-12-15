@@ -12,13 +12,27 @@
   }
 }
 
-/* 모바일 스크롤바 숨기기 */
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
+/* 모바일 스크롤바 숨기기 (모든 스크롤 컨테이너 전역 적용) */
+*::-webkit-scrollbar,
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.no-scrollbar::-webkit-scrollbar,
+.overflow-y-auto::-webkit-scrollbar,
+.overflow-x-auto::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
 }
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+
+*,
+html,
+body,
+.no-scrollbar,
+.overflow-y-auto,
+.overflow-x-auto {
+  -ms-overflow-style: none !important; /* IE and Edge */
+  scrollbar-width: none !important; /* Firefox */
 }
 
 /* 시니어 친화적 터치 피드백 */

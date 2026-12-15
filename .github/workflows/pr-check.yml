@@ -1,0 +1,57 @@
+name: 🔍 PR 자동 충돌 & 빌드 테스트
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+jobs:
+  check-conflicts:
+    name: ⚡ main 브랜치 충돌 자동 검사
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 코드 체크아웃
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 🔍 충돌 여부 시뮬레이션
+        run: |
+          echo "=== 1. 원격 main 브랜치 최신 정보 가져오기 ==="
+          git fetch origin main
+
+          echo "=== 2. 충돌 여부 자동 시뮬레이션 (git merge-tree) ==="
+          if ! git merge-tree --write-tree HEAD origin/main > merge_result.txt 2>&1; then
+            echo "❌ [경고] main 브랜치와 충돌하는 파일이 발견되었습니다!"
+            echo "--------------------------------------------------------"
+            grep -i "conflict" merge_result.txt || cat merge_result.txt
+            echo "--------------------------------------------------------"
+            echo "💡 PR을 머지하기 전에 충돌을 먼저 해결해 주세요."
+            exit 1
+          fi
+          echo "✅ 충돌 없음! main 브랜치와 깨끗하게 자동 병합됩니다."
+
+  build-test:
+    name: 🧪 빌드 및 타입스크립트 에러 검사
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 코드 체크아웃
+        uses: actions/checkout@v4
+
+      - name: 📦 Node.js 설정 (v20)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: 🛠️ 의존성 패키지 설치
+        run: npm ci || npm install
+
+      - name: 🚀 빌드 테스트 (tsc && vite build)
+        run: |
+          echo "=== 빌드 및 타입 에러 검사 시작 ==="
+          npm run build
+          echo "✅ 빌드 성공! 에러가 없습니다."

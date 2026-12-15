@@ -1,0 +1,630 @@
+import React, { useState } from 'react';
+import { HospitalSchedule } from '../../types';
+import { useDajeongStore } from '../../store/dajeongStore';
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
+
+interface HospitalDetailScreenProps {
+  onBackToHome: () => void;
+  onOpenRegisterHospital: () => void;
+}
+
+type HospitalMainTab = 'UPCOMING' | 'PAST';
+
+interface MonthCalendarDay {
+  dateStr: string;       // "2026-12-10"
+  dayNumber: number;     // 10
+  dayOfWeek: number;     // 1(월) ~ 6(토)
+  isCurrentMonth: boolean;
+  isToday: boolean;
+  isHoliday: boolean;    // 12/25 등
+  hasSchedule: boolean;
+  schedules: HospitalSchedule[];
+}
+
+/**
+ * 날짜 및 시간 포맷터: YYYY/MM/DD (요일) HH:mm
+ */
+const formatDateTimeWithDay = (dateStr: string, timeStr: string) => {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
+  const dateObj = new Date(y, m - 1, d);
+  const dayOfWeek = dayNames[dateObj.getDay()];
+  return `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')} (${dayOfWeek}) ${timeStr}`;
+};
+
+/**
+ * 일요일~토요일(7열) 월 달력 데이터 생성 헬퍼
+ * - 일요일부터 토요일까지 7열 전체 일정을 포함
+ */
+function generateMonthCalendar(
+  year: number,
+  month: number, // 0-based: 0~11
+  hospitals: HospitalSchedule[],
+  baseToday = new Date()
+): MonthCalendarDay[] {
+  const todayStr = `${baseToday.getFullYear()}-${String(baseToday.getMonth() + 1).padStart(2, '0')}-${String(baseToday.getDate()).padStart(2, '0')}`;
+
+  const scheduleMap = new Map<string, HospitalSchedule[]>();
+  hospitals.forEach((h) => {
+    const list = scheduleMap.get(h.date) || [];
+    list.push(h);
+    scheduleMap.set(h.date, list);
+  });
+
+  const firstDate = new Date(year, month, 1);
+  const lastDate = new Date(year, month + 1, 0);
+  const daysInMonth = lastDate.getDate();
+
+  const days: MonthCalendarDay[] = [];
+
+  // 1일의 요일 (0: 일, 1: 월, 2: 화, 3: 수, 4: 목, 5: 금, 6: 토)
+  // 일요일 시작 7열(0열~6열) 그리드: 이전 달에서 채워야 할 일수 = firstDayOfWeek
+  const firstDayOfWeek = firstDate.getDay();
+  const leadingDaysCount = firstDayOfWeek;
+
+  if (leadingDaysCount > 0) {
+    const prevMonthLastDate = new Date(year, month, 0);
+    const prevYear = prevMonthLastDate.getFullYear();
+    const prevMonth = prevMonthLastDate.getMonth();
+    const prevLastDay = prevMonthLastDate.getDate();
+
+    const leadingItems: MonthCalendarDay[] = [];
+    for (let i = leadingDaysCount - 1; i >= 0; i--) {
+      const curDay = prevLastDay - i;
+      const d = new Date(prevYear, prevMonth, curDay);
+      const dow = d.getDay();
+      const dateStr = `${prevYear}-${String(prevMonth + 1).padStart(2, '0')}-${String(curDay).padStart(2, '0')}`;
+      const schedules = scheduleMap.get(dateStr) || [];
+      leadingItems.push({
+        dateStr,
+        dayNumber: curDay,
+        dayOfWeek: dow,
+        isCurrentMonth: false,
+        isToday: dateStr === todayStr,
+        isHoliday: (prevMonth + 1 === 12 && curDay === 25),
+        hasSchedule: schedules.length > 0,
+        schedules,
+      });
+    }
+    days.push(...leadingItems);
+  }
+
+  // 이번 달 날짜들 (일요일 포함 전체 1일~말일)
+  for (let d = 1; d <= daysInMonth; d++) {
+    const curDate = new Date(year, month, d);
+    const dow = curDate.getDay();
+    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const schedules = scheduleMap.get(dateStr) || [];
+    const isHoliday = (month + 1 === 12 && d === 25);
+
+    days.push({
+      dateStr,
+      dayNumber: d,
+      dayOfWeek: dow,
+      isCurrentMonth: true,
+      isToday: dateStr === todayStr,
+      isHoliday,
+      hasSchedule: schedules.length > 0,
+      schedules,
+    });
+  }
+
+  // 7열 그리드 마지막 행 패딩 (다음 달 날짜)
+  const remainder = days.length % 7;
+  if (remainder !== 0) {
+    const trailingDaysCount = 7 - remainder;
+    const nextMonthFirstDate = new Date(year, month + 1, 1);
+    const nextYear = nextMonthFirstDate.getFullYear();
+    const nextMonth = nextMonthFirstDate.getMonth();
+
+    for (let curDay = 1; curDay <= trailingDaysCount; curDay++) {
+      const d = new Date(nextYear, nextMonth, curDay);
+      const dow = d.getDay();
+      const dateStr = `${nextYear}-${String(nextMonth + 1).padStart(2, '0')}-${String(curDay).padStart(2, '0')}`;
+      const schedules = scheduleMap.get(dateStr) || [];
+      days.push({
+        dateStr,
+        dayNumber: curDay,
+        dayOfWeek: dow,
+        isCurrentMonth: false,
+        isToday: dateStr === todayStr,
+        isHoliday: (nextMonth + 1 === 12 && curDay === 25),
+        hasSchedule: schedules.length > 0,
+        schedules,
+      });
+    }
+  }
+
+  return days;
+}
+
+/**
+ * [개발자 A 전담 영역] 병원 상세 정보 페이지
+ * - 상단: '← 홈으로' & '병원 상세 정보' (중앙 정렬)
+ * - 대분류 탭: '병원 일정' / '지난 일정'
+ * - [병원 일정] 탭:
+ *   - 오늘 및 방문 예정 일정 카드섹션 (당일: '오늘' 배지 + 주황 테두리/음영, 미래: 기본 회색 음영)
+ *   - 날짜, 병원/과, 메모 내용, '수정·삭제 →' 버튼
+ *   - 하단 대형 '+ 병원 등록하기' 버튼
+ * - [지난 일정] 탭:
+ *   - 월~토 6열 월 달력 (오늘 빨간색 음영, 병원 일정 🍀 네잎클로버 표시)
+ *   - 지난달/다음달 이동 버튼
+ *   - 🍀 칸 클릭 시 달력 하단에 세부 내용 카드섹션 표출
+ */
+export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
+  onBackToHome,
+  onOpenRegisterHospital,
+}) => {
+  const { hospitals } = useDajeongStore();
+
+  // 기준 현재 날짜 (실시간 반영)
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+  // 상단 대분류 탭 상태 ('UPCOMING': 병원 일정, 'PAST': 지난 일정)
+  const [mainTab, setMainTab] = useState<HospitalMainTab>('UPCOMING');
+
+  // 월 달력 네비게이션 연/월 상태 (기본: 현재 연도 및 월)
+  const [calendarYear, setCalendarYear] = useState<number>(today.getFullYear());
+  const [calendarMonth, setCalendarMonth] = useState<number>(today.getMonth()); // 0 ~ 11
+
+  // 연/월 직접 선택 팝업 피커 상태
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [pickerYear, setPickerYear] = useState<number>(today.getFullYear());
+
+  // 지난 일정 탭에서 선택된 날짜 (기본: 오늘 또는 최근 일정 날짜)
+  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+
+  // 이전 달 이동
+  const handlePrevMonth = () => {
+    if (calendarMonth === 0) {
+      setCalendarYear((prev) => prev - 1);
+      setCalendarMonth(11);
+    } else {
+      setCalendarMonth((prev) => prev - 1);
+    }
+  };
+
+  // 다음 달 이동
+  const handleNextMonth = () => {
+    if (calendarMonth === 11) {
+      setCalendarYear((prev) => prev + 1);
+      setCalendarMonth(0);
+    } else {
+      setCalendarMonth((prev) => prev + 1);
+    }
+  };
+
+  // 월 달력 데이터 생성
+  const monthCalendarDays = generateMonthCalendar(
+    calendarYear,
+    calendarMonth,
+    hospitals,
+    today
+  );
+
+  // 1. [병원 일정] 탭: 오늘 및 미래 예정 일정 필터링 및 날짜순 정렬
+  const upcomingSchedules = hospitals
+    .filter((h) => h.date >= todayStr)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+
+  // 2. [지난 일정] 탭: 선택된 날짜의 일정 목록
+  const selectedDateSchedules = hospitals
+    .filter((h) => h.date === selectedDate)
+    .sort((a, b) => a.time.localeCompare(b.time));
+
+  // 수정·삭제 버튼 클릭 핸들러
+  const handleEditDelete = (schedule: HospitalSchedule) => {
+    alert(
+      `'${schedule.hospitalName} ${schedule.department}' 일정의 수정·삭제 기능은 다음 단계에서 '병원 등록하기' 화면과 연결될 예정입니다.`
+    );
+  };
+
+  return (
+    <div className="h-full flex flex-col bg-slate-50 overflow-hidden relative">
+      {/* 1. 상단 GNB: '← 홈으로' & '병원 상세 정보' (중앙 정렬) - 스크롤 시 화면 상단 완전 고정 */}
+      <header className="flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-2xs relative">
+        <button
+          onClick={onBackToHome}
+          className="relative z-10 flex items-center gap-1.5 text-slate-800 hover:text-slate-950 font-semibold text-[18px] sm:text-[20px] transition active:scale-95"
+        >
+          <ArrowLeft className="w-6 h-6 stroke-[2.2]" />
+          <span>홈으로</span>
+        </button>
+
+        <h1 className="absolute left-1/2 -translate-x-1/2 text-[21px] sm:text-[23px] font-black text-slate-900 tracking-tight text-center pointer-events-none">
+          병원 상세 정보
+        </h1>
+
+        <div className="w-16" /> {/* 좌우 밸런스 빈 공간 */}
+      </header>
+
+      {/* 본문 스크롤 컨테이너: 상단 GNB와 분리되어 독립적으로 스크롤 */}
+      <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-5 pb-8">
+        {/* 2. 대분류 탭: [병원 일정] vs [지난 일정] */}
+        <section className="grid grid-cols-2 gap-3">
+          <button
+            onClick={() => setMainTab('UPCOMING')}
+            className={`py-3.5 px-4 rounded-2xl text-[19px] sm:text-[21px] font-black transition active:scale-98 text-center ${
+              mainTab === 'UPCOMING'
+                ? 'bg-sky-50 border-2 border-sky-400 text-sky-950 shadow-xs'
+                : 'bg-white border-2 border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            병원 일정
+          </button>
+
+          <button
+            onClick={() => setMainTab('PAST')}
+            className={`py-3.5 px-4 rounded-2xl text-[19px] sm:text-[21px] font-black transition active:scale-98 text-center ${
+              mainTab === 'PAST'
+                ? 'bg-sky-50 border-2 border-sky-400 text-sky-950 shadow-xs'
+                : 'bg-white border-2 border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            지난 일정
+          </button>
+        </section>
+
+        {/* 3. [병원 일정] 탭 본문 */}
+        {mainTab === 'UPCOMING' && (
+          <div className="space-y-4">
+            {upcomingSchedules.length > 0 ? (
+              upcomingSchedules.map((schedule) => {
+                const isToday = schedule.date === todayStr;
+
+                return (
+                  <div
+                    key={schedule.id}
+                    className={`rounded-3xl p-5 sm:p-6 transition shadow-xs space-y-2.5 ${
+                      isToday
+                        ? 'bg-[#FFF7ED] border-2 border-[#FDBA74]' // 당일: 주황색 음영과 테두리
+                        : 'bg-slate-100/90 border border-slate-300' // 미래: 기본 회색 음영
+                    }`}
+                  >
+                    {/* 당일인 경우 '오늘' 배지 표시 */}
+                    {isToday && (
+                      <span className="inline-block bg-rose-100 text-rose-700 text-[14px] sm:text-[15px] font-black px-2.5 py-0.5 rounded-full mb-0.5">
+                        오늘
+                      </span>
+                    )}
+
+                    {/* 날짜/시간: YYYY/MM/DD (요일) HH:mm */}
+                    <p className="text-[19px] sm:text-[21px] font-bold text-slate-800 leading-snug">
+                      {formatDateTimeWithDay(schedule.date, schedule.time)}
+                    </p>
+
+                    {/* 병원명 및 진료과 (대형 굵은 글씨) */}
+                    <h3 className="text-[22px] sm:text-[25px] font-black text-slate-950 tracking-tight leading-snug">
+                      {schedule.hospitalName} {schedule.department}
+                    </h3>
+
+                    {/* 메모에 적은 모든 내용 (주의사항, 물어볼 질문 등) */}
+                    {(schedule.memo || schedule.fastingNote) && (
+                      <p className="text-[17px] sm:text-[19px] text-slate-700 leading-snug pt-0.5">
+                        <span className="font-semibold">내용: </span>
+                        <span>{schedule.memo || schedule.fastingNote}</span>
+                      </p>
+                    )}
+
+                    {/* 우측 하단 수정·삭제 버튼 */}
+                    <div className="flex justify-end pt-2">
+                      <button
+                        onClick={() => handleEditDelete(schedule)}
+                        className="text-[16px] sm:text-[18px] font-bold text-slate-600 hover:text-slate-950 flex items-center gap-1 active:scale-95 transition"
+                      >
+                        <span>수정·삭제</span>
+                        <span className="text-lg">→</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="bg-white border-2 border-slate-200 rounded-3xl p-8 text-center text-slate-600 font-bold text-[18px] sm:text-[20px] shadow-xs">
+                <p>예정된 병원 일정이 없어요😊</p>
+                <p className="text-sm font-normal text-slate-400 mt-1">
+                  아래 버튼을 눌러 새로운 일정을 등록해보세요.
+                </p>
+              </div>
+            )}
+
+            {/* 가장 하단: '+ 병원 등록하기' 버튼 (입체감, 생동감 있는 에메랄드 색감, 선명한 흰색 굵은 글씨) */}
+            <div className="pt-2">
+              <button
+                onClick={onOpenRegisterHospital}
+                className="w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[19px] sm:text-[21px] shadow-lg shadow-emerald-600/25 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
+              >
+                <span>+ 병원 등록하기</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 4. [지난 일정] 탭 본문 */}
+        {mainTab === 'PAST' && (
+          <div className="space-y-5">
+            {/* 월~토 월 달력 박스 */}
+            <div className="bg-white border-2 border-slate-300 rounded-3xl overflow-hidden shadow-xs">
+              {/* 상단 캘린더 네비게이션 헤더 (검은색 바: 지난달 / 2026년 12월 ▾ / 다음달) */}
+              <div className="bg-slate-900 text-white py-3 px-3 sm:px-4 flex items-center justify-between text-[18px] sm:text-[20px] font-black border-b border-slate-300">
+                <button
+                  onClick={handlePrevMonth}
+                  className="px-2.5 py-1 hover:bg-slate-800 rounded-xl transition active:scale-95 text-slate-200"
+                >
+                  지난달
+                </button>
+
+                {/* 중앙 정렬: 연도 + 월 (예: '2026년 12월 ▾') 클릭 시 피커 오픈 */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPickerYear(calendarYear);
+                    setIsPickerOpen(true);
+                  }}
+                  className="text-[19px] sm:text-[21px] font-black text-white tracking-tight hover:text-sky-300 flex items-center justify-center gap-1 px-2.5 py-1 rounded-xl hover:bg-slate-800 transition active:scale-95 cursor-pointer text-center"
+                  title="년도 및 월 선택"
+                >
+                  <span>{calendarYear}년 {calendarMonth + 1}월</span>
+                  <ChevronDown className="w-5 h-5 text-sky-400 stroke-[2.5]" />
+                </button>
+
+                <button
+                  onClick={handleNextMonth}
+                  className="px-2.5 py-1 hover:bg-slate-800 rounded-xl transition active:scale-95 text-slate-200"
+                >
+                  다음달
+                </button>
+              </div>
+
+              {/* 요일 헤더: 일 월 화 수 목 금 토 (7열) */}
+              <div className="grid grid-cols-7 bg-slate-100 text-slate-900 text-center text-[16px] sm:text-[18px] font-black py-2.5 border-b border-slate-200">
+                <div className="text-rose-600">일</div>
+                <div>월</div>
+                <div>화</div>
+                <div>수</div>
+                <div>목</div>
+                <div>금</div>
+                <div className="text-sky-600">토</div>
+              </div>
+
+              {/* 날짜 그리드 행들 */}
+              <div className="grid grid-cols-7 divide-x divide-y divide-slate-200 text-center bg-white">
+                {monthCalendarDays.map((cell, idx) => {
+                  const isSelected = cell.dateStr === selectedDate;
+                  const isToday = cell.isToday;
+                  const isPast = cell.dateStr < todayStr;
+                  const isSunday = cell.dayOfWeek === 0;
+                  const isSaturday = cell.dayOfWeek === 6;
+
+                  // 배경색 결정
+                  let bgClass = 'bg-white';
+                  if (isToday) {
+                    bgClass = 'bg-red-200/80'; // 오늘임을 알려주는 빨간색 음영
+                  } else if (!cell.isCurrentMonth) {
+                    bgClass = 'bg-slate-50/70';
+                  }
+
+                  return (
+                    <button
+                      key={`${cell.dateStr}_${idx}`}
+                      type="button"
+                      onClick={() => setSelectedDate(cell.dateStr)}
+                      className={`py-3 sm:py-3.5 min-h-[84px] sm:min-h-[94px] flex flex-col items-center justify-between transition cursor-pointer select-none active:scale-95 ${bgClass} ${
+                        isSelected ? 'ring-2 ring-inset ring-emerald-600 z-10' : ''
+                      }`}
+                    >
+                      {/* 날짜 숫자 (기본 일: 빨강, 토: 파랑, 월~금: 검정 유지) */}
+                      <span
+                        className={`text-[18px] sm:text-[20px] font-black leading-none ${
+                          !cell.isCurrentMonth
+                            ? isSunday
+                              ? 'text-rose-300'
+                              : isSaturday
+                              ? 'text-sky-300'
+                              : 'text-slate-300'
+                            : cell.isHoliday || isSunday
+                            ? 'text-rose-600'
+                            : isSaturday
+                            ? 'text-sky-600'
+                            : 'text-slate-900'
+                        }`}
+                      >
+                        {cell.dayNumber}
+                      </span>
+
+                      {/* 병원 일정 네잎클로버 🍀 표식 (달력 내 클로버는 애니메이션 효과 없이 정적 표시) */}
+                      <div className="h-8 flex items-center justify-center">
+                        {cell.hasSchedule ? (
+                          <span
+                            className={`text-2xl ${isPast ? 'opacity-90' : ''}`}
+                            title="병원 일정"
+                          >
+                            🍀
+                          </span>
+                        ) : (
+                          <span className="text-xs text-transparent select-none">·</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 달력 아래 세부 내용 영역: '네잎클로버' 표시가 있는 칸 누르면 세부 내용 카드섹션 띄워주기 */}
+            <div className="space-y-3 pt-1">
+              <h4 className="text-[19px] sm:text-[21px] font-black text-slate-900 tracking-tight px-1">
+                상세 일정
+              </h4>
+
+              {selectedDateSchedules.length > 0 ? (
+                selectedDateSchedules.map((schedule) => {
+                  const isToday = schedule.date === todayStr;
+
+                  return (
+                    <div
+                      key={schedule.id}
+                      className={`rounded-3xl p-5 sm:p-6 transition shadow-xs space-y-2.5 ${
+                        isToday
+                          ? 'bg-[#FFF7ED] border-2 border-[#FDBA74]' // 당일
+                          : 'bg-slate-100/90 border border-slate-300' // 기타 일정
+                      }`}
+                    >
+                      {/* 당일 배지 */}
+                      {isToday && (
+                        <span className="inline-block bg-rose-100 text-rose-700 text-[14px] sm:text-[15px] font-black px-2.5 py-0.5 rounded-full mb-0.5">
+                          오늘
+                        </span>
+                      )}
+
+                      {/* 날짜/시간 */}
+                      <p className="text-[19px] sm:text-[21px] font-bold text-slate-800 leading-snug">
+                        {formatDateTimeWithDay(schedule.date, schedule.time)}
+                      </p>
+
+                      {/* 병원명 및 진료과 */}
+                      <h3 className="text-[22px] sm:text-[25px] font-black text-slate-950 tracking-tight leading-snug">
+                        {schedule.hospitalName} {schedule.department}
+                      </h3>
+
+                      {/* 메모 내용 */}
+                      {(schedule.memo || schedule.fastingNote) && (
+                        <p className="text-[17px] sm:text-[19px] text-slate-700 leading-snug pt-0.5">
+                          <span className="font-semibold">내용: </span>
+                          <span>{schedule.memo || schedule.fastingNote}</span>
+                        </p>
+                      )}
+
+                      {/* 수정·삭제 버튼 */}
+                      <div className="flex justify-end pt-2">
+                        <button
+                          onClick={() => handleEditDelete(schedule)}
+                          className="text-[16px] sm:text-[18px] font-bold text-slate-600 hover:text-slate-950 flex items-center gap-1 active:scale-95 transition"
+                        >
+                          <span>수정·삭제</span>
+                          <span className="text-lg">→</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="py-5 sm:py-6 text-center text-slate-700 font-bold text-[18px] sm:text-[19px] leading-relaxed space-y-1">
+                  <p>네잎클로버가 있는 날짜를 누르면</p>
+                  <p>
+                    상세 일정이 보여요!{' '}
+                    <span className="inline-block text-[22px] animate-bounce align-middle">🍀</span>
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* 가장 하단: '+ 병원 등록하기' 버튼 (입체감, 생동감 있는 에메랄드 색감, 선명한 흰색 굵은 글씨) */}
+            <div className="pt-2">
+              <button
+                onClick={onOpenRegisterHospital}
+                className="w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[19px] sm:text-[21px] shadow-lg shadow-emerald-600/25 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
+              >
+                <span>+ 병원 등록하기</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      {/* 5. 년도/월 선택 팝업 피커 모달 */}
+      {isPickerOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-2xs animate-fade-in">
+          <div className="bg-white rounded-3xl p-6 w-full max-w-[340px] shadow-2xl space-y-5 border-2 border-slate-200">
+            {/* 피커 상단: 연도 선택 바 & 닫기 버튼 */}
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPickerYear((prev) => prev - 1)}
+                  className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-700 transition active:scale-90"
+                  title="이전 연도"
+                >
+                  <ChevronLeft className="w-6 h-6 stroke-[2.5]" />
+                </button>
+                <span className="text-[22px] font-black text-slate-900 tracking-tight">
+                  {pickerYear}년
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPickerYear((prev) => prev + 1)}
+                  className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-700 transition active:scale-90"
+                  title="다음 연도"
+                >
+                  <ChevronRight className="w-6 h-6 stroke-[2.5]" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsPickerOpen(false)}
+                className="p-1.5 rounded-full hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition active:scale-90"
+                title="닫기"
+              >
+                <X className="w-6 h-6 stroke-[2.2]" />
+              </button>
+            </div>
+
+            {/* 피커 본문: 1월 ~ 12월 그리드 버튼 (4열 x 3행) */}
+            <div>
+              <p className="text-xs font-bold text-slate-400 mb-2">이동할 월을 선택해주세요</p>
+              <div className="grid grid-cols-4 gap-2">
+                {Array.from({ length: 12 }, (_, i) => i).map((mIndex) => {
+                  const isCurrentSelection =
+                    pickerYear === calendarYear && mIndex === calendarMonth;
+
+                  return (
+                    <button
+                      key={mIndex}
+                      type="button"
+                      onClick={() => {
+                        setCalendarYear(pickerYear);
+                        setCalendarMonth(mIndex);
+                        setIsPickerOpen(false);
+                      }}
+                      className={`py-3 rounded-2xl font-black text-[17px] transition active:scale-95 cursor-pointer ${
+                        isCurrentSelection
+                          ? 'bg-sky-500 text-white shadow-md'
+                          : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+                      }`}
+                    >
+                      {mIndex + 1}월
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 하단 오늘로 이동 버튼 (월 버튼 스타일의 큼직한 둥근 버튼 형태) */}
+            <div className="pt-2 border-t border-slate-100 flex justify-between items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setCalendarYear(today.getFullYear());
+                  setCalendarMonth(today.getMonth());
+                  setIsPickerOpen(false);
+                }}
+                className="py-2.5 px-4 rounded-2xl font-black text-[17px] sm:text-[18px] bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 shadow-2xs active:scale-95 transition cursor-pointer tracking-tight"
+              >
+                오늘({today.getMonth() + 1}월)로 이동
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsPickerOpen(false)}
+                className="py-2.5 px-4 rounded-2xl font-bold text-[16px] sm:text-[17px] bg-slate-100 hover:bg-slate-200 text-slate-600 active:scale-95 transition cursor-pointer"
+              >
+                닫기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

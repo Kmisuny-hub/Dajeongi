@@ -1,0 +1,69 @@
+import React from 'react';
+import { useDajeongStore } from '../../store/dajeongStore';
+import { TodayMedicineDashboard } from './TodayMedicineDashboard';
+import { WeeklyHospitalDashboard } from './WeeklyHospitalDashboard';
+import { calculateSlotTrafficLight } from './dashboardUtils';
+
+import { MedicineTimeSlot } from '../../types';
+
+interface SeniorDashboardProps {
+  onOpenMedicineDetail?: (id: string) => void;
+  onOpenHospitalDetail?: (id: string) => void;
+  onOpenRegisterMedicine: () => void;
+  onOpenRegisterHospital: () => void;
+  onOpenMedicineSlotDetail?: (slot: MedicineTimeSlot) => void;
+}
+
+/**
+ * [개발자 A 전담 영역] 시니어 홈 대시보드 화면
+ * - 상단: 보호자 안심 멘트 ("👦 아침 약을 잘 챙겨 드셨어요 ^^")
+ * - 약 대시보드: '오늘 먹을 약' 신호등 4슬롯 + 대형 '+ 약 등록하기'
+ * - 병원 대시보드: '병원 일정' 캘린더(월~토, 오늘 연한 빨강 음영, 🍀) + 일정 텍스트 + 대형 '+ 병원 등록하기'
+ * - (와이어프레임 명세에 따라 상세 카드 및 불필요한 기능 제거 완료)
+ */
+export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
+  onOpenMedicineDetail,
+  onOpenHospitalDetail,
+  onOpenRegisterMedicine,
+  onOpenRegisterHospital,
+  onOpenMedicineSlotDetail,
+}) => {
+  const { medicines, hospitals } = useDajeongStore();
+  const morningStatus = calculateSlotTrafficLight('MORNING', medicines);
+
+  return (
+    <div className="p-4 sm:p-5 space-y-6 animate-fade-in pb-12">
+      {/* 1. 상단 보호자 안심 메시지 배너 (와이어프레임 스펙 - 글씨 크기 +5px 상향) */}
+      <section className="flex items-center gap-2.5 px-1 pt-1">
+        <span className="text-3xl select-none" role="img" aria-label="보호자">
+          👦
+        </span>
+        <p className="text-[21px] sm:text-[23px] font-black text-slate-800 tracking-tight leading-snug">
+          {morningStatus === 'RED'
+            ? '아침 약을 아직 드시지 않았어요!'
+            : '아침 약을 잘 챙겨 드셨어요 ^^'}
+        </p>
+      </section>
+
+      {/* 2. 오늘 먹을 약 대시보드 (신호등 4슬롯 + '+ 약 등록하기') */}
+      <section>
+        <TodayMedicineDashboard
+          medicines={medicines}
+          onOpenRegister={onOpenRegisterMedicine}
+          onOpenDetail={onOpenMedicineDetail}
+          onSlotClick={onOpenMedicineSlotDetail}
+        />
+      </section>
+
+      {/* 3. 병원 일정 대시보드 (주간 캘린더 + 텍스트 + '+ 병원 등록하기') */}
+      <section>
+        <WeeklyHospitalDashboard
+          hospitals={hospitals}
+          onOpenRegister={onOpenRegisterHospital}
+          onOpenHospitalDetail={onOpenHospitalDetail}
+          isSeniorView={true}
+        />
+      </section>
+    </div>
+  );
+};
