@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useDajeongStore } from '../../store/dajeongStore';
-import { FontSizeOption } from '../../types';
+import { FontSizeOption, UserRole } from '../../types';
 import {
   Settings as SettingsIcon,
   User,
@@ -91,12 +91,29 @@ export const formatSeniorDisplayName = (rawName: string): string => {
   return `${clean}님`;
 };
 
-interface SettingsProps {
+export const SETTINGS_ROUTE = 'settings';
+
+export interface SettingsProps {
   onGoBack?: () => void;
+  currentRole?: UserRole;
+  onRoleChange?: (role: UserRole) => void;
+  onNavigateTab?: (tab: string) => void;
 }
 
-export const Settings: React.FC<SettingsProps> = ({ onGoBack }) => {
-  const { role, setRole, senior, settings, updateSettings, updateSeniorProfile } = useDajeongStore();
+export const Settings: React.FC<SettingsProps> = ({
+  onGoBack,
+  currentRole,
+  onRoleChange,
+  onNavigateTab: _onNavigateTab,
+}) => {
+  const { role: storeRole, setRole: setStoreRole, senior, settings, updateSettings, updateSeniorProfile } = useDajeongStore();
+  const role = currentRole || storeRole;
+  const setRole = (newRole: UserRole) => {
+    setStoreRole(newRole);
+    if (onRoleChange) {
+      onRoleChange(newRole);
+    }
+  };
 
   // 토스트 메시지 상태
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -631,7 +648,7 @@ export const Settings: React.FC<SettingsProps> = ({ onGoBack }) => {
       style={{
         '--font-scale': fontScale,
       } as React.CSSProperties}
-      className="min-h-full pb-12 bg-slate-50/60 text-slate-800 transition-all duration-200"
+      className="w-full pb-28 text-slate-800 transition-all duration-200 relative"
     >
       {/* 0. 상단 네비게이션 헤더 */}
       <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-5 py-3.5 flex items-center justify-between shadow-xs">
@@ -1622,8 +1639,9 @@ export const Settings: React.FC<SettingsProps> = ({ onGoBack }) => {
           style={{
             borderRadius: '14px',
             width: 'calc(100% - 32px)',
+            maxWidth: '398px',
           }}
-          className="absolute bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#25201C]/95 text-white px-4 py-3.5 shadow-2xl shadow-orange-950/25 flex items-center justify-center gap-2 border border-[#FF8A3D]/45 text-[15px] font-bold text-center animate-fade-in backdrop-blur-md pointer-events-none"
+          className="fixed sm:absolute bottom-20 left-1/2 -translate-x-1/2 z-50 bg-[#25201C]/95 text-white px-4 py-3.5 shadow-2xl shadow-orange-950/25 flex items-center justify-center gap-2 border border-[#FF8A3D]/45 text-[15px] font-bold text-center animate-fade-in backdrop-blur-md pointer-events-none"
         >
           <span className="leading-snug text-white tracking-tight">{toastMessage}</span>
         </aside>
