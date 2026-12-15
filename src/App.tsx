@@ -1,106 +1,97 @@
 import React, { useState } from 'react';
 import { MobileContainer } from './components/MobileContainer';
+import { NavigationBar } from './components/NavigationBar';
+import { Settings, SETTINGS_ROUTE } from './features/settings/Settings';
+import { useDajeongStore } from './store/dajeongStore';
+import { UserRole } from './types';
 import { RegisterPillView } from './components/PillRegister/RegisterPillView';
 import { ClinicNoticeView } from './components/ClinicNotice/ClinicNoticeView';
-import { Home, Camera, Users, Settings } from 'lucide-react';
 
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'notice' | 'pill'>('notice');
-
-  const handleLockedClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    alert('준비 중인 기능입니다.');
-  };
+  const { role, setRole } = useDajeongStore();
+  const [currentTab, setCurrentTab] = useState<string>('register');
+  const [registerTab, setRegisterTab] = useState<'notice' | 'pill'>('pill');
 
   return (
     <MobileContainer>
-      {/* C담당자 테스트용 상단 전환 탭 */}
-      <div className="bg-white border-b border-gray-200 px-4 py-2.5 flex items-center justify-center space-x-2 z-30 sticky top-0 shadow-sm">
-        <button
-          type="button"
-          onClick={() => setActiveTab('notice')}
-          className={`flex-1 py-2 px-3 text-base font-bold rounded-xl transition-all ${
-            activeTab === 'notice'
-              ? 'bg-[#e6f4ea] text-[#137333] shadow-sm'
-              : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
-          }`}
-        >
-          📋 병원 안내문 등록
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('pill')}
-          className={`flex-1 py-2 px-3 text-base font-bold rounded-xl transition-all ${
-            activeTab === 'pill'
-              ? 'bg-amber-50 text-amber-700 shadow-sm'
-              : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
-          }`}
-        >
-          💊 약 봉투 등록
-        </button>
-      </div>
+      <div className="flex-1 w-full relative flex flex-col min-h-0 overflow-hidden">
+        {currentTab === SETTINGS_ROUTE ? (
+          <div className="flex-1 overflow-y-auto pb-16">
+            <Settings
+              currentRole={role}
+              onRoleChange={(newRole: UserRole) => setRole(newRole)}
+              onNavigateTab={(tab: string) => setCurrentTab(tab)}
+            />
+          </div>
+        ) : currentTab === 'register' ? (
+          <div className="flex-1 flex flex-col min-h-0 pb-16">
+            {/* C담당자 등록 상단 전환 탭 */}
+            <div className="bg-white border-b border-gray-200 px-4 py-2.5 flex items-center justify-center space-x-2 z-30 sticky top-0 shadow-sm">
+              <button
+                type="button"
+                onClick={() => setRegisterTab('notice')}
+                className={`flex-1 py-2 px-3 text-base font-bold rounded-xl transition-all ${
+                  registerTab === 'notice'
+                    ? 'bg-[#e6f4ea] text-[#137333] shadow-sm'
+                    : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                }`}
+              >
+                📋 병원 안내문 등록
+              </button>
+              <button
+                type="button"
+                onClick={() => setRegisterTab('pill')}
+                className={`flex-1 py-2 px-3 text-base font-bold rounded-xl transition-all ${
+                  registerTab === 'pill'
+                    ? 'bg-amber-50 text-amber-700 shadow-sm'
+                    : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                }`}
+              >
+                💊 약 봉투 등록
+              </button>
+            </div>
 
-      {/* 메인 뷰 영역 */}
-      <div className="flex-1 pb-16">
-        {activeTab === 'notice' ? (
-          <ClinicNoticeView
-            onComplete={(saved) => {
-              console.log('병원 일정 등록 완료:', saved);
-              alert(`병원 일정이 정상적으로 저장되었습니다! (총 ${saved.length}건)`);
-            }}
-            onCancel={() => setActiveTab('pill')}
-          />
+            {/* 등록 메인 뷰 영역 */}
+            <div className="flex-1 overflow-y-auto">
+              {registerTab === 'notice' ? (
+                <ClinicNoticeView
+                  onComplete={(saved) => {
+                    console.log('병원 일정 등록 완료:', saved);
+                    alert(`병원 일정이 정상적으로 저장되었습니다! (총 ${saved.length}건)`);
+                  }}
+                  onCancel={() => setRegisterTab('pill')}
+                />
+              ) : (
+                <RegisterPillView
+                  onBack={() => setCurrentTab(SETTINGS_ROUTE)}
+                  onSuccess={() => setCurrentTab(SETTINGS_ROUTE)}
+                />
+              )}
+            </div>
+          </div>
         ) : (
-          <RegisterPillView
-            onBack={() => alert('준비 중인 기능입니다.')}
-            onSuccess={() => alert('준비 중인 기능입니다.')}
-          />
+          <div className="flex flex-col items-center justify-center p-8 text-center text-slate-500 min-h-[400px]">
+            <p className="text-base font-bold mb-2">선택된 탭: {currentTab}</p>
+            <p className="text-xs text-slate-400 mb-4">메인 브랜치 통합 시 각 탭별 화면이 연결됩니다.</p>
+            <button
+              onClick={() => setCurrentTab(SETTINGS_ROUTE)}
+              className="px-4 py-2 bg-orange-500 text-white rounded-xl text-xs font-bold shadow-sm hover:bg-orange-600 transition"
+            >
+              설정으로 돌아가기
+            </button>
+          </div>
         )}
       </div>
 
-      {/* 이벤트 락(Lock)이 걸린 하단 GNB 네비게이션 바 */}
-      <nav className="absolute bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-5 py-2 flex items-center justify-between z-20 shadow-lg">
-        {/* 1. 홈 / 오늘 할 일 (Lock) */}
-        <button
-          type="button"
-          onClick={(e) => handleLockedClick(e)}
-          className="flex flex-col items-center gap-1 text-slate-400 font-medium hover:text-slate-600 transition"
-        >
-          <Home className="w-6 h-6" />
-          <span className="text-[11px]">오늘 할 일</span>
-        </button>
-
-        {/* 2. C담당자 전용 일정 등록 (활성) */}
-        <button
-          type="button"
-          className="flex flex-col items-center -mt-6 bg-gradient-to-tr from-orange-500 to-amber-400 text-white p-3 rounded-full shadow-touch active:scale-90 transition border-4 border-white"
-          title="사진으로 약 등록하기"
-        >
-          <Camera className="w-6 h-6" />
-          <span className="text-[10px] font-bold mt-0.5">일정 등록</span>
-        </button>
-
-        {/* 3. 가족 연결 (Lock) */}
-        <button
-          type="button"
-          onClick={(e) => handleLockedClick(e)}
-          className="flex flex-col items-center gap-1 text-slate-400 font-medium hover:text-slate-600 transition"
-        >
-          <Users className="w-6 h-6" />
-          <span className="text-[11px]">가족 연결</span>
-        </button>
-
-        {/* 4. 설정·안내 (Lock) */}
-        <button
-          type="button"
-          onClick={(e) => handleLockedClick(e)}
-          className="flex flex-col items-center gap-1 text-slate-400 font-medium hover:text-slate-600 transition"
-        >
-          <Settings className="w-6 h-6" />
-          <span className="text-[11px]">설정·안내</span>
-        </button>
-      </nav>
+      {/* 메인 브랜치 공통 하단 네비게이션 바 */}
+      <NavigationBar
+        role={role}
+        currentTab={currentTab}
+        onTabChange={(tab) => setCurrentTab(tab)}
+        onOpenRegister={() => {
+          setCurrentTab('register');
+        }}
+      />
     </MobileContainer>
   );
 };
