@@ -686,8 +686,9 @@ export const Signup: React.FC<SignupProps> = ({
               - 시니어: [자녀에게 알려줬어요]
               - 자녀: [연결하고 시작하기]
               - 에러 존재 시 버튼 비활성화
+              - 하단 GNB와 겹치거나 잘리지 않도록 넉넉한 하단 여백(pb-14) 확보
               ======================================================== */}
-          <div className="pt-2">
+          <div className="pt-2 pb-14">
             <button
               type="submit"
               disabled={isSubmitDisabled}
