@@ -45,7 +45,7 @@ const CuteDuoIcon: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }
 /**
  * [개발자 A 전담 영역] 시니어 / 보호자 홈 공통 하단 GNB
  * - 순서: 홈 | 약 | 병원 | 계정/설정
- * - fixed bottom-0 w-full md:max-w-[430px] z-20 으로 하단 고정
+ * - flex-shrink-0 w-full z-20 으로 화면 최하단에 자연스럽게 고정
  * - pb-[max(0.5rem,env(safe-area-inset-bottom))] 적용으로 모바일 툴바 및 홈바 겹침 방지
  */
 export const NavigationBar: React.FC<NavigationBarProps> = ({
@@ -60,7 +60,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 mx-auto w-full md:max-w-[430px] z-20 bg-white border-t border-slate-200 px-3 py-2 flex items-center justify-around shadow-lg pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+    <nav className="flex-shrink-0 w-full z-20 bg-white border-t border-slate-200 px-3 py-2 flex items-center justify-around shadow-lg pb-[max(0.5rem,env(safe-area-inset-bottom))]">
       {navItems.map((item) => {
         const IconComponent = item.icon;
         const isActive =
