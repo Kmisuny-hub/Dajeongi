@@ -83,6 +83,14 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
   const [localHospital, setLocalHospital] = useState(hospitalName || '');
   const [localPeriod, setLocalPeriod] = useState(periodText || '');
 
+  React.useEffect(() => {
+    setLocalHospital(hospitalName || '');
+  }, [hospitalName]);
+
+  React.useEffect(() => {
+    setLocalPeriod(periodText || '');
+  }, [periodText]);
+
   // [선택 옵션] 복용 시점 (식전/식후) 모달 상태
   const [timingModalInfo, setTimingModalInfo] = useState<{
     cardIndex: number;
@@ -133,7 +141,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
     if (!card) return;
     setTimingModalInfo({
       cardIndex,
-      currentTiming: card.timing || '식후 30분',
+      currentTiming: card.timing || '식사 무관',
     });
   };
 
@@ -500,7 +508,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
                       onClick={() => handleOpenTimingModal(cardIdx)}
                       className="flex-1 border-2 border-[#38B6FF] hover:bg-sky-50 rounded-xl py-3 px-3 text-center font-black text-slate-900 text-base sm:text-lg bg-white shadow-2xs transition active:scale-98"
                     >
-                      {card.timing || (isPouch ? '식후 30분' : '식사 무관')}
+                      {card.timing || '식사 무관'}
                     </button>
 
                     {/* 우측: 복용량 버튼 */}

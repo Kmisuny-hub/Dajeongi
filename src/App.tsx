@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useDajeongStore } from './store/dajeongStore';
 import { Layout } from './components/Layout';
 import { TopGnb } from './components/TopGnb';
-import { MedicineTimeSlot, UserRole } from './types';
+import { MedicineItem, MedicineTimeSlot, UserRole } from './types';
 
 // [개발자 A 전담 영역 - Dashboard & Medicine Detail & Hospital Detail]
 import { SeniorDashboard } from './features/dashboard/SeniorDashboard';
@@ -35,6 +35,7 @@ export type AppScreen =
 
 export const App: React.FC = () => {
   const { role, setRole } = useDajeongStore();
+  const [editingMedicine, setEditingMedicine] = useState<MedicineItem | null>(null);
 
   // 모바일 카메라 촬영 등 OS 메모리 정리로 인한 브라우저 새로고침 시에도 이전 화면을 그대로 유지하도록 복원
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(() => {
@@ -189,6 +190,13 @@ export const App: React.FC = () => {
 
   // 약 등록하기 액션 (C담당자 약 봉투 등록 화면으로 이동)
   const handleOpenRegisterMedicine = () => {
+    setEditingMedicine(null);
+    setCurrentScreen('register_medicine');
+  };
+
+  // 약 수정·삭제 클릭 시 상세등록 화면으로 이동 (편집 모드)
+  const handleEditMedicine = (med: MedicineItem) => {
+    setEditingMedicine(med);
     setCurrentScreen('register_medicine');
   };
 
@@ -265,7 +273,6 @@ export const App: React.FC = () => {
   };
 
   const isAuthScreen = currentScreen === 'splash' || currentScreen === 'signup';
-  const isCRegisterScreen = currentScreen === 'register_medicine' || currentScreen === 'register_hospital';
 
   return (
     <div style={{ position: 'relative' }} className="w-full min-h-screen">
@@ -307,8 +314,8 @@ export const App: React.FC = () => {
       />
 
       <Layout
-        showTopBar={!isAuthScreen && !isCRegisterScreen}
-        showBottomNav={currentScreen !== 'splash' && !isCRegisterScreen}
+        showTopBar={!isAuthScreen}
+        showBottomNav={!isAuthScreen}
       currentTab={
         currentScreen === 'home'
           ? 'home'
@@ -371,6 +378,7 @@ export const App: React.FC = () => {
             initialSlot={selectedSlot}
             onBackToHome={handleGoHome}
             onOpenRegisterMedicine={handleOpenRegisterMedicine}
+            onEditMedicine={handleEditMedicine}
           />
         )}
 
@@ -386,8 +394,13 @@ export const App: React.FC = () => {
         {(currentScreen === 'register_medicine' || currentScreen === 'register_medicine_detail') && (
           <div className="flex-1 overflow-y-auto no-scrollbar">
             <RegisterPillView
-              onBack={handleGoHome}
+              initialMedicine={editingMedicine}
+              onBack={() => {
+                setEditingMedicine(null);
+                setCurrentScreen('medicine_detail');
+              }}
               onSuccess={() => {
+                setEditingMedicine(null);
                 setSelectedSlot('MORNING');
                 setCurrentScreen('medicine_detail');
               }}
@@ -401,7 +414,6 @@ export const App: React.FC = () => {
             <ClinicNoticeView
               onComplete={(saved) => {
                 console.log('병원 일정 등록 완료:', saved);
-                alert(`병원 일정이 정상적으로 등록되었습니다! (총 ${saved.length}건)`);
                 setCurrentScreen('hospital_detail');
               }}
               onCancel={handleGoHome}

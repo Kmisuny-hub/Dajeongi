@@ -11,7 +11,7 @@
 
 import React, { useState, useRef } from 'react';
 import { useDajeongStore } from '../../store/dajeongStore';
-import { MedicineTimeSlot } from '../../types';
+import { MedicineItem, MedicineTimeSlot } from '../../types';
 import {
   runMedicationPipeline,
   ScheduledCard,
@@ -23,6 +23,7 @@ import { RegisterForm } from './RegisterForm';
 import {
   Camera,
   Image as ImageIcon,
+  Images,
   Sparkles,
   Loader2,
   AlertTriangle,
@@ -35,15 +36,19 @@ import {
   Check,
   ChevronRight,
   ShieldCheck,
+  Search,
+  X,
 } from 'lucide-react';
 
 interface RegisterPillViewProps {
+  initialMedicine?: MedicineItem | null;
   onBack?: () => void;
   onSuccess?: () => void;
 }
 
 type ViewStep =
   | 'MODE_SELECT'
+  | 'PHOTO_GUIDE'
   | 'CAMERA_STEP1'
   | 'CAMERA_STEP2'
   | 'ALBUM_UPLOAD'
@@ -57,13 +62,45 @@ interface DebugErrorState {
   stack?: string;
 }
 
+const parseDosageHelper = (rawText: string) => {
+  const trimmed = (rawText || '').trim();
+  const parenIndex = trimmed.indexOf('(');
+  if (parenIndex !== -1) {
+    const dosage = trimmed.substring(0, parenIndex).trim();
+    let pillName = trimmed.substring(parenIndex).trim();
+    if (pillName.startsWith('(') && pillName.endsWith(')')) {
+      pillName = pillName.slice(1, -1).trim();
+    }
+    return { dosage, pillName };
+  }
+  return { dosage: trimmed, pillName: '' };
+};
+
+const mapTimeSlotToSlot = (slot?: MedicineTimeSlot): Slot => {
+  switch (slot) {
+    case 'MORNING':
+      return 'morning';
+    case 'LUNCH':
+      return 'lunch';
+    case 'DINNER':
+      return 'dinner';
+    case 'BEDTIME':
+      return 'bedtime';
+    default:
+      return 'morning';
+  }
+};
+
 export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
+  initialMedicine,
   onBack = () => alert('준비 중인 기능입니다.'),
   onSuccess = () => alert('준비 중인 기능입니다.'),
 }) => {
-  const { addMedicine, role } = useDajeongStore();
+  const { addMedicines, deleteMedicines, medicines, role, senior } = useDajeongStore();
 
   const [step, setStep] = useState<ViewStep>('MODE_SELECT');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [dropdownTarget, setDropdownTarget] = useState<'envelope' | 'pills' | null>(null);
 
   // 환경변수 API 키 존재 여부 확인
   const envObj = (import.meta as unknown as { env: Record<string, any> }).env || {};
@@ -109,6 +146,148 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
     bedtime: false,
   });
 
+  // 수정 모드 진입 시 초기 데이터 주입
+  React.useEffect(() => {
+    if (initialMedicine) {
+      setStep('DETAIL_FORM');
+      const hosp = initialMedicine.hospitalName || initialMedicine.name;
+      setHospitalName(hosp);
+      setTitle(initialMedicine.name || hosp);
+      const extractedPeriod =
+        initialMedicine.precautions?.split('/')?.[0]?.trim() ||
+        '2026-12-07 기준 (3일간 복용)';
+      setPeriodText(extractedPeriod);
+
+      const targetSlot = mapTimeSlotToSlot(initialMedicine.timeSlot);
+      setActiveSlot(targetSlot);
+
+      // 동일 병원 또는 해당 약에 연관된 등록 목록 조회
+      const matchingMeds = medicines.filter(
+        (m) =>
+          (m.hospitalName && m.hospitalName === hosp) ||
+          m.name === initialMedicine.name ||
+          m.id === initialMedicine.id
+      );
+
+      const initialSlots: Record<Slot, ScheduledCard[]> = {
+        morning: [],
+        lunch: [],
+        dinner: [],
+        bedtime: [],
+      };
+      const newImagesMap = new Map<ScheduledCard, string | null>();
+
+      const slotKeys: Slot[] = ['morning', 'lunch', 'dinner', 'bedtime'];
+      const slotMap: Record<Slot, MedicineTimeSlot> = {
+        morning: 'MORNING',
+        lunch: 'LUNCH',
+        dinner: 'DINNER',
+        bedtime: 'BEDTIME',
+      };
+
+      slotKeys.forEach((s) => {
+        const medsInSlot = matchingMeds.filter((m) => m.timeSlot === slotMap[s]);
+        medsInSlot.forEach((med, mIdx) => {
+          if (med.photoItems && med.photoItems.length > 0) {
+            med.photoItems.forEach((pItem, pIdx) => {
+              const { dosage, pillName } = parseDosageHelper(pItem.dosageText);
+              const cardTitle = pillName || (med.pills && med.pills[pIdx]) || med.name;
+              const card: ScheduledCard = {
+                kind: 'pouch',
+                slot: s,
+                title: cardTitle,
+                image: null,
+                doseText: dosage || '1포',
+                timing: '식후 30분',
+                pills:
+                  med.pills && med.pills.length > 0
+                    ? med.pills.map((p, idx) => ({
+                        drugId: `p_${s}_${mIdx}_${pIdx}_${idx}`,
+                        name: p,
+                        doseText: '1정',
+                      }))
+                    : [{ drugId: `p_${s}_${mIdx}_${pIdx}_0`, name: cardTitle, doseText: '1정' }],
+                pillCountCheck: 'match',
+                hint: null,
+                hintText: null,
+                needsCheck: false,
+                needsCheckReason: null,
+                slotConfidence: 'handwritten',
+                drugIds: [`d_${s}_${mIdx}_${pIdx}`],
+              };
+              initialSlots[s].push(card);
+              newImagesMap.set(card, pItem.imageUrl || med.imageUrl || null);
+            });
+          } else {
+            const card: ScheduledCard = {
+              kind: 'pouch',
+              slot: s,
+              title: med.name,
+              image: null,
+              doseText: med.dosageText || '1포',
+              timing: '식후 30분',
+              pills:
+                med.pills && med.pills.length > 0
+                  ? med.pills.map((p, idx) => ({
+                      drugId: `p_${s}_${mIdx}_${idx}`,
+                      name: p,
+                      doseText: '1정',
+                    }))
+                  : [{ drugId: `p_${s}_${mIdx}_0`, name: med.name, doseText: '1정' }],
+              pillCountCheck: 'match',
+              hint: null,
+              hintText: null,
+              needsCheck: false,
+              needsCheckReason: null,
+              slotConfidence: 'handwritten',
+              drugIds: [`d_${s}_${mIdx}`],
+            };
+            initialSlots[s].push(card);
+            newImagesMap.set(card, med.imageUrl || null);
+          }
+        });
+      });
+
+      // 만약 해당 시간대에 카드가 비어 있다면 초기약 기준으로 1개 카드 생성
+      if (initialSlots[targetSlot].length === 0) {
+        const card: ScheduledCard = {
+          kind: 'pouch',
+          slot: targetSlot,
+          title: initialMedicine.name,
+          image: null,
+          doseText: initialMedicine.dosageText || '1포',
+          timing: '식후 30분',
+          pills:
+            initialMedicine.pills && initialMedicine.pills.length > 0
+              ? initialMedicine.pills.map((p, idx) => ({
+                  drugId: `p_init_${idx}`,
+                  name: p,
+                  doseText: '1정',
+                }))
+              : [{ drugId: 'p_init_0', name: initialMedicine.name, doseText: '1정' }],
+          pillCountCheck: 'match',
+          hint: null,
+          hintText: null,
+          needsCheck: false,
+          needsCheckReason: null,
+          slotConfidence: 'handwritten',
+          drugIds: ['d_init_0'],
+        };
+        initialSlots[targetSlot].push(card);
+        newImagesMap.set(card, initialMedicine.imageUrl || null);
+      }
+
+      setSlots(initialSlots);
+      setImagesMap(newImagesMap);
+      setReviewedSlots({
+        morning: initialSlots.morning.length > 0,
+        lunch: initialSlots.lunch.length > 0,
+        dinner: initialSlots.dinner.length > 0,
+        bedtime: initialSlots.bedtime.length > 0,
+      });
+    }
+  }, [initialMedicine]);
+
   const [activeSlot, setActiveSlot] = useState<Slot>('morning');
 
   // 재촬영 안내 상태 (retake)
@@ -140,8 +319,11 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
 
   // 3. 파이프라인 분석 시작
   const handleStartAnalysis = async () => {
-    if (!prescriptionFile) {
-      alert('처방전 또는 복약 안내문 사진을 먼저 등록해 주세요.');
+    const docFile = prescriptionFile || pillsFile;
+    const physFile = prescriptionFile ? pillsFile : null;
+
+    if (!docFile) {
+      alert('약봉투 또는 약 실물 사진을 1장 이상 등록해 주세요.');
       return;
     }
 
@@ -150,7 +332,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
     setRetakeInfo(null);
 
     try {
-      const output = await runMedicationPipeline(prescriptionFile, pillsFile);
+      const output = await runMedicationPipeline(docFile, physFile);
       const { result, images, rawDoc } = output;
 
       console.log('[Pipeline Output Log]:', result.log);
@@ -211,8 +393,9 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
   };
 
   // 직접 등록하기 모드 초기화 (4대 시간대 기본 빈 카드 제공)
-  const handleStartManualEntry = () => {
-    setTitle('새로 등록하는 약');
+  const handleStartManualEntry = (customName?: string) => {
+    const medTitle = customName?.trim() || '새로 등록하는 약';
+    setTitle(medTitle);
     setHospitalName(null);
     setPrescriptionDate(new Date().toISOString().split('T')[0]);
     setPeriodText('3일간 복용');
@@ -222,14 +405,14 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
       slot,
       slotConfidence: 'default',
       drugIds: [`manual_${slot}_1`],
-      title: '약국 조제약',
+      title: customName?.trim() || '약국 조제약',
       image: null,
       doseText: '1포',
       timing: '식후 30분',
       pills: [
         {
           drugId: `manual_${slot}_1`,
-          name: '복용할 약 이름',
+          name: customName?.trim() || '복용할 약 이름',
           doseText: '1정',
         },
       ],
@@ -365,14 +548,14 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
 
   // 최종 복용 일정 등록 완료 (useDajeongStore 저장)
   const handleFinalSubmit = () => {
-    if (!allSlotsReviewed) return;
-
     const slotConfigMap: Record<Slot, { key: MedicineTimeSlot; label: string; defaultTime: string }> = {
       morning: { key: 'MORNING', label: '아침', defaultTime: '08:30' },
       lunch: { key: 'LUNCH', label: '점심', defaultTime: '12:30' },
       dinner: { key: 'DINNER', label: '저녁', defaultTime: '18:30' },
       bedtime: { key: 'BEDTIME', label: '취침전', defaultTime: '21:00' },
     };
+
+    const itemsToSave: Array<Omit<import('../../types').MedicineItem, 'id' | 'createdAt'>> = [];
 
     SLOT_ORDER.forEach((s) => {
       const cardsInSlot = slots[s];
@@ -396,20 +579,81 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
           }
         });
 
-        addMedicine({
-          name: `${title || '처방약'} (${config.label})`,
-          hospitalName: hospitalName || '처방 의료기관',
+        const photoItemsList = cardsInSlot
+          .map((card) => {
+            const img = imagesMap.get(card);
+            const dose = card.doseText || (card.kind === 'pouch' && card.pills && card.pills[0]?.doseText) || '1포';
+            const name =
+              card.kind === 'pouch' && card.pills && card.pills.length > 0
+                ? `${card.pills[0]?.name}${card.pills.length > 1 ? ` 외 ${card.pills.length - 1}개` : ''}`
+                : (card.title || '처방약');
+            return {
+              imageUrl: img || prescriptionPreview || pillsPreview || '/images/medicines/morning_pills.png',
+              dosageText: `${dose} (${name})`,
+            };
+          })
+          .filter(Boolean);
+
+        const savedName = hospitalName?.trim() || title?.trim() || '처방약';
+
+        itemsToSave.push({
+          seniorId: senior?.id || 'senior_01',
+          name: savedName,
+          hospitalName: hospitalName?.trim() || '처방 의료기관',
           timeSlot: config.key,
           scheduledTime: config.defaultTime,
           isTaken: false,
-          pills: pillDescriptions,
+          pills: pillDescriptions.length > 0 ? pillDescriptions : [title || '처방약'],
+          dosageText: photoItemsList[0]?.dosageText || `${pillDescriptions.length || 1}개 복용`,
+          photoItems: photoItemsList.length > 0 ? photoItemsList : undefined,
           precautions: `${periodText || '정해진 일수 복용'} / 물과 함께 복용`,
-          imageUrl: firstCropUrl,
+          imageUrl: firstCropUrl || prescriptionPreview || pillsPreview || undefined,
           registeredBy: role,
         });
       }
     });
 
+    if (itemsToSave.length === 0) {
+      const activeSlotKey = (slotConfigMap[activeSlot]?.key || 'MORNING') as MedicineTimeSlot;
+      const defaultTime = slotConfigMap[activeSlot]?.defaultTime || '08:30';
+      const savedName = hospitalName?.trim() || title?.trim() || '처방약';
+
+      itemsToSave.push({
+        seniorId: senior?.id || 'senior_01',
+        name: savedName,
+        hospitalName: hospitalName?.trim() || '처방 의료기관',
+        timeSlot: activeSlotKey,
+        scheduledTime: defaultTime,
+        isTaken: false,
+        pills: [title || '처방약'],
+        dosageText: '1포 (처방약)',
+        photoItems: [
+          {
+            imageUrl: prescriptionPreview || pillsPreview || '/images/medicines/morning_pills.png',
+            dosageText: '1포 (처방약)',
+          },
+        ],
+        precautions: `${periodText || '정해진 일수 복용'} / 물과 함께 복용`,
+        imageUrl: prescriptionPreview || pillsPreview || undefined,
+        registeredBy: role,
+      });
+    }
+
+    // 수정 모드인 경우 기존 등록된 약 데이터 정리 후 새 데이터로 갱신
+    if (initialMedicine) {
+      const hosp = initialMedicine.hospitalName || initialMedicine.name;
+      const idsToDelete = medicines
+        .filter(
+          (m) =>
+            (m.hospitalName && m.hospitalName === hosp) ||
+            m.name === initialMedicine.name ||
+            m.id === initialMedicine.id
+        )
+        .map((m) => m.id);
+      deleteMedicines(idsToDelete);
+    }
+
+    addMedicines(itemsToSave);
     setStep('SUCCESS');
   };
 
@@ -419,7 +663,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
       {/* 1. 모드 선택 화면 (MODE_SELECT)                                */}
       {/* ───────────────────────────────────────────────────────────── */}
       {step === 'MODE_SELECT' && (
-        <div className="p-4 sm:p-5 space-y-4 animate-fade-in max-w-lg mx-auto">
+        <div className="p-4 sm:p-5 space-y-4 animate-fade-in max-w-lg mx-auto pb-12">
           {/* API 키 누락 경고 */}
           {isApiKeyMissing && (
             <div className="bg-amber-100 border-2 border-amber-400 text-amber-950 p-3.5 rounded-2xl flex items-start gap-2.5 shadow-sm animate-pulse">
@@ -435,105 +679,459 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
             </div>
           )}
 
-          {/* 상단 헤더 */}
-          <div className="flex items-center justify-between pb-1 border-b border-slate-100">
+          {/* 상단 헤더: ← 홈으로 | 약 등록하기 (2번째 와이어프레임 준수) */}
+          <div className="flex items-center justify-between pb-3 border-b border-slate-300">
             <button
               type="button"
               onClick={onBack}
-              className="p-2 -ml-2 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95 transition"
+              className="flex items-center gap-1.5 px-2 py-1 -ml-2 rounded-xl hover:bg-slate-200/70 text-slate-900 font-bold active:scale-95 transition cursor-pointer"
             >
-              <ArrowLeft className="w-6 h-6" />
+              <ArrowLeft className="w-5 h-5 stroke-[2.5]" />
+              <span className="text-base font-black">홈으로</span>
             </button>
-            <h1 className="text-lg sm:text-xl font-black text-slate-800">
+            <h1 className="text-lg sm:text-xl font-black text-slate-900 flex-1 text-center pr-12">
               약 등록하기
             </h1>
-            <div className="w-6" />
           </div>
 
-          {/* 안내 배너 */}
-          <div className="bg-gradient-to-r from-orange-500 to-amber-500 rounded-3xl p-5 text-white shadow-touch space-y-1.5">
-            <div className="flex items-center gap-2 text-sm font-black">
-              <Sparkles className="w-5 h-5" />
-              <span>어떤 방법으로 약을 등록하시겠어요?</span>
+          {/* 검색 바: [ 🔍 약 이름 검색하기 ] */}
+          <div className="pt-1">
+            <div className="flex items-center border-2 border-slate-700 rounded-2xl px-4 py-3 bg-white shadow-xs focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-100 transition">
+              <Search className="w-6 h-6 text-slate-800 flex-shrink-0 mr-3 stroke-[2.2]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && searchQuery.trim()) {
+                    handleStartManualEntry(searchQuery.trim());
+                  }
+                }}
+                placeholder="약 이름 검색하기"
+                className="w-full text-base font-bold text-slate-800 placeholder:text-slate-400 outline-none bg-transparent"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="p-1 text-slate-400 hover:text-slate-600 rounded-full"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
-            <p className="text-xs sm:text-sm text-orange-50 font-medium leading-relaxed">
-              시니어 어르신께서 가장 편하신 방법을 선택해 주세요.
-            </p>
+
+            {/* 검색어 입력 시 빠른 직접 등록 바 */}
+            {searchQuery.trim() && (
+              <div className="mt-2.5 bg-white border border-slate-200 rounded-2xl p-3 shadow-md animate-fade-in flex items-center justify-between">
+                <div className="text-xs sm:text-sm font-bold text-slate-700">
+                  &apos;<span className="text-sky-600 font-black">{searchQuery}</span>&apos; (으)로 직접 등록하기
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleStartManualEntry(searchQuery.trim())}
+                  className="bg-sky-500 hover:bg-sky-600 text-white text-xs font-black px-3.5 py-1.5 rounded-xl transition active:scale-95 cursor-pointer shadow-xs"
+                >
+                  등록 시작
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* 3가지 선택 버튼 목록 */}
-          <div className="space-y-3 pt-1">
-            {/* 1. 약 사진 촬영하기 버튼 */}
+          {/* 메인 '사진으로 등록하기' 카드 (2번째 와이어프레임 블루 라인 박스) */}
+          <div
+            onClick={() => setStep('PHOTO_GUIDE')}
+            className="border-2 border-sky-400 bg-sky-50/20 hover:bg-sky-50/50 hover:border-sky-500 rounded-3xl p-8 sm:p-10 flex flex-col items-center justify-center gap-3.5 cursor-pointer shadow-xs active:scale-[0.99] transition mt-2 group"
+          >
+            <div className="flex items-center justify-center gap-3 text-slate-900 group-hover:scale-105 transition-transform">
+              <Camera className="w-12 h-12 stroke-[1.8]" />
+              <ImageIcon className="w-12 h-12 stroke-[1.8]" />
+            </div>
+            <span className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+              사진으로 등록하기
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* ───────────────────────────────────────────────────────────── */}
+      {/* 2. 사진 등록 안내 및 2단계 업로드 (PHOTO_GUIDE)                 */}
+      {/* ───────────────────────────────────────────────────────────── */}
+      {step === 'PHOTO_GUIDE' && (
+        <div className="relative flex flex-col min-h-full pb-28 animate-fade-in max-w-lg mx-auto">
+          {/* 히든 파일 인풋들 */}
+          <input
+            type="file"
+            ref={cameraPrescriptionInputRef}
+            accept="image/*"
+            capture="environment"
+            onChange={handlePrescriptionChange}
+            className="hidden"
+          />
+          <input
+            type="file"
+            ref={albumPrescriptionInputRef}
+            accept="image/*"
+            onChange={handlePrescriptionChange}
+            className="hidden"
+          />
+          <input
+            type="file"
+            ref={cameraPillsInputRef}
+            accept="image/*"
+            capture="environment"
+            onChange={handlePillsChange}
+            className="hidden"
+          />
+          <input
+            type="file"
+            ref={albumPillsInputRef}
+            accept="image/*"
+            onChange={handlePillsChange}
+            className="hidden"
+          />
+
+          {/* 상단 헤더: ← 이전으로 | 사진 등록 안내 */}
+          <div className="sticky top-0 z-20 bg-slate-50/95 backdrop-blur-xs px-4 sm:px-5 py-3 border-b border-slate-200 flex items-center justify-between">
             <button
               type="button"
-              onClick={() => setStep('CAMERA_STEP1')}
-              className="w-full bg-white hover:bg-orange-50/50 border-2 border-orange-200 hover:border-orange-400 p-4 sm:p-5 rounded-3xl shadow-sm text-left flex items-center justify-between gap-3.5 transition active:scale-[0.98] group"
+              onClick={() => setStep('MODE_SELECT')}
+              className="flex items-center gap-1.5 px-2 py-1 -ml-2 rounded-xl hover:bg-slate-200/70 text-slate-900 font-bold active:scale-95 transition cursor-pointer"
             >
-              <div className="flex items-center gap-3.5">
-                <div className="w-13 h-13 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center flex-shrink-0 group-hover:bg-orange-500 group-hover:text-white transition">
-                  <Camera className="w-7 h-7" />
+              <ArrowLeft className="w-5 h-5 stroke-[2.5]" />
+              <span className="text-base font-black">이전으로</span>
+            </button>
+            <h1 className="text-lg sm:text-xl font-black text-slate-900 flex-1 text-center pr-14">
+              사진 등록 안내
+            </h1>
+          </div>
+
+          <div className="p-4 sm:p-5 space-y-4">
+            {/* 1. 촬영 가이드 카드 */}
+            <section className="bg-white border-2 border-slate-200 rounded-3xl p-5 shadow-xs space-y-4">
+              <div>
+                <h2 className="text-[21px] sm:text-[22px] font-black text-slate-900 tracking-tight leading-snug">
+                  아래 예시처럼 등록해주세요!
+                </h2>
+                <p className="text-[17px] sm:text-[18px] font-bold text-slate-800 mt-1 leading-snug">
+                  약봉투와 약 실물 모두 등록하시면 가장 좋아요
+                </p>
+                <p className="text-[17px] sm:text-[18px] font-bold text-emerald-600 mt-0.5 leading-snug">
+                  1개만 등록하셔도 괜찮아요😉
+                </p>
+              </div>
+
+              <div className="space-y-3.5 pt-1">
+                {/* ① 밝은 곳에서 */}
+                <div className="space-y-0.5">
+                  <h3 className="text-[18px] sm:text-[19px] font-black text-slate-900 leading-snug">
+                    ① 밝은 곳에서
+                  </h3>
+                  <p className="text-[16px] font-semibold text-slate-600 pl-4 leading-snug">
+                    어두우면 잘 안보여요
+                  </p>
                 </div>
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-base sm:text-lg font-black text-slate-800 break-keep">
-                      약 사진 촬영하기
-                    </span>
-                    <span className="bg-orange-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
-                      추천
-                    </span>
+
+                {/* ② 전체가 보이도록 */}
+                <div className="space-y-0.5">
+                  <h3 className="text-[18px] sm:text-[19px] font-black text-slate-900 leading-snug">
+                    ② 전체가 보이도록
+                  </h3>
+                  <p className="text-[16px] font-semibold text-slate-600 pl-4 leading-snug">
+                    약 이름, 복용량, 복용 횟수가<br />
+                    모두 보여야 해요
+                  </p>
+                </div>
+
+                {/* ③ 바르게 펴놓고 촬영해주세요 */}
+                <div className="space-y-0.5">
+                  <h3 className="text-[18px] sm:text-[19px] font-black text-slate-900 leading-snug">
+                    ③ 바르게 펴놓고 촬영해주세요
+                  </h3>
+                  <p className="text-[16px] font-semibold text-slate-600 pl-4 leading-snug">
+                    빛 반사나 구김이 심하면 잘 안보여요
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* 2. 약봉투 등록 카드 */}
+            <section className="bg-white border-2 border-slate-200 rounded-3xl p-4 sm:p-5 shadow-xs space-y-4">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-full bg-amber-100 text-amber-800 font-black text-[15px] flex items-center justify-center">
+                  1
+                </span>
+                <h3 className="text-[19px] sm:text-[20px] font-black text-slate-900 tracking-tight">
+                  약봉투 사진 <span className="text-[14px] font-bold text-slate-400">(선택)</span>
+                </h3>
+              </div>
+
+              {/* 약봉투 예시 사진 */}
+              <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-950 aspect-[4/3] flex items-center justify-center shadow-inner select-none">
+                <img
+                  src="/images/guide/envelope.jpg"
+                  alt="약봉투 예시"
+                  className="w-full h-full object-contain"
+                />
+                <div className="absolute inset-3 border-2 border-white/40 rounded-xl pointer-events-none" />
+                <div className="absolute top-3 left-3 bg-black/50 text-white text-[13px] font-bold px-3 py-1 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-xs">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse" />
+                  <span>약봉투 예시</span>
+                </div>
+              </div>
+
+              {/* 1번 슬롯 (약봉투 사진 업로드) */}
+              <div className="space-y-2.5 pt-1">
+                {prescriptionPreview ? (
+                  <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-950 flex items-center justify-center aspect-[16/9] shadow-inner">
+                    <img
+                      src={prescriptionPreview}
+                      alt="등록된 약봉투 사진"
+                      className="w-full h-full object-contain"
+                    />
+                    <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setDropdownTarget((prev) => (prev === 'envelope' ? null : 'envelope'))}
+                        className="bg-black/60 hover:bg-black/80 text-white text-[13px] font-bold px-2.5 py-1.5 rounded-xl backdrop-blur-xs transition active:scale-95 flex items-center gap-1 cursor-pointer"
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>다시 선택</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPrescriptionFile(null);
+                          setPrescriptionPreview(null);
+                        }}
+                        className="bg-rose-500/80 hover:bg-rose-600 text-white p-1.5 rounded-xl backdrop-blur-xs transition active:scale-95 cursor-pointer"
+                        title="삭제"
+                      >
+                        <X className="w-4 h-4 stroke-[2.5]" />
+                      </button>
+                    </div>
+                    <div className="absolute bottom-2.5 left-2.5 bg-emerald-500/90 text-white text-[12px] font-bold px-2.5 py-1 rounded-lg backdrop-blur-xs flex items-center gap-1 shadow-sm">
+                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                      <span>등록 완료</span>
+                    </div>
                   </div>
-                  <p className="text-xs sm:text-sm text-slate-500 font-medium break-keep leading-snug">
-                    처방전과 약 사진을 카메라로 찍으면 AI가 자동으로 등록해요
-                  </p>
-                </div>
+                ) : (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setDropdownTarget((prev) => (prev === 'envelope' ? null : 'envelope'))}
+                      className="w-full border-2 border-dashed border-amber-300 hover:border-amber-400 bg-amber-50/50 hover:bg-amber-100/50 rounded-2xl py-6 sm:py-7 px-4 flex flex-col items-center justify-center gap-2.5 transition active:scale-98 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-center gap-3">
+                        <div className="w-12 h-12 rounded-2xl bg-white shadow-2xs border border-amber-200 flex items-center justify-center text-amber-700">
+                          <Camera className="w-6 h-6 stroke-[2.2]" />
+                        </div>
+                        <div className="w-12 h-12 rounded-2xl bg-white shadow-2xs border border-amber-200 flex items-center justify-center text-amber-700">
+                          <Images className="w-6 h-6 stroke-[2.2]" />
+                        </div>
+                      </div>
+                      <span className="text-[17px] sm:text-[18px] font-black text-amber-950 tracking-tight">
+                        촬영하기 또는 사진 가져오기
+                      </span>
+                    </button>
+                  </div>
+                )}
               </div>
-              <ChevronRight className="w-6 h-6 text-slate-400 group-hover:text-orange-500 transition flex-shrink-0" />
-            </button>
+            </section>
 
-            {/* 2. 앨범에서 약 사진 가져오기 버튼 */}
-            <button
-              type="button"
-              onClick={() => setStep('ALBUM_UPLOAD')}
-              className="w-full bg-white hover:bg-amber-50/50 border-2 border-slate-200 hover:border-amber-400 p-4 sm:p-5 rounded-3xl shadow-sm text-left flex items-center justify-between gap-3.5 transition active:scale-[0.98] group"
-            >
-              <div className="flex items-center gap-3.5">
-                <div className="w-13 h-13 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center flex-shrink-0 group-hover:bg-amber-500 group-hover:text-white transition">
-                  <ImageIcon className="w-7 h-7" />
-                </div>
-                <div className="space-y-1">
-                  <span className="text-base sm:text-lg font-black text-slate-800 break-keep block">
-                    앨범에서 약 사진 가져오기
-                  </span>
-                  <p className="text-xs sm:text-sm text-slate-500 font-medium break-keep leading-snug">
-                    휴대폰 앨범에 저장된 안내문과 약 사진 2장을 선택해요
-                  </p>
-                </div>
+            {/* 3. 약 실물 등록 카드 */}
+            <section className="bg-white border-2 border-slate-200 rounded-3xl p-4 sm:p-5 shadow-xs space-y-4">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-full bg-amber-100 text-amber-800 font-black text-[15px] flex items-center justify-center">
+                  2
+                </span>
+                <h3 className="text-[19px] sm:text-[20px] font-black text-slate-900 tracking-tight">
+                  약 전체 실물 사진 <span className="text-[14px] font-bold text-slate-400">(선택)</span>
+                </h3>
               </div>
-              <ChevronRight className="w-6 h-6 text-slate-400 group-hover:text-amber-500 transition flex-shrink-0" />
-            </button>
 
-            {/* 3. 직접 등록하기 버튼 */}
-            <button
-              type="button"
-              onClick={handleStartManualEntry}
-              className="w-full bg-white hover:bg-slate-100/70 border-2 border-slate-200 hover:border-slate-400 p-4 sm:p-5 rounded-3xl shadow-sm text-left flex items-center justify-between gap-3.5 transition active:scale-[0.98] group"
-            >
-              <div className="flex items-center gap-3.5">
-                <div className="w-13 h-13 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center flex-shrink-0 group-hover:bg-slate-700 group-hover:text-white transition">
-                  <Edit3 className="w-7 h-7" />
-                </div>
-                <div className="space-y-1">
-                  <span className="text-base sm:text-lg font-black text-slate-800 break-keep block">
-                    직접 등록하기
-                  </span>
-                  <p className="text-xs sm:text-sm text-slate-500 font-medium break-keep leading-snug">
-                    사진 없이 약 이름과 복용 시간대를 직접 적어서 등록해요
-                  </p>
+              {/* 약 실물 예시 사진 */}
+              <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-950 aspect-[4/3] flex items-center justify-center shadow-inner select-none">
+                <img
+                  src="/images/guide/user_pills_example.jpg"
+                  alt="약 실물 예시"
+                  className="w-full h-full object-contain"
+                />
+                <div className="absolute inset-3 border-2 border-white/40 rounded-xl pointer-events-none" />
+                <div className="absolute top-3 left-3 bg-black/50 text-white text-[13px] font-bold px-3 py-1 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-xs">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse" />
+                  <span>약 실물 예시</span>
                 </div>
               </div>
-              <ChevronRight className="w-6 h-6 text-slate-400 group-hover:text-slate-600 transition flex-shrink-0" />
-            </button>
+
+              {/* 2번 슬롯 (약 실물 사진 업로드) */}
+              <div className="space-y-2.5 pt-1">
+                {pillsPreview ? (
+                  <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-950 flex items-center justify-center aspect-[16/9] shadow-inner">
+                    <img
+                      src={pillsPreview}
+                      alt="등록된 약 실물 사진"
+                      className="w-full h-full object-contain"
+                    />
+                    <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setDropdownTarget((prev) => (prev === 'pills' ? null : 'pills'))}
+                        className="bg-black/60 hover:bg-black/80 text-white text-[13px] font-bold px-2.5 py-1.5 rounded-xl backdrop-blur-xs transition active:scale-95 flex items-center gap-1 cursor-pointer"
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>다시 선택</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPillsFile(null);
+                          setPillsPreview(null);
+                        }}
+                        className="bg-rose-500/80 hover:bg-rose-600 text-white p-1.5 rounded-xl backdrop-blur-xs transition active:scale-95 cursor-pointer"
+                        title="삭제"
+                      >
+                        <X className="w-4 h-4 stroke-[2.5]" />
+                      </button>
+                    </div>
+                    <div className="absolute bottom-2.5 left-2.5 bg-emerald-500/90 text-white text-[12px] font-bold px-2.5 py-1 rounded-lg backdrop-blur-xs flex items-center gap-1 shadow-sm">
+                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                      <span>등록 완료</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setDropdownTarget((prev) => (prev === 'pills' ? null : 'pills'))}
+                      className="w-full border-2 border-dashed border-amber-300 hover:border-amber-400 bg-amber-50/50 hover:bg-amber-100/50 rounded-2xl py-6 sm:py-7 px-4 flex flex-col items-center justify-center gap-2.5 transition active:scale-98 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-center gap-3">
+                        <div className="w-12 h-12 rounded-2xl bg-white shadow-2xs border border-amber-200 flex items-center justify-center text-amber-700">
+                          <Camera className="w-6 h-6 stroke-[2.2]" />
+                        </div>
+                        <div className="w-12 h-12 rounded-2xl bg-white shadow-2xs border border-amber-200 flex items-center justify-center text-amber-700">
+                          <Images className="w-6 h-6 stroke-[2.2]" />
+                        </div>
+                      </div>
+                      <span className="text-[17px] sm:text-[18px] font-black text-amber-950 tracking-tight">
+                        촬영하기 또는 사진 가져오기
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* 스크롤 맨 하단 등록 진행 / 안내 버튼 */}
+            <div className="pt-2 pb-8">
+              {(prescriptionPreview ? 1 : 0) + (pillsPreview ? 1 : 0) > 0 ? (
+                <button
+                  type="button"
+                  onClick={handleStartAnalysis}
+                  className="w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[18px] sm:text-[20px] shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
+                >
+                  <Sparkles className="w-5 h-5 text-emerald-200" />
+                  <span>
+                    AI 분석 및 약 등록 진행하기 ({(prescriptionPreview ? 1 : 0) + (pillsPreview ? 1 : 0)}장)
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="w-full py-4 bg-slate-300 text-slate-500 rounded-2xl font-black text-[17px] sm:text-[18px] flex items-center justify-center gap-2 cursor-not-allowed shadow-sm"
+                >
+                  <span>사진을 1장 이상 등록해 주세요</span>
+                </button>
+              )}
+            </div>
           </div>
+
+          {/* 사진 선택 방식 모달 / 바텀시트 */}
+          {dropdownTarget && (
+            <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+              <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl animate-slide-up">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                  <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
+                    <Camera className="w-5 h-5 text-amber-600" />
+                    {dropdownTarget === 'envelope' ? '약봉투 사진 등록 방법' : '약 실물 사진 등록 방법'}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setDropdownTarget(null)}
+                    className="p-1 rounded-full text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <div className="space-y-3 pt-1">
+                  {/* 카메라로 직접 촬영 */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = dropdownTarget;
+                      setDropdownTarget(null);
+                      if (target === 'envelope') {
+                        cameraPrescriptionInputRef.current?.click();
+                      } else {
+                        cameraPillsInputRef.current?.click();
+                      }
+                    }}
+                    className="w-full bg-orange-50 hover:bg-orange-100/80 border-2 border-orange-200 hover:border-orange-400 p-4 rounded-2xl text-left flex items-center justify-between transition active:scale-[0.98] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-12 h-12 rounded-xl bg-orange-500 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+                        <Camera className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <span className="text-base font-black text-slate-900">
+                          카메라로 직접 촬영하기
+                        </span>
+                        <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                          카메라 앱을 열어 즉시 촬영합니다
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-slate-400" />
+                  </button>
+
+                  {/* 앨범에서 사진 선택 */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = dropdownTarget;
+                      setDropdownTarget(null);
+                      if (target === 'envelope') {
+                        albumPrescriptionInputRef.current?.click();
+                      } else {
+                        albumPillsInputRef.current?.click();
+                      }
+                    }}
+                    className="w-full bg-sky-50 hover:bg-sky-100/80 border-2 border-sky-200 hover:border-sky-400 p-4 rounded-2xl text-left flex items-center justify-between transition active:scale-[0.98] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-12 h-12 rounded-xl bg-sky-500 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+                        <Images className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <span className="text-base font-black text-slate-900">
+                          앨범에서 사진 가져오기
+                        </span>
+                        <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                          기기에 저장된 사진을 선택합니다
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-slate-400" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+
         </div>
       )}
 
@@ -1110,7 +1708,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
 
             <button
               type="button"
-              onClick={handleStartManualEntry}
+              onClick={() => handleStartManualEntry()}
               className="w-full py-3.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-bold text-sm rounded-2xl transition flex items-center justify-center gap-1.5 active:scale-95"
             >
               <Edit3 className="w-4 h-4 text-slate-500" />
@@ -1144,7 +1742,13 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
           onAddPillToCard={handleAddPillToCard}
           onRemovePillFromCard={handleRemovePillFromCard}
           onUpdatePillInCard={handleUpdatePillInCard}
-          onBack={() => setStep('MODE_SELECT')}
+          onBack={() => {
+            if (initialMedicine) {
+              onBack?.();
+            } else {
+              setStep('MODE_SELECT');
+            }
+          }}
           allSlotsReviewed={allSlotsReviewed}
           onFinalSubmit={handleFinalSubmit}
         />
@@ -1190,7 +1794,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
             onClick={onSuccess}
             className="w-full py-4 bg-orange-500 hover:bg-orange-600 text-white font-black text-base rounded-2xl shadow-touch active:scale-95 transition"
           >
-            복약 대시보드로 돌아가기
+            약 상세 정보 확인하기
           </button>
         </div>
       )}
