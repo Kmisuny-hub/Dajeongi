@@ -7,6 +7,7 @@ interface MedicineDetailScreenProps {
   initialSlot?: MedicineTimeSlot;
   onBackToHome: () => void;
   onOpenRegisterMedicine: () => void;
+  onEditMedicine?: (med: MedicineItem) => void;
 }
 
 type MainTab = 'TODAY' | 'HISTORY';
@@ -55,6 +56,7 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
   initialSlot = 'MORNING',
   onBackToHome,
   onOpenRegisterMedicine,
+  onEditMedicine,
 }) => {
   const { role, senior, medicines, pastMedications, toggleMedicineTaken } = useDajeongStore();
   const isGuardian = role === 'GUARDIAN';
@@ -139,7 +141,11 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
 
   // 수정·삭제 버튼 핸들러
   const handleEditDelete = (med: MedicineItem) => {
-    alert(`'${med.name}' 약의 수정·삭제 기능은 다음 단계에서 상세 연결될 예정입니다.`);
+    if (onEditMedicine) {
+      onEditMedicine(med);
+    } else {
+      alert(`'${med.name}' 약의 수정·삭제 기능은 다음 단계에서 상세 연결될 예정입니다.`);
+    }
   };
 
   return (

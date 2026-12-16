@@ -5,6 +5,7 @@ import {
   FutureScheduleItem,
 } from '../types';
 import { saveClinicAppointments } from '../services/storageService';
+import { useDajeongStore } from '../../../../store/dajeongStore';
 
 interface STTRegisterFormStepProps {
   initialData: ClinicNoticeExtractData;
@@ -17,6 +18,7 @@ export const STTRegisterFormStep: React.FC<STTRegisterFormStepProps> = ({
   onSuccess,
   onRetake,
 }) => {
+  const { addHospitalSchedules } = useDajeongStore();
   const [hospitalName, setHospitalName] = useState(initialData.hospitalName || '');
   const [departmentName, setDepartmentName] = useState(initialData.departmentName || '일반진료');
   const [visitDate, setVisitDate] = useState(
@@ -137,6 +139,32 @@ export const STTRegisterFormStep: React.FC<STTRegisterFormStepProps> = ({
 
     try {
       saveClinicAppointments(newAppointments);
+
+      // dajeongStore의 hospitals 상태에도 즉시 일괄 동기화 등록
+      const hospItemsToSave = newAppointments.map((appt) => {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const target = new Date(appt.date);
+        target.setHours(0, 0, 0, 0);
+        const diffDays = Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        const memoStr = Array.isArray(appt.memo) ? appt.memo.join(', ') : (appt.memo || '');
+        const isFasting = memoStr.includes('금식');
+
+        return {
+          hospitalName: appt.hospitalName,
+          department: appt.departmentName || '일반진료',
+          date: appt.date,
+          time: appt.time || '10:00',
+          dDay: isNaN(diffDays) ? 0 : diffDays,
+          fastingRequired: Boolean(isFasting),
+          fastingNote: isFasting ? '★주의★ 금식 지침이 있습니다' : undefined,
+          memo: memoStr,
+          registeredBy: 'SENIOR' as const,
+        };
+      });
+
+      addHospitalSchedules(hospItemsToSave);
+
       onSuccess(newAppointments);
     } catch (err) {
       console.error('[STTRegisterFormStep] 일정 저장 실패:', err);
