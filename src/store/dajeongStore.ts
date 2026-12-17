@@ -9,7 +9,73 @@ import {
   AppSettings,
 } from '../types';
 
-export const DATA_VERSION = 'v261215_clean_v3';
+export const DATA_VERSION = 'v261215_clean_v5';
+
+/**
+ * 생년월일(YYYY-MM-DD 또는 YYYYMMDD) 기반 현재 연도 기준 한국식 나이 계산 (현재 연도 - 출생 연도)
+ * 예: 2026년 기준 1950년생 -> 76세, 1947년생 -> 79세, 1954년생 -> 72세
+ */
+export function calculateKoreanAge(birthDate?: string, fallbackAge?: number): number {
+  if (!birthDate) return fallbackAge || 76;
+  const clean = birthDate.replace(/[^0-9]/g, '');
+  if (clean.length < 4) return fallbackAge || 76;
+  const birthYear = parseInt(clean.substring(0, 4), 10);
+  if (isNaN(birthYear) || birthYear < 1900 || birthYear > 2100) return fallbackAge || 76;
+
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const age = currentYear - birthYear;
+  return age > 0 ? age : (fallbackAge || 76);
+}
+
+export const calculateAgeFromBirthDate = calculateKoreanAge;
+
+export const SENIORS_POOL_KEY = 'dajeong_registered_seniors_pool_v2';
+export const REGISTERED_USERS_KEY = 'dajeong_registered_users_v1';
+
+export interface RegisteredUser {
+  id?: string;
+  name: string;
+  birthDate: string; // "YYYY-MM-DD"
+  phone: string; // "010-XXXX-XXXX"
+  role: 'SENIOR' | 'GUARDIAN';
+  calendarType?: 'SOLAR' | 'LUNAR';
+  pairCode?: string;
+  createdAt?: string;
+}
+
+export const INITIAL_REGISTERED_USERS: RegisteredUser[] = [
+  {
+    id: 'user_senior_1',
+    name: '조할배',
+    birthDate: '1947-05-14',
+    phone: '010-1234-5678',
+    role: 'SENIOR',
+    calendarType: 'LUNAR',
+    pairCode: '102938',
+    createdAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'user_senior_2',
+    name: '김할매님',
+    birthDate: '1947-12-10',
+    phone: '010-9988-7766',
+    role: 'SENIOR',
+    calendarType: 'SOLAR',
+    pairCode: '439201',
+    createdAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'user_guardian_1',
+    name: '박자녀',
+    birthDate: '1980-03-15',
+    phone: '010-8765-4321',
+    role: 'GUARDIAN',
+    calendarType: 'SOLAR',
+    pairCode: '102938',
+    createdAt: '2026-01-01T00:00:00.000Z',
+  },
+];
 
 const STORAGE_KEYS = {
   VERSION: 'dajeong_data_version',
@@ -27,14 +93,17 @@ const STORAGE_KEYS = {
 export const INITIAL_SENIORS: SeniorStatus[] = [
   {
     id: 'senior_01',
-    name: '박할매',
+    name: '어르신',
     age: 76,
     batteryLevel: 70,
     isCharging: false,
-    lastActiveTime: '3시간 전 마지막 활동',
+    lastActiveTime: '3시간전',
     pairCode: '782914',
     emergencyPhone: '010-8765-4321',
-    guardianName: '김자녀',
+    guardianName: '보호자',
+    birthDate: '1950-10-25',
+    calendarType: 'LUNAR',
+    phone: '010-1234-5678',
     guardianList: [
       { id: 'g_1', name: '김자녀', relation: '딸', phone: '010-8765-4321' },
       { id: 'g_2', name: '김다정', relation: '아들', phone: '010-2345-6789' },
@@ -46,15 +115,164 @@ export const INITIAL_SENIORS: SeniorStatus[] = [
     age: 79,
     batteryLevel: 85,
     isCharging: true,
-    lastActiveTime: '20분 전 활동',
+    lastActiveTime: '20분전',
     pairCode: '439201',
     emergencyPhone: '010-9988-7766',
-    guardianName: '김자녀',
+    guardianName: '보호자',
+    birthDate: '1947-12-10',
+    calendarType: 'SOLAR',
+    phone: '010-9988-7766',
     guardianList: [
       { id: 'g_1', name: '김자녀', relation: '딸', phone: '010-8765-4321' },
     ],
   },
 ];
+
+export function getRegisteredSeniorsPool(): SeniorStatus[] {
+  if (typeof window === 'undefined') return INITIAL_SENIORS;
+  try {
+    const raw = localStorage.getItem(SENIORS_POOL_KEY);
+    if (raw) return JSON.parse(raw);
+    localStorage.setItem(SENIORS_POOL_KEY, JSON.stringify(INITIAL_SENIORS));
+  } catch {}
+  return INITIAL_SENIORS;
+}
+
+export function registerSeniorToPool(senior: SeniorStatus) {
+  if (typeof window === 'undefined') return;
+  try {
+    const pool = getRegisteredSeniorsPool();
+    const idx = pool.findIndex(
+      (s) => (senior.pairCode && s.pairCode === senior.pairCode) || s.id === senior.id
+    );
+    if (idx >= 0) {
+      pool[idx] = { ...pool[idx], ...senior };
+    } else {
+      pool.push(senior);
+    }
+    localStorage.setItem(SENIORS_POOL_KEY, JSON.stringify(pool));
+  } catch {}
+}
+
+export function findSeniorByPairCode(pairCode: string): SeniorStatus | null {
+  if (typeof window === 'undefined') return null;
+  const cleanCode = pairCode.replace(/\D/g, '');
+  if (cleanCode.length !== 6) return null;
+  const pool = getRegisteredSeniorsPool();
+  return pool.find((s) => s.pairCode === cleanCode) || null;
+}
+
+/**
+ * 등록/가입 완료된 회원 목록 조회 (시드 유저 + 회원가입 완료 사용자)
+ */
+export function getRegisteredUsers(): RegisteredUser[] {
+  if (typeof window === 'undefined') return INITIAL_REGISTERED_USERS;
+  try {
+    const raw = localStorage.getItem(REGISTERED_USERS_KEY);
+    let users: RegisteredUser[] = raw ? JSON.parse(raw) : [];
+
+    if (!Array.isArray(users) || users.length === 0) {
+      users = [...INITIAL_REGISTERED_USERS];
+    }
+
+    // localStorage에 기존에 저장된 user_info가 있다면 목록에 자동 동기화
+    const userInfoRaw = localStorage.getItem('user_info');
+    if (userInfoRaw) {
+      try {
+        const singleUser = JSON.parse(userInfoRaw);
+        if (singleUser?.birthDate && singleUser?.phone && singleUser?.name) {
+          const cleanP = singleUser.phone.replace(/\D/g, '');
+          const cleanB = singleUser.birthDate.replace(/\D/g, '');
+          const exists = users.some(
+            (u) =>
+              u.phone.replace(/\D/g, '') === cleanP &&
+              u.birthDate.replace(/\D/g, '') === cleanB
+          );
+          if (!exists) {
+            users.push({
+              id: singleUser.id || `user_${Date.now()}`,
+              name: singleUser.name,
+              birthDate: singleUser.birthDate,
+              phone: singleUser.phone,
+              role: singleUser.role || 'SENIOR',
+              calendarType: singleUser.calendarType || 'LUNAR',
+              pairCode: singleUser.pairCode,
+              createdAt: singleUser.createdAt || new Date().toISOString(),
+            });
+          }
+        }
+      } catch {}
+    }
+
+    localStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(users));
+    return users;
+  } catch {
+    return INITIAL_REGISTERED_USERS;
+  }
+}
+
+/**
+ * 회원가입 완료 시 사용자 정보를 가입 회원 풀에 저장/업데이트
+ */
+export function saveRegisteredUser(user: RegisteredUser): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const users = getRegisteredUsers();
+    const cleanPhone = user.phone.replace(/\D/g, '');
+
+    const existingIdx = users.findIndex(
+      (u) => u.phone.replace(/\D/g, '') === cleanPhone
+    );
+
+    const newUser: RegisteredUser = {
+      ...user,
+      id: user.id || (existingIdx >= 0 ? users[existingIdx].id : `user_${Date.now()}`),
+      createdAt:
+        user.createdAt ||
+        (existingIdx >= 0 ? users[existingIdx].createdAt : new Date().toISOString()),
+    };
+
+    if (existingIdx >= 0) {
+      users[existingIdx] = { ...users[existingIdx], ...newUser };
+    } else {
+      users.push(newUser);
+    }
+
+    localStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(users));
+  } catch {}
+}
+
+/**
+ * 생년월일과 전화번호로 회원가입 완료된 회원 조회
+ */
+export function findRegisteredUser(birthDate: string, phone: string): RegisteredUser | null {
+  const cleanBirth = birthDate.replace(/\D/g, '');
+  const cleanPhone = phone.replace(/\D/g, '');
+
+  if (!cleanBirth || !cleanPhone) return null;
+
+  const users = getRegisteredUsers();
+  return (
+    users.find(
+      (u) =>
+        u.birthDate.replace(/\D/g, '') === cleanBirth &&
+        u.phone.replace(/\D/g, '') === cleanPhone
+    ) || null
+  );
+}
+
+/**
+ * 휴대폰 번호로 등록/가입된 회원 조회 (관리자 정책: 1개 휴대폰 번호당 1회만 가입 가능)
+ */
+export function findRegisteredUserByPhone(phone: string): RegisteredUser | null {
+  const cleanPhone = phone.replace(/\D/g, '');
+  if (!cleanPhone || cleanPhone.length < 10) return null;
+
+  const users = getRegisteredUsers();
+  return (
+    users.find((u) => u.phone.replace(/\D/g, '') === cleanPhone) || null
+  );
+}
 
 export const INITIAL_MEDICINES: MedicineItem[] = [];
 
@@ -179,13 +397,79 @@ export function useDajeongStore() {
   });
 
   const [seniors, setSeniorsState] = useState<SeniorStatus[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.SENIORS_LIST);
-    return saved ? JSON.parse(saved) : INITIAL_SENIORS;
+    if (typeof window === 'undefined') return INITIAL_SENIORS;
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.SENIORS_LIST);
+      if (saved) return JSON.parse(saved);
+
+      const sessionStr = localStorage.getItem('dajeong_auth_session');
+      const userStr = localStorage.getItem('user_info');
+      const session = sessionStr ? JSON.parse(sessionStr) : null;
+      const user = userStr ? JSON.parse(userStr) : null;
+      const curRole = session?.role || user?.role;
+
+      if (curRole === 'GUARDIAN') {
+        const pairCode = session?.pairCode || user?.pairCode;
+        if (pairCode) {
+          const found = findSeniorByPairCode(pairCode);
+          if (found) return [found];
+        }
+        return [];
+      }
+    } catch {}
+    return INITIAL_SENIORS;
   });
 
   const [senior, setSeniorState] = useState<SeniorStatus>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.SENIOR);
-    return saved ? JSON.parse(saved) : INITIAL_SENIORS[0];
+    if (typeof window === 'undefined') return INITIAL_SENIORS[0];
+    try {
+      const sessionStr = localStorage.getItem('dajeong_auth_session');
+      const userStr = localStorage.getItem('user_info');
+      const session = sessionStr ? JSON.parse(sessionStr) : null;
+      const user = userStr ? JSON.parse(userStr) : null;
+      const curRole = session?.role || user?.role;
+
+      // 자녀(GUARDIAN) 모드일 때: 연동된 어르신 목록(SENIORS_LIST)의 첫 번째 어르신을 기본값으로 사용
+      if (curRole === 'GUARDIAN') {
+        const savedList = localStorage.getItem(STORAGE_KEYS.SENIORS_LIST);
+        if (savedList) {
+          const parsedList: SeniorStatus[] = JSON.parse(savedList);
+          if (parsedList.length > 0) {
+            return parsedList[0];
+          }
+        }
+        const pairCode = session?.pairCode || user?.pairCode;
+        if (pairCode) {
+          const found = findSeniorByPairCode(pairCode);
+          if (found) return found;
+        }
+      }
+
+      // 시니어(SENIOR) 모드일 때: user_info / session 에 저장된 본인 정보 반영
+      const saved = localStorage.getItem(STORAGE_KEYS.SENIOR);
+      const parsed: SeniorStatus = saved ? JSON.parse(saved) : { ...INITIAL_SENIORS[0] };
+
+      if (user) {
+        if (user.role === 'SENIOR' && user.name) {
+          parsed.name = user.name;
+        }
+        if (user.birthDate) {
+          parsed.birthDate = user.birthDate;
+          parsed.age = calculateKoreanAge(user.birthDate);
+        }
+      }
+      if (session) {
+        if (session.role === 'SENIOR' && session.name) {
+          parsed.name = session.name;
+        }
+        if (session.birthDate) {
+          parsed.birthDate = session.birthDate;
+          parsed.age = calculateKoreanAge(session.birthDate);
+        }
+      }
+      return parsed;
+    } catch {}
+    return INITIAL_SENIORS[0];
   });
 
   const [medicines, setMedicinesState] = useState<MedicineItem[]>(() => {
@@ -443,11 +727,152 @@ export function useDajeongStore() {
   };
 
   const updateSeniorProfile = (profile: Partial<SeniorStatus>) => {
+    let calculatedAge = profile.age;
+    if (profile.birthDate && calculatedAge === undefined) {
+      calculatedAge = calculateAgeFromBirthDate(profile.birthDate);
+    }
+
     setSeniorState((prev) => {
-      const next = { ...prev, ...profile };
+      const next = {
+        ...prev,
+        ...profile,
+        ...(calculatedAge !== undefined ? { age: calculatedAge } : {}),
+      };
       localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(next));
       return next;
     });
+
+    setSeniorsState((prev) => {
+      const updatedList = prev.map((s) => {
+        if (s.id === senior.id) {
+          return {
+            ...s,
+            ...profile,
+            ...(calculatedAge !== undefined ? { age: calculatedAge } : {}),
+          };
+        }
+        return s;
+      });
+      localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify(updatedList));
+      return updatedList;
+    });
+
+    notifyStoreChange();
+  };
+
+  const addSenior = (newSenior: Partial<SeniorStatus>): boolean => {
+    if (seniors.length >= 10) {
+      return false;
+    }
+    const birthDate = newSenior.birthDate || '1950-10-25';
+    const age = newSenior.age ?? calculateAgeFromBirthDate(birthDate);
+    const item: SeniorStatus = {
+      id: `senior_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: newSenior.name || '어르신',
+      age,
+      batteryLevel: newSenior.batteryLevel ?? 80,
+      isCharging: false,
+      lastActiveTime: '방금 전 활동',
+      pairCode: newSenior.pairCode || String(Math.floor(100000 + Math.random() * 900000)),
+      emergencyPhone: newSenior.emergencyPhone || newSenior.phone || '010-0000-0000',
+      guardianName: senior.guardianName || '김자녀',
+      birthDate,
+      calendarType: newSenior.calendarType || 'LUNAR',
+      phone: newSenior.phone || '010-0000-0000',
+      guardianList: senior.guardianList || [],
+    };
+    const nextList = [...seniors, item].slice(0, 10);
+    setSeniorsState(nextList);
+    localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify(nextList));
+    notifyStoreChange();
+    return true;
+  };
+
+  const connectSeniorByPairCode = (
+    pairCode: string,
+    customName?: string
+  ): { success: boolean; message: string; senior?: SeniorStatus } => {
+    const cleanCode = pairCode.replace(/\D/g, '');
+    if (cleanCode.length !== 6) {
+      return { success: false, message: '어르신 전용 초대코드 6자리를 정확히 입력해 주세요.' };
+    }
+
+    if (seniors.length >= 10) {
+      return { success: false, message: '어르신은 최대 10명까지만 연동 가능합니다.' };
+    }
+
+    if (seniors.some((s) => s.pairCode === cleanCode)) {
+      return { success: false, message: '이미 연동 목록에 존재하는 어르신입니다.' };
+    }
+
+    let target = findSeniorByPairCode(cleanCode);
+    if (!target) {
+      const birthDate = '1950-10-25';
+      target = {
+        id: `senior_${Date.now()}_${cleanCode}`,
+        name: customName?.trim() || '어르신',
+        age: calculateKoreanAge(birthDate),
+        batteryLevel: 80,
+        isCharging: false,
+        lastActiveTime: '방금 전 활동',
+        pairCode: cleanCode,
+        emergencyPhone: '010-0000-0000',
+        guardianName: senior?.guardianName || '김자녀',
+        birthDate,
+        calendarType: 'LUNAR',
+        phone: '010-0000-0000',
+        guardianList: [],
+      };
+      registerSeniorToPool(target);
+    } else if (customName?.trim()) {
+      target = { ...target, name: customName.trim() };
+      registerSeniorToPool(target);
+    }
+
+    const nextList = [...seniors, target].slice(0, 10);
+    setSeniorsState(nextList);
+    setSeniorState(target);
+    localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify(nextList));
+    localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(target));
+    notifyStoreChange();
+
+    return {
+      success: true,
+      message: `${target.name}님이 성공적으로 연동되었습니다! 🧡`,
+      senior: target,
+    };
+  };
+
+  const setSeniorsList = (newList: SeniorStatus[]) => {
+    const capped = newList.slice(0, 10);
+    setSeniorsState(capped);
+    localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify(capped));
+    if (capped.length > 0) {
+      if (!capped.some((s) => s.id === senior?.id)) {
+        setSeniorState(capped[0]);
+        localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(capped[0]));
+      }
+    }
+    notifyStoreChange();
+  };
+
+  const clearAllSeniors = () => {
+    setSeniorsState([]);
+    localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify([]));
+    notifyStoreChange();
+  };
+
+  const removeSenior = (seniorId: string) => {
+    const nextList = seniors.filter((s) => s.id !== seniorId);
+    setSeniorsState(nextList);
+    localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify(nextList));
+    if (senior && senior.id === seniorId) {
+      const nextSenior = nextList[0] || null;
+      if (nextSenior) {
+        setSeniorState(nextSenior);
+        localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(nextSenior));
+      }
+    }
     notifyStoreChange();
   };
 
@@ -504,6 +929,11 @@ export function useDajeongStore() {
     selectHospital,
     updateSettings,
     updateSeniorProfile,
+    addSenior,
+    removeSenior,
+    connectSeniorByPairCode,
+    setSeniorsList,
+    clearAllSeniors,
     resetToDefault,
   };
 }

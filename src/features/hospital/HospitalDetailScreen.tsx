@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { HospitalSchedule } from '../../types';
+import React, { useState, useMemo } from 'react';
+import { HospitalSchedule, CalendarType, SeniorStatus } from '../../types';
 import { useDajeongStore } from '../../store/dajeongStore';
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
@@ -10,6 +10,26 @@ interface HospitalDetailScreenProps {
 
 type HospitalMainTab = 'UPCOMING' | 'PAST';
 
+export interface BirthdayEvent {
+  targetId: string;
+  name: string;
+  isSelf: boolean;
+  relationLabel: string;
+  calendarType: CalendarType;
+  label: string;
+  congratulationTitle: string;
+  congratulationMessage: string;
+}
+
+export interface BirthdayTarget {
+  id: string;
+  name: string;
+  birthDate?: string;
+  calendarType: CalendarType;
+  isSelf: boolean;
+  relationLabel: string;
+}
+
 interface MonthCalendarDay {
   dateStr: string;       // "2026-12-10"
   dayNumber: number;     // 10
@@ -19,6 +39,184 @@ interface MonthCalendarDay {
   isHoliday: boolean;    // 12/25 등
   hasSchedule: boolean;
   schedules: HospitalSchedule[];
+  isBirthday?: boolean;
+  birthdayLabel?: string;
+  birthdays?: BirthdayEvent[];
+}
+
+/**
+ * 한국식 음력 변환 헬퍼 (Intl.DateTimeFormat ko-KR-u-ca-chinese 기반)
+ */
+function getKoreanLunarMonthDay(date: Date): { month: number; day: number } {
+  try {
+    const formatter = new Intl.DateTimeFormat('ko-KR-u-ca-chinese', {
+      month: 'numeric',
+      day: 'numeric',
+    });
+    const parts = formatter.formatToParts(date);
+    let month = 0;
+    let day = 0;
+    for (const p of parts) {
+      if (p.type === 'month') month = parseInt(p.value, 10);
+      if (p.type === 'day') day = parseInt(p.value, 10);
+    }
+    return { month, day };
+  } catch {
+    return { month: date.getMonth() + 1, day: date.getDate() };
+  }
+}
+
+/**
+ * 특정 날짜가 생일인지 판별 (양력 / 한국식 음력 대응)
+ */
+function checkIsBirthday(
+  date: Date,
+  birthDateStr?: string,
+  calendarType: CalendarType = 'SOLAR'
+): { isBirthday: boolean; label?: string } {
+  if (!birthDateStr) return { isBirthday: false };
+
+  const clean = birthDateStr.replace(/\D/g, '');
+  if (clean.length < 8) return { isBirthday: false };
+
+  const targetMonth = parseInt(clean.slice(4, 6), 10);
+  const targetDay = parseInt(clean.slice(6, 8), 10);
+
+  if (calendarType === 'LUNAR') {
+    const lunar = getKoreanLunarMonthDay(date);
+    if (lunar.month === targetMonth && lunar.day === targetDay) {
+      return {
+        isBirthday: true,
+        label: `음력 ${targetMonth}월 ${targetDay}일`,
+      };
+    }
+  } else {
+    const curMonth = date.getMonth() + 1;
+    const curDay = date.getDate();
+    if (curMonth === targetMonth && curDay === targetDay) {
+      return {
+        isBirthday: true,
+        label: `양력 ${targetMonth}월 ${targetDay}일`,
+      };
+    }
+  }
+
+  return { isBirthday: false };
+}
+
+/**
+ * 날짜별 매핑된 모든 생일 대상(자녀 본인 + 매핑된 시니어 전체)의 생일 일치 여부 판별
+ */
+function findBirthdaysForDate(date: Date, targets: BirthdayTarget[]): BirthdayEvent[] {
+  const events: BirthdayEvent[] = [];
+
+  for (const target of targets) {
+    if (!target.birthDate) continue;
+    const result = checkIsBirthday(date, target.birthDate, target.calendarType);
+    if (result.isBirthday) {
+      events.push({
+        targetId: target.id,
+        name: target.name,
+        isSelf: target.isSelf,
+        relationLabel: target.relationLabel,
+        calendarType: target.calendarType,
+        label: result.label || (target.calendarType === 'LUNAR' ? '음력 생일' : '양력 생일'),
+        congratulationTitle: target.isSelf
+          ? `${target.name}님 생일 축하해요! 🎉`
+          : `${target.name}님 생신 축하드려요! 🎉`,
+        congratulationMessage: '건강하고 행복한 하루 보내세요♥️',
+      });
+    }
+  }
+
+  return events;
+}
+
+/**
+ * 자녀 본인 정보 및 매핑된 시니어 전체 목록을 수집하여 BirthdayTarget 목록 생성
+ */
+function getBirthdayTargets(
+  senior: SeniorStatus | null,
+  seniors: SeniorStatus[]
+): BirthdayTarget[] {
+  const targets: BirthdayTarget[] = [];
+  const seenIds = new Set<string>();
+
+  // 1. 자녀(본인) 정보 조회 (dajeong_auth_session 또는 user_info)
+  let myName = '김자녀';
+  let myBirthDate = '1985-12-12';
+  let myCalendarType: CalendarType = 'SOLAR';
+
+  try {
+    const saved = localStorage.getItem('dajeong_auth_session');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed.name) myName = parsed.name;
+      if (parsed.birthDate) myBirthDate = parsed.birthDate;
+      if (parsed.calendarType) myCalendarType = parsed.calendarType;
+    } else {
+      const user = localStorage.getItem('user_info');
+      if (user) {
+        const parsed = JSON.parse(user);
+        if (parsed.name) myName = parsed.name;
+        if (parsed.birthDate) myBirthDate = parsed.birthDate;
+        if (parsed.calendarType) myCalendarType = parsed.calendarType;
+      }
+    }
+  } catch {}
+
+  // 자녀(본인) 타깃 등록
+  targets.push({
+    id: 'user_self',
+    name: myName,
+    birthDate: myBirthDate,
+    calendarType: myCalendarType,
+    isSelf: true,
+    relationLabel: '내 생일',
+  });
+  seenIds.add('user_self');
+
+  // 2. 매핑된 시니어(어르신) 목록 등록
+  const seniorsList: SeniorStatus[] = [];
+  if (seniors && seniors.length > 0) {
+    seniorsList.push(...seniors);
+  }
+  if (senior && !seniorsList.some((s) => s.id === senior.id)) {
+    seniorsList.push(senior);
+  }
+
+  // 매핑된 시니어가 아예 없을 때의 fallback
+  if (seniorsList.length === 0) {
+    seniorsList.push({
+      id: 'senior_default',
+      name: '어르신',
+      age: 76,
+      batteryLevel: 80,
+      isCharging: false,
+      lastActiveTime: '방금 전 활동',
+      pairCode: '123456',
+      emergencyPhone: '010-0000-0000',
+      guardianName: myName,
+      birthDate: '1950-10-25',
+      calendarType: 'LUNAR',
+    });
+  }
+
+  seniorsList.forEach((s) => {
+    if (!seenIds.has(s.id)) {
+      seenIds.add(s.id);
+      targets.push({
+        id: s.id,
+        name: s.name || '어르신',
+        birthDate: s.birthDate || '1950-10-25',
+        calendarType: s.calendarType || 'LUNAR',
+        isSelf: false,
+        relationLabel: '부모님 생신',
+      });
+    }
+  });
+
+  return targets;
 }
 
 /**
@@ -35,12 +233,14 @@ const formatDateTimeWithDay = (dateStr: string, timeStr: string) => {
 /**
  * 일요일~토요일(7열) 월 달력 데이터 생성 헬퍼
  * - 일요일부터 토요일까지 7열 전체 일정을 포함
+ * - 한국식 달력(양력/음력) 기반 매핑된 시니어 + 자녀(본인) 생일(🎂) 동시 자동 연동
  */
 function generateMonthCalendar(
   year: number,
   month: number, // 0-based: 0~11
   hospitals: HospitalSchedule[],
-  baseToday = new Date()
+  baseToday = new Date(),
+  birthdayTargets: BirthdayTarget[] = []
 ): MonthCalendarDay[] {
   const todayStr = `${baseToday.getFullYear()}-${String(baseToday.getMonth() + 1).padStart(2, '0')}-${String(baseToday.getDate()).padStart(2, '0')}`;
 
@@ -75,6 +275,7 @@ function generateMonthCalendar(
       const dow = d.getDay();
       const dateStr = `${prevYear}-${String(prevMonth + 1).padStart(2, '0')}-${String(curDay).padStart(2, '0')}`;
       const schedules = scheduleMap.get(dateStr) || [];
+      const bdays = findBirthdaysForDate(d, birthdayTargets);
       leadingItems.push({
         dateStr,
         dayNumber: curDay,
@@ -84,6 +285,9 @@ function generateMonthCalendar(
         isHoliday: (prevMonth + 1 === 12 && curDay === 25),
         hasSchedule: schedules.length > 0,
         schedules,
+        isBirthday: bdays.length > 0,
+        birthdayLabel: bdays.map((b) => `${b.relationLabel} (${b.label})`).join(', '),
+        birthdays: bdays,
       });
     }
     days.push(...leadingItems);
@@ -96,6 +300,7 @@ function generateMonthCalendar(
     const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     const schedules = scheduleMap.get(dateStr) || [];
     const isHoliday = (month + 1 === 12 && d === 25);
+    const bdays = findBirthdaysForDate(curDate, birthdayTargets);
 
     days.push({
       dateStr,
@@ -106,6 +311,9 @@ function generateMonthCalendar(
       isHoliday,
       hasSchedule: schedules.length > 0,
       schedules,
+      isBirthday: bdays.length > 0,
+      birthdayLabel: bdays.map((b) => `${b.relationLabel} (${b.label})`).join(', '),
+      birthdays: bdays,
     });
   }
 
@@ -122,6 +330,7 @@ function generateMonthCalendar(
       const dow = d.getDay();
       const dateStr = `${nextYear}-${String(nextMonth + 1).padStart(2, '0')}-${String(curDay).padStart(2, '0')}`;
       const schedules = scheduleMap.get(dateStr) || [];
+      const bdays = findBirthdaysForDate(d, birthdayTargets);
       days.push({
         dateStr,
         dayNumber: curDay,
@@ -131,6 +340,9 @@ function generateMonthCalendar(
         isHoliday: (nextMonth + 1 === 12 && curDay === 25),
         hasSchedule: schedules.length > 0,
         schedules,
+        isBirthday: bdays.length > 0,
+        birthdayLabel: bdays.map((b) => `${b.relationLabel} (${b.label})`).join(', '),
+        birthdays: bdays,
       });
     }
   }
@@ -155,7 +367,12 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
   onBackToHome,
   onOpenRegisterHospital,
 }) => {
-  const { hospitals, deleteHospitalSchedule } = useDajeongStore();
+  const { senior, seniors, hospitals, deleteHospitalSchedule } = useDajeongStore();
+
+  // 사용자(자녀 본인) 및 매핑된 시니어 전체 생일 타깃 목록 생성 (모든 생일 정보 연동)
+  const birthdayTargets: BirthdayTarget[] = useMemo(() => {
+    return getBirthdayTargets(senior, seniors);
+  }, [senior, seniors]);
 
   // 기준 현재 날짜 (실시간 반영)
   const today = new Date();
@@ -195,13 +412,16 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
     }
   };
 
-  // 월 달력 데이터 생성
+  // 월 달력 데이터 생성 (양력/음력 한국식 달력 자녀 + 시니어 생일 동시 자동 연동)
   const monthCalendarDays = generateMonthCalendar(
     calendarYear,
     calendarMonth,
     hospitals,
-    today
+    today,
+    birthdayTargets
   );
+
+  const selectedCalendarDay = monthCalendarDays.find((d) => d.dateStr === selectedDate);
 
   // 1. [병원 일정] 탭: 오늘 및 미래 예정 일정만 필터링 및 날짜순 정렬 (과거 일정은 [지난 일정] 탭에서만 조회)
   const upcomingSchedules = hospitals
@@ -436,8 +656,20 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                         {cell.dayNumber}
                       </span>
 
-                      {/* 병원 일정 네잎클로버 🍀 표식 (달력 내 클로버는 애니메이션 효과 없이 정적 표시) */}
-                      <div className="h-8 flex items-center justify-center">
+                      {/* 병원 일정 네잎클로버 🍀 표식 및 생신/생일 케이크 🎂 표식 */}
+                      <div className="h-8 flex items-center justify-center gap-1">
+                        {cell.isBirthday && (
+                          <span
+                            className="text-2xl select-none"
+                            title={
+                              cell.birthdays
+                                ?.map((b) => `${b.name} (${b.relationLabel}, ${b.label})`)
+                                .join(', ') || '생일'
+                            }
+                          >
+                            🎂
+                          </span>
+                        )}
                         {cell.hasSchedule ? (
                           <span
                             className={`text-2xl ${isPast ? 'opacity-90' : ''}`}
@@ -445,9 +677,9 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                           >
                             🍀
                           </span>
-                        ) : (
+                        ) : !cell.isBirthday ? (
                           <span className="text-xs text-transparent select-none">·</span>
-                        )}
+                        ) : null}
                       </div>
                     </button>
                   );
@@ -455,11 +687,55 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
               </div>
             </div>
 
-            {/* 달력 아래 세부 내용 영역: '네잎클로버' 표시가 있는 칸 누르면 세부 내용 카드섹션 띄워주기 */}
+            {/* 달력 아래 세부 내용 영역: '네잎클로버' 또는 '케이크' 표시가 있는 칸 누르면 세부 내용 카드섹션 띄워주기 */}
             <div className="space-y-3 pt-1">
               <h4 className="text-[19px] sm:text-[21px] font-black text-slate-900 tracking-tight px-1">
                 상세 일정
               </h4>
+
+              {/* 생신/생일 특별 축하 카드 (자녀 본인 생일 & 매핑된 시니어 생일 복수 동시 노출 지원) */}
+              {selectedCalendarDay?.birthdays && selectedCalendarDay.birthdays.length > 0 && (
+                <div className="space-y-3">
+                  {selectedCalendarDay.birthdays.map((b) => {
+                    const isSelf = b.isSelf;
+                    return (
+                      <div
+                        key={b.targetId}
+                        className={`rounded-3xl p-5 sm:p-6 shadow-xs space-y-2 border-2 ${
+                          isSelf
+                            ? 'bg-gradient-to-r from-sky-50 to-indigo-50 border-sky-300'
+                            : 'bg-gradient-to-r from-amber-50 to-orange-50 border-amber-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span
+                            className={`inline-block text-[14px] sm:text-[15px] font-black px-2.5 py-0.5 rounded-full ${
+                              isSelf
+                                ? 'bg-sky-100 text-sky-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            🎂 {b.relationLabel}
+                          </span>
+                          <span
+                            className={`text-xs sm:text-sm font-bold ${
+                              isSelf ? 'text-sky-700' : 'text-amber-700'
+                            }`}
+                          >
+                            {b.label}
+                          </span>
+                        </div>
+                        <h3 className="text-[22px] sm:text-[24px] font-black text-slate-950 tracking-tight">
+                          {b.congratulationTitle}
+                        </h3>
+                        <p className="text-[16px] sm:text-[18px] text-slate-700">
+                          {b.congratulationMessage}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
               {selectedDateSchedules.length > 0 ? (
                 selectedDateSchedules.map((schedule) => {
@@ -512,15 +788,15 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                     </div>
                   );
                 })
-              ) : (
+              ) : !selectedCalendarDay?.isBirthday ? (
                 <div className="py-5 sm:py-6 text-center text-slate-700 font-bold text-[18px] sm:text-[19px] leading-relaxed space-y-1">
-                  <p>네잎클로버가 있는 날짜를 누르면</p>
+                  <p>일정(🍀)이나 생일(🎂)이 있는 날짜를 누르면</p>
                   <p>
                     상세 일정이 보여요!{' '}
                     <span className="inline-block text-[22px] animate-bounce align-middle">🍀</span>
                   </p>
                 </div>
-              )}
+              ) : null}
             </div>
 
             {/* 가장 하단: '+ 병원 등록하기' 버튼 (입체감, 생동감 있는 에메랄드 색감, 선명한 흰색 굵은 글씨) */}

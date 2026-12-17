@@ -2,24 +2,32 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 
-// C:\env\.env 파일 또는 로컬 환경변수에서 DATA_API_KEY 자동 추출
-function getDataApiKey(): string {
+// C:\env\.env 파일 또는 로컬 환경변수에서 API 키 자동 추출
+function getExternalEnv(): { dataApiKey: string; geminiApiKey: string } {
+  let dataApiKey = process.env.DATA_API_KEY || '';
+  let geminiApiKey = process.env.GEMINI_API_KEY || '';
+
   try {
     const envPath = 'C:\\env\\.env';
     if (fs.existsSync(envPath)) {
       const content = fs.readFileSync(envPath, 'utf-8');
-      const match = content.match(/DATA_API_KEY\s*=\s*["']?([^"'\r\n]+)["']?/);
-      if (match && match[1]) {
-        return match[1].trim();
+      const dataMatch = content.match(/DATA_API_KEY\s*=\s*["']?([^"'\r\n]+)["']?/);
+      if (dataMatch && dataMatch[1]) {
+        dataApiKey = dataMatch[1].trim();
+      }
+      const geminiMatch = content.match(/GEMINI_API_KEY\s*=\s*["']?([^"'\r\n]+)["']?/);
+      if (geminiMatch && geminiMatch[1]) {
+        geminiApiKey = geminiMatch[1].trim();
       }
     }
   } catch (e) {
     console.warn('Failed to read C:\\env\\.env:', e);
   }
-  return 'f91ea3a144ff254418bee01b33f1c121d40b93786be7c569108a18e5de9d68f3';
+
+  return { dataApiKey, geminiApiKey };
 }
 
-const dataApiKey = getDataApiKey();
+const { dataApiKey, geminiApiKey } = getExternalEnv();
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -44,6 +52,7 @@ export default defineConfig({
   },
   define: {
     __DATA_API_KEY__: JSON.stringify(dataApiKey),
+    __GEMINI_API_KEY__: JSON.stringify(geminiApiKey),
   },
 });
 
