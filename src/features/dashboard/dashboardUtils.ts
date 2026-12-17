@@ -173,7 +173,7 @@ export function analyzeHospitalDashboard(
     .filter((h) => h.date >= todayStr)
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 
-  // 오늘 이후 미래 일정 전체 중 가장 가까운 것 찾기
+  // 오늘 이후 미래 일정 전체 중 가장 가까운 것 찾기 (과거 일정은 절대 미래 일정에 포함하지 않음)
   const futureSchedules = hospitals
     .filter((h) => h.date >= todayStr)
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
@@ -219,7 +219,7 @@ export function analyzeHospitalDashboard(
     };
   }
 
-  // 3) 이번 주 일정이 애초에 전혀 없고(캘린더 빈칸), 미래 일정이 있는 경우 (슬라이드 empty)
+  // 3) 이번 주 일정이 애초에 전혀 없고(캘린더 빈칸), 미래 일정이 있는 경우
   if (closestFutureSchedule) {
     return {
       stateType: 'NO_WEEKLY_SCHEDULE_HAS_FUTURE',
@@ -232,7 +232,7 @@ export function analyzeHospitalDashboard(
     };
   }
 
-  // 3) 과거 일정만 있거나 등록된 미래 일정이 전혀 없음 (슬라이드 4)
+  // 4) 미래 예정 일정이 전혀 없음 (과거 일정만 있거나 등록된 일정이 없음)
   return {
     stateType: 'NO_SCHEDULE_AT_ALL',
     weekDays,

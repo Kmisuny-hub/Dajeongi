@@ -100,10 +100,12 @@ export interface ImageRef {
 export interface PillLine { drugId: string; name: string; doseText: string | null; }
 
 export interface ScheduledCard {
+  id?: string;
   kind: 'pouch' | 'single';
   slot: Slot;
   title: string;                  // 약포지는 '약국 조제약', 시럽·PTP는 문서상 약 이름
   image: ImageRef | null;         // null = 이미지 공란
+  imageUrl?: string | null;       // 크롭/생성된 실제 이미지 Data URL
   doseText: string | null;        // '1포', '1정', '0.5정' ...
   timing: string | null;          // 약사 수기 식전/식후. 없으면 null(공란)
   pills: PillLine[] | null;       // 약포지만. null = 리스트 공란
@@ -974,7 +976,9 @@ export async function materializeImages(
       if (!ok) result.log.push(`[크롭] ${SLOT_KO[s]} ${card.title}: 크롭 또는 재확인 실패 → 이미지 공란`);
       cache.set(key, ok ? url : null);
     }
-    out.set(card, cache.get(key)!);
+    const finalUrl = cache.get(key) ?? null;
+    out.set(card, finalUrl);
+    card.imageUrl = finalUrl;
   }
   // 크롭·재확인 실패로 이미지가 빈 약포지 카드도 힌트를 채운다
   const all = SLOT_ORDER.flatMap(sl => result.slots[sl]).filter(c => c.kind === 'pouch');

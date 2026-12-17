@@ -118,8 +118,10 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
   const [activeNeedsCheckReason, setActiveNeedsCheckReason] = useState<string | null>(null);
 
   const getCardImage = (card: ScheduledCard): string | null => {
+    if (card.imageUrl) return card.imageUrl;
     if (imagesMap instanceof Map) {
-      return imagesMap.get(card) ?? null;
+      const fromMap = imagesMap.get(card);
+      if (fromMap) return fromMap;
     }
     const key = `${card.slot}_${card.title}`;
     return (imagesMap as Record<string, string | null>)[key] ?? null;
@@ -384,30 +386,43 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
                   key={`${card.slot}_${cardIdx}_${card.title}`}
                   className="bg-white rounded-2xl border-2 border-slate-300 p-4 sm:p-5 shadow-sm space-y-3.5 transition"
                 >
-                  {/* 카드 제목: 약 ① [파란색 글씨] */}
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-base sm:text-lg font-black text-slate-900">
+                  {/* 카드 제목: 약 ① [파란색 글씨] + 우측 액션 버튼들(확인 필수, 삭제하기) */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap flex-1 min-w-0">
+                      <span className="text-base sm:text-lg font-black text-slate-900 flex-shrink-0">
                         약 {circleNum}
                       </span>
-                      <span className="text-base sm:text-lg font-black text-[#0070BA]">
+                      <span className="text-base sm:text-lg font-black text-[#0070BA] truncate">
                         {displayTitle}
                       </span>
                     </div>
 
-                    {/* '확인 필수' 경고 배지 */}
-                    {card.needsCheck && (
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      {/* '확인 필수' 경고 배지 */}
+                      {card.needsCheck && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveNeedsCheckReason(card.needsCheckReason || '확인이 필요합니다.')
+                          }
+                          className="text-[11px] font-black text-red-600 bg-red-50 hover:bg-red-100 px-2 py-0.5 rounded-md border border-red-200 flex items-center gap-0.5 animate-pulse transition"
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
+                          <span>확인 필수</span>
+                        </button>
+                      )}
+
+                      {/* 약 카드 전체 삭제 버튼 (약 1, 약 2 삭제하기) */}
                       <button
                         type="button"
-                        onClick={() =>
-                          setActiveNeedsCheckReason(card.needsCheckReason || '확인이 필요합니다.')
-                        }
-                        className="text-[11px] font-black text-red-600 bg-red-50 hover:bg-red-100 px-2 py-0.5 rounded-md border border-red-200 flex items-center gap-0.5 animate-pulse transition"
+                        onClick={() => onRemoveCardFromSlot(activeSlot, cardIdx)}
+                        className="text-xs sm:text-sm font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 px-2.5 py-1 rounded-lg flex items-center gap-1 transition active:scale-95"
+                        title="이 약 카드 삭제하기"
                       >
-                        <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
-                        <span>확인 필수</span>
+                        <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                        <span>삭제하기</span>
                       </button>
-                    )}
+                    </div>
                   </div>
 
                   {/* 실물 약 이미지 영역 (큰 직사각형 박스) */}
@@ -486,19 +501,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
                     </div>
                   )}
 
-                  {/* 단독 약 카드 전용: 카드 삭제 버튼 */}
-                  {!isPouch && (
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => onRemoveCardFromSlot(activeSlot, cardIdx)}
-                        className="text-xs font-bold text-slate-400 hover:text-red-500 flex items-center gap-1 transition p-1"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>이 약 삭제</span>
-                      </button>
-                    </div>
-                  )}
+
 
                   {/* 하단 2버튼 선택 옵션: [ 식후 30분 ] + [ 1포 ] (하늘색 보더) */}
                   <div className="flex items-center gap-2.5 pt-1">
