@@ -198,55 +198,6 @@ export const App: React.FC = () => {
         }
       }}
     >
-      {/* 개발자 3인 빠른 점검 바 (상단 개발/테스트 보조) */}
-      <div className="bg-slate-100 border-b border-slate-200 px-3 py-1 flex items-center justify-between text-[11px] overflow-x-auto no-scrollbar gap-1 z-30">
-        <span className="font-bold text-slate-500 flex-shrink-0">화면 바로가기:</span>
-        <div className="flex items-center gap-1 flex-shrink-0">
-          <button
-            type="button"
-            onClick={handleGoHome}
-            className={`px-2 py-0.5 rounded font-bold transition ${
-              currentScreen === 'home' ? 'bg-orange-500 text-white' : 'bg-white text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            대시보드(A)
-          </button>
-          <button
-            type="button"
-            onClick={() => setCurrentScreen('signup')}
-            className={`px-2 py-0.5 rounded font-bold transition ${
-              currentScreen === 'signup' || currentScreen === 'splash'
-                ? 'bg-orange-500 text-white'
-                : 'bg-white text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            인증(B)
-          </button>
-          <button
-            type="button"
-            onClick={() => setCurrentScreen('register_hospital')}
-            className={`px-2 py-0.5 rounded font-bold transition ${
-              currentScreen === 'register_hospital'
-                ? 'bg-[#137333] text-white'
-                : 'bg-white text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            📋병원안내문(C)
-          </button>
-          <button
-            type="button"
-            onClick={() => setCurrentScreen('register_medicine')}
-            className={`px-2 py-0.5 rounded font-bold transition ${
-              currentScreen === 'register_medicine'
-                ? 'bg-amber-600 text-white'
-                : 'bg-white text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            💊약봉투(C)
-          </button>
-        </div>
-      </div>
-
       {/* 화면 렌더링 영역 */}
       <div ref={scrollContainerRef} className="flex-1 flex flex-col min-h-0 relative overflow-hidden">
         {/* 1. 홈 대시보드 (개발자 A 전담 영역) */}

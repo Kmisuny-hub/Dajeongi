@@ -192,11 +192,13 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
             med.photoItems.forEach((pItem, pIdx) => {
               const { dosage, pillName } = parseDosageHelper(pItem.dosageText);
               const cardTitle = pillName || (med.pills && med.pills[pIdx]) || med.name;
+              const img = pItem.imageUrl || med.imageUrl || null;
               const card: ScheduledCard = {
                 kind: 'pouch',
                 slot: s,
                 title: cardTitle,
                 image: null,
+                imageUrl: img,
                 doseText: dosage || '1포',
                 timing: '식후 30분',
                 pills:
@@ -216,14 +218,16 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
                 drugIds: [`d_${s}_${mIdx}_${pIdx}`],
               };
               initialSlots[s].push(card);
-              newImagesMap.set(card, pItem.imageUrl || med.imageUrl || null);
+              newImagesMap.set(card, img);
             });
           } else {
+            const img = med.imageUrl || null;
             const card: ScheduledCard = {
               kind: 'pouch',
               slot: s,
               title: med.name,
               image: null,
+              imageUrl: img,
               doseText: med.dosageText || '1포',
               timing: '식후 30분',
               pills:
@@ -243,18 +247,20 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
               drugIds: [`d_${s}_${mIdx}`],
             };
             initialSlots[s].push(card);
-            newImagesMap.set(card, med.imageUrl || null);
+            newImagesMap.set(card, img);
           }
         });
       });
 
       // 만약 해당 시간대에 카드가 비어 있다면 초기약 기준으로 1개 카드 생성
       if (initialSlots[targetSlot].length === 0) {
+        const img = initialMedicine.imageUrl || null;
         const card: ScheduledCard = {
           kind: 'pouch',
           slot: targetSlot,
           title: initialMedicine.name,
           image: null,
+          imageUrl: img,
           doseText: initialMedicine.dosageText || '1포',
           timing: '식후 30분',
           pills:
@@ -274,7 +280,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
           drugIds: ['d_init_0'],
         };
         initialSlots[targetSlot].push(card);
-        newImagesMap.set(card, initialMedicine.imageUrl || null);
+        newImagesMap.set(card, img);
       }
 
       setSlots(initialSlots);
@@ -473,7 +479,15 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
   const handleUpdateCard = (slot: Slot, cardIndex: number, updated: ScheduledCard) => {
     setSlots((prev) => {
       const list = [...prev[slot]];
-      list[cardIndex] = updated;
+      const oldCard = list[cardIndex];
+      const img = updated.imageUrl ?? oldCard?.imageUrl ?? imagesMap.get(oldCard) ?? null;
+      const updatedCard = { ...updated, imageUrl: img };
+      list[cardIndex] = updatedCard;
+      setImagesMap((prevMap) => {
+        const nextMap = new Map(prevMap);
+        nextMap.set(updatedCard, img);
+        return nextMap;
+      });
       return { ...prev, [slot]: list };
     });
   };
@@ -500,8 +514,15 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
       const list = [...prev[slot]];
       const target = list[cardIndex];
       if (target && target.kind === 'pouch') {
+        const img = target.imageUrl ?? imagesMap.get(target) ?? null;
         const updatedPills = [...(target.pills || []), newPill];
-        list[cardIndex] = { ...target, pills: updatedPills };
+        const updatedCard = { ...target, pills: updatedPills, imageUrl: img };
+        list[cardIndex] = updatedCard;
+        setImagesMap((prevMap) => {
+          const nextMap = new Map(prevMap);
+          nextMap.set(updatedCard, img);
+          return nextMap;
+        });
       }
       return { ...prev, [slot]: list };
     });
@@ -513,8 +534,15 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
       const list = [...prev[slot]];
       const target = list[cardIndex];
       if (target && target.kind === 'pouch' && target.pills) {
+        const img = target.imageUrl ?? imagesMap.get(target) ?? null;
         const updatedPills = target.pills.filter((_, i) => i !== pillIndex);
-        list[cardIndex] = { ...target, pills: updatedPills };
+        const updatedCard = { ...target, pills: updatedPills, imageUrl: img };
+        list[cardIndex] = updatedCard;
+        setImagesMap((prevMap) => {
+          const nextMap = new Map(prevMap);
+          nextMap.set(updatedCard, img);
+          return nextMap;
+        });
       }
       return { ...prev, [slot]: list };
     });
@@ -531,9 +559,16 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
       const list = [...prev[slot]];
       const target = list[cardIndex];
       if (target && target.kind === 'pouch' && target.pills) {
+        const img = target.imageUrl ?? imagesMap.get(target) ?? null;
         const updatedPills = [...target.pills];
         updatedPills[pillIndex] = updatedPill;
-        list[cardIndex] = { ...target, pills: updatedPills };
+        const updatedCard = { ...target, pills: updatedPills, imageUrl: img };
+        list[cardIndex] = updatedCard;
+        setImagesMap((prevMap) => {
+          const nextMap = new Map(prevMap);
+          nextMap.set(updatedCard, img);
+          return nextMap;
+        });
       }
       return { ...prev, [slot]: list };
     });
@@ -565,7 +600,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
         let firstCropUrl: string | undefined = undefined;
 
         cardsInSlot.forEach((card) => {
-          const imgUrl = imagesMap.get(card);
+          const imgUrl = card.imageUrl || imagesMap.get(card) || null;
           if (!firstCropUrl && imgUrl) {
             firstCropUrl = imgUrl;
           }
@@ -581,7 +616,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
 
         const photoItemsList = cardsInSlot
           .map((card) => {
-            const img = imagesMap.get(card);
+            const img = card.imageUrl || imagesMap.get(card) || null;
             const dose = card.doseText || (card.kind === 'pouch' && card.pills && card.pills[0]?.doseText) || '1포';
             const name =
               card.kind === 'pouch' && card.pills && card.pills.length > 0

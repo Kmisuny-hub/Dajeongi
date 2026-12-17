@@ -155,7 +155,7 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
   onBackToHome,
   onOpenRegisterHospital,
 }) => {
-  const { hospitals } = useDajeongStore();
+  const { hospitals, deleteHospitalSchedule } = useDajeongStore();
 
   // 기준 현재 날짜 (실시간 반영)
   const today = new Date();
@@ -203,7 +203,7 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
     today
   );
 
-  // 1. [병원 일정] 탭: 오늘 및 미래 예정 일정 필터링 및 날짜순 정렬
+  // 1. [병원 일정] 탭: 오늘 및 미래 예정 일정만 필터링 및 날짜순 정렬 (과거 일정은 [지난 일정] 탭에서만 조회)
   const upcomingSchedules = hospitals
     .filter((h) => h.date >= todayStr)
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
@@ -215,9 +215,12 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
 
   // 수정·삭제 버튼 클릭 핸들러
   const handleEditDelete = (schedule: HospitalSchedule) => {
-    alert(
-      `'${schedule.hospitalName} ${schedule.department}' 일정의 수정·삭제 기능은 다음 단계에서 '병원 등록하기' 화면과 연결될 예정입니다.`
+    const isDelete = window.confirm(
+      `[${schedule.date}] ${schedule.hospitalName} (${schedule.department})\n해당 병원 일정을 삭제하시겠습니까?`
     );
+    if (isDelete) {
+      deleteHospitalSchedule(schedule.id);
+    }
   };
 
   return (

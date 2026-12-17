@@ -111,6 +111,66 @@ function ensureStorageVersion() {
   }
 }
 
+function loadHospitalsWithSync(): HospitalSchedule[] {
+  if (typeof window === 'undefined') return INITIAL_HOSPITALS;
+  try {
+    const saved = localStorage.getItem(STORAGE_KEYS.HOSPITALS);
+    const hospList: HospitalSchedule[] = saved ? JSON.parse(saved) : [];
+    const hospIds = new Set(hospList.map((h) => h.id));
+
+    // clinic_appointments 키에 저장된 안내문 OCR/직접등록 일정도 안전하게 자동 병합
+    const rawClinic = localStorage.getItem('clinic_appointments');
+    if (rawClinic) {
+      const clinicList: any[] = JSON.parse(rawClinic);
+      if (Array.isArray(clinicList)) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        const newItems: HospitalSchedule[] = [];
+        clinicList.forEach((c) => {
+          if (c && c.id && !hospIds.has(c.id)) {
+            const target = new Date(c.date);
+            target.setHours(0, 0, 0, 0);
+            const diffDays = Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+            const memoText = c.title
+              ? c.memo
+                ? `${c.title} - ${c.memo}`
+                : c.title
+              : c.memo || '진료 및 검사';
+
+            const isFasting = /금식|조영제|채혈|내시경/i.test(memoText);
+
+            newItems.push({
+              id: c.id,
+              hospitalName: c.hospitalName || c.hospital_name || '병원',
+              department: c.departmentName || c.department || '일반진료',
+              date: c.date,
+              time: c.time || '10:00',
+              dDay: isNaN(diffDays) ? 0 : diffDays,
+              fastingRequired: isFasting,
+              fastingNote: isFasting ? '★주의★ 금식 지침이 있습니다' : undefined,
+              memo: memoText,
+              registeredBy: 'SENIOR',
+            });
+            hospIds.add(c.id);
+          }
+        });
+
+        if (newItems.length > 0) {
+          const merged = [...newItems, ...hospList];
+          localStorage.setItem(STORAGE_KEYS.HOSPITALS, JSON.stringify(merged));
+          return merged;
+        }
+      }
+    }
+
+    return hospList;
+  } catch (e) {
+    console.error('loadHospitalsWithSync error:', e);
+    return INITIAL_HOSPITALS;
+  }
+}
+
 ensureStorageVersion();
 
 export function useDajeongStore() {
@@ -134,8 +194,7 @@ export function useDajeongStore() {
   });
 
   const [hospitals, setHospitalsState] = useState<HospitalSchedule[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.HOSPITALS);
-    return saved ? JSON.parse(saved) : INITIAL_HOSPITALS;
+    return loadHospitalsWithSync();
   });
 
   const [settings, setSettingsState] = useState<AppSettings>(() => {
@@ -343,6 +402,14 @@ export function useDajeongStore() {
       localStorage.setItem(STORAGE_KEYS.HOSPITALS, JSON.stringify(next));
       return next;
     });
+    try {
+      const rawClinic = localStorage.getItem('clinic_appointments');
+      if (rawClinic) {
+        const list = JSON.parse(rawClinic);
+        const filtered = list.filter((c: any) => c.id !== id);
+        localStorage.setItem('clinic_appointments', JSON.stringify(filtered));
+      }
+    } catch {}
     notifyStoreChange();
   };
 

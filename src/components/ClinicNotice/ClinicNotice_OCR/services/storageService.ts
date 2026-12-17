@@ -1,44 +1,148 @@
 /**
  * =================================================================
- * [ClinicNotice] storageService.ts
- * LocalStorage 기반 병원 일정 격리 데이터 저장소 관리
- * Key: 'clinic_appointments'
+ * [ClinicNotice_OCR] storageService.ts
+ * LocalStorage 기반 병원 일정 누적 저장소 & 다정이 홈 대시보드 자동 연동
  * =================================================================
  */
 
-import { ClinicAppointment, CLINIC_APPOINTMENTS_STORAGE_KEY } from '../types';
+import { ClinicAppointment } from '../types';
+
+const STORAGE_KEY = 'clinic_appointments';
+const DAEJEONG_HOSPITALS_KEY = 'dajeong_hospital_schedules_v4';
+const STORE_EVENT = 'dajeongi_store_update';
+
+/**
+ * 방문 날짜 기준 D-Day 계산 헬퍼
+ */
+function calculateDDay(dateStr: string): number {
+  try {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const target = new Date(dateStr);
+    target.setHours(0, 0, 0, 0);
+    const diff = Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    return isNaN(diff) ? 0 : diff;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * 브랜치 A 홈화면 대시보드 (dajeong_hospital_schedules_v4)와 실시간 동기화
+ */
+function syncToDajeongStore(appointments: ClinicAppointment[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = localStorage.getItem(DAEJEONG_HOSPITALS_KEY);
+    const currentList: any[] = raw ? JSON.parse(raw) : [];
+    const currentIds = new Set(currentList.map((item) => item.id));
+
+    const newHospItems = appointments.map((appt) => {
+      const memoText = appt.title
+        ? appt.memo
+          ? `${appt.title} - ${appt.memo}`
+          : appt.title
+        : appt.memo || '진료 및 검사';
+
+      const isFasting = /금식|조영제|채혈|내시경/i.test(memoText);
+
+      return {
+        id: appt.id,
+        hospitalName: appt.hospitalName || appt.hospital_name || '병원',
+        department: appt.departmentName || appt.department || '일반진료',
+        date: appt.date,
+        time: appt.time || '10:00',
+        dDay: calculateDDay(appt.date),
+        fastingRequired: isFasting,
+        fastingNote: isFasting ? '★주의★ 금식 및 준비 지침이 있습니다' : undefined,
+        memo: memoText,
+        registeredBy: 'SENIOR',
+      };
+    });
+
+    // 중복 제거 후 병합 (신규 등록 최우선)
+    const toAdd = newHospItems.filter((item) => !currentIds.has(item.id));
+    const merged = [...toAdd, ...currentList];
+
+    localStorage.setItem(DAEJEONG_HOSPITALS_KEY, JSON.stringify(merged));
+    window.dispatchEvent(new Event(STORE_EVENT));
+    window.dispatchEvent(new Event('storage'));
+  } catch (err) {
+    console.error('[ClinicNotice_OCR] DajeongStore 병원 일정 동기화 오류:', err);
+  }
+}
+
+/**
+ * 대시보드 스토어에서 특정 일정 삭제 동기화
+ */
+function deleteFromDajeongStore(id: string) {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = localStorage.getItem(DAEJEONG_HOSPITALS_KEY);
+    if (!raw) return;
+    const currentList: any[] = JSON.parse(raw);
+    const filtered = currentList.filter((item) => item.id !== id);
+    localStorage.setItem(DAEJEONG_HOSPITALS_KEY, JSON.stringify(filtered));
+    window.dispatchEvent(new Event(STORE_EVENT));
+    window.dispatchEvent(new Event('storage'));
+  } catch (err) {
+    console.error('[ClinicNotice_OCR] DajeongStore 병원 일정 삭제 오류:', err);
+  }
+}
 
 /**
  * LocalStorage에서 저장된 병원 일정 목록을 조회합니다.
  */
-export function getStoredAppointments(): ClinicAppointment[] {
+export function getStoredClinicAppointments(): ClinicAppointment[] {
   try {
-    const raw = localStorage.getItem(CLINIC_APPOINTMENTS_STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed;
-    }
-    return [];
-  } catch (error) {
-    console.error('[ClinicNotice] LocalStorage 조회 오류:', error);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    console.error('[ClinicNotice_OCR] LocalStorage 조회 오류:', err);
     return [];
   }
 }
 
 /**
- * 신규 병원 일정들을 기존 목록에 추가(append)하여 LocalStorage에 저장합니다.
- * @param newAppointments 추가할 병원 일정 배열
- * @returns 갱신된 전체 병원 일정 목록
+ * 새 병원 일정들을 기존 LocalStorage 데이터에 병합(push)하여 영구 누적 저장합니다.
+ * (새로고침 시에도 유지되며, 홈 화면 병원 일정 대시보드와 자동 연동)
  */
 export function saveClinicAppointments(newAppointments: ClinicAppointment[]): ClinicAppointment[] {
   try {
-    const existing = getStoredAppointments();
-    const updated = [...existing, ...newAppointments];
-    localStorage.setItem(CLINIC_APPOINTMENTS_STORAGE_KEY, JSON.stringify(updated));
-    return updated;
-  } catch (error) {
-    console.error('[ClinicNotice] LocalStorage 저장 오류:', error);
-    throw error;
+    const existing = getStoredClinicAppointments();
+    // 중복 id 방지 병합
+    const existingIds = new Set(existing.map((a) => a.id));
+    const toAdd = newAppointments.filter((a) => !existingIds.has(a.id));
+    const merged = [...existing, ...toAdd];
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+
+    // 브랜치 A 홈화면 대시보드 스토어에도 즉시 동기화
+    syncToDajeongStore(newAppointments);
+
+    return merged;
+  } catch (err) {
+    console.error('[ClinicNotice_OCR] LocalStorage 저장 오류:', err);
+    return [];
+  }
+}
+
+/**
+ * 특정 일정 삭제
+ */
+export function deleteStoredClinicAppointment(id: string): ClinicAppointment[] {
+  try {
+    const existing = getStoredClinicAppointments();
+    const filtered = existing.filter((a) => a.id !== id);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered));
+
+    deleteFromDajeongStore(id);
+
+    return filtered;
+  } catch (err) {
+    console.error('[ClinicNotice_OCR] LocalStorage 삭제 오류:', err);
+    return [];
   }
 }
