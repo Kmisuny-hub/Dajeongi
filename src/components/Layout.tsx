@@ -20,9 +20,9 @@ export interface LayoutProps {
  * 3. 상단 GNB (09:41 및 모드 전환 탭):
  *    - sticky top-0 z-20 고정 및 상단 Safe Area 확보
  * 4. 본문 (<main>):
- *    - pb-24 패딩을 확보하여 하단 GNB 높이에 콘텐츠가 가려지지 않도록 보호
+ *    - flex-1 min-h-0 flex flex-col relative overflow-hidden 구조로 하단 GNB와의 불필요한 틈(gap) 발생 방지
  * 5. 하단 GNB:
- *    - fixed bottom-0 w-full md:max-w-[430px] z-20 고정 및 하단 Safe Area 적용
+ *    - flex-shrink-0 w-full z-20 고정 및 하단 Safe Area 적용
  */
 export const Layout: React.FC<LayoutProps> = ({
   children,
@@ -83,18 +83,18 @@ export const Layout: React.FC<LayoutProps> = ({
         )}
 
         {/* 페이지 본문 (<main>) 영역:
-            - flex-1 flex flex-col min-h-0 relative pb-24 overflow-hidden
-            - 하단 GNB 높이(pb-24)만큼 안전 여백을 확보하고, 각 화면의 상단 GNB/헤더가 스크롤 시 밀려 올라가지 않고 항상 최상단에 고정 유지됩니다.
+            - flex-1 flex flex-col min-h-0 relative overflow-hidden
+            - 하단 GNB와 자연스럽게 맞닿도록 하여 불필요한 여백 틈이나 잘림 현상을 방지합니다.
         */}
         <main
           id="mobile-main-scroll"
           data-scroll-container
-          className="flex-1 flex flex-col min-h-0 relative pb-24 overflow-hidden"
+          className="flex-1 flex flex-col min-h-0 relative overflow-hidden"
         >
           {children}
         </main>
 
-        {/* 하단 GNB: fixed bottom-0 w-full md:max-w-[430px] z-20 고정 */}
+        {/* 하단 GNB: flex-shrink-0 w-full z-20 고정 */}
         {showBottomNav && (
           <NavigationBar currentTab={currentTab} onTabChange={onTabChange} />
         )}

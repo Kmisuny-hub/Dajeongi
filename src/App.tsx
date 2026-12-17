@@ -18,6 +18,9 @@ import { ClinicNoticeView } from './components/ClinicNotice/ClinicNoticeView';
 import { Settings, SETTINGS_ROUTE } from './features/settings/Settings';
 import { Signup } from './features/auth/Signup';
 import { Splash } from './features/auth/Splash';
+import { DevPageSwitcher } from './components/DevPageSwitcher';
+import { MedicationAlarmModal } from './components/MedicationAlarmModal';
+import { InAppPushBanner } from './components/InAppPushBanner';
 
 export type AppScreen =
   | 'home'
@@ -88,6 +91,55 @@ export const App: React.FC = () => {
     }
     return '';
   });
+
+  const [isAlarmOpen, setIsAlarmOpen] = useState(false);
+  const [alarmStep, setAlarmStep] = useState<0 | 1 | 2>(0);
+  const [alarmMode, setAlarmMode] = useState<'queue' | 'single'>('queue');
+  const timerIds = useRef<number[]>([]);
+  const [isPushBannerOpen, setIsPushBannerOpen] = useState(false);
+  const pushBannerTimerRef = useRef<number | null>(null);
+
+  // 3초 뒤 상단 가상 인앱 푸시 배너 출현 스케줄링
+  const handleTriggerPushBanner = () => {
+    if (pushBannerTimerRef.current) {
+      window.clearTimeout(pushBannerTimerRef.current);
+    }
+    pushBannerTimerRef.current = window.setTimeout(() => {
+      setIsPushBannerOpen(true);
+    }, 3000);
+  };
+
+  // 상단 가상 푸시 배너 클릭 시: 배너 닫기 및 전체화면 복약 알람 모달 즉시 오픈
+  const handlePushBannerClick = () => {
+    setIsPushBannerOpen(false);
+    clearAllTimers();
+    setAlarmStep(0);
+    setIsAlarmOpen(true);
+  };
+
+  // 10초(정시) -> 20초(1차 리알람) -> 30초(2차 리알람) 시뮬레이터 가상 스케줄링
+  const handleTriggerAlarm = (timers: { first: number; second: number; third: number }) => {
+    clearAllTimers();
+    setAlarmStep(0);
+    const t1 = window.setTimeout(() => {
+      setIsAlarmOpen(true);
+      setAlarmStep(0);
+    }, timers.first);
+    const t2 = window.setTimeout(() => {
+      setAlarmStep(1);
+    }, timers.second);
+    const t3 = window.setTimeout(() => {
+      setAlarmStep(2);
+    }, timers.third);
+    timerIds.current = [t1, t2, t3];
+  };
+
+  const clearAllTimers = () => {
+    timerIds.current.forEach((id) => clearTimeout(id));
+    timerIds.current = [];
+    setIsAlarmOpen(false);
+    setAlarmStep(0);
+  };
 
   // currentScreen 변경 시 sessionStorage 실시간 동기화
   useEffect(() => {
@@ -166,12 +218,104 @@ export const App: React.FC = () => {
     setCurrentScreen('home');
   };
 
+  const currentView =
+    currentScreen === 'home'
+      ? 'HOME'
+      : currentScreen === 'signup'
+      ? 'SIGNUP'
+      : currentScreen === 'splash'
+      ? 'LOGIN'
+      : currentScreen === 'register_hospital'
+      ? 'REGISTER_HOSPITAL'
+      : currentScreen === 'register_medicine' || currentScreen === 'register_medicine_detail'
+      ? 'REGISTER_MEDICINE'
+      : currentScreen === 'medicine_detail'
+      ? 'MED_REGISTERED'
+      : 'HOME';
+
+  const handleNavigate = (view: string) => {
+    switch (view) {
+      case 'HOME':
+        handleGoHome();
+        break;
+      case 'SIGNUP':
+        setCurrentScreen('signup');
+        break;
+      case 'LOGIN':
+        setCurrentScreen('splash');
+        break;
+      case 'REGISTER_HOSPITAL':
+        setCurrentScreen('register_hospital');
+        break;
+      case 'REGISTER_MEDICINE':
+        setCurrentScreen('register_medicine');
+        break;
+      case 'MED_REGISTERED':
+        setSelectedSlot('MORNING');
+        setCurrentScreen('medicine_detail');
+        break;
+      case 'MED_EMPTY':
+        setCurrentScreen('register_medicine');
+        break;
+      case 'ALARM_QUEUE':
+        setAlarmMode('queue');
+        setAlarmStep(0);
+        setIsAlarmOpen(true);
+        break;
+      case 'ALARM_SINGLE':
+        setAlarmMode('single');
+        setAlarmStep(0);
+        setIsAlarmOpen(true);
+        break;
+      default:
+        handleGoHome();
+    }
+  };
+
   const isAuthScreen = currentScreen === 'splash' || currentScreen === 'signup';
 
   return (
-    <Layout
-      showTopBar={!isAuthScreen}
-      showBottomNav={!isAuthScreen}
+    <div style={{ position: 'relative' }} className="w-full min-h-screen">
+      {/* iOS 사파리 대응 가상 인앱 푸시 배너 */}
+      <InAppPushBanner
+        isOpen={isPushBannerOpen}
+        onClose={() => setIsPushBannerOpen(false)}
+        onBannerClick={handlePushBannerClick}
+        title="[복약 알림] 어머님 복용 알림 시간"
+        body="약 드실 시간이에요! 터치하여 확인해 주세요."
+      />
+
+      {/* 개발 전용 알람 컨트롤러 및 독립 모달 */}
+      <DevPageSwitcher
+        currentRole={role}
+        currentView={currentView}
+        onNavigate={handleNavigate}
+        onToggleRole={() => setRole(role === 'SENIOR' ? 'GUARDIAN' : 'SENIOR')}
+        onTriggerAlarmWithTimer={handleTriggerAlarm}
+        onClearAllTimers={clearAllTimers}
+        isAlarmOpen={isAlarmOpen}
+        onTriggerPushBanner={handleTriggerPushBanner}
+        alarmMode={alarmMode}
+        onOpenAlarmModal={(mode) => {
+          setAlarmMode(mode);
+          setAlarmStep(0);
+          setIsAlarmOpen(true);
+        }}
+      />
+      <MedicationAlarmModal
+        isOpen={isAlarmOpen}
+        onClose={clearAllTimers}
+        onCompleteQueue={clearAllTimers}
+        userName={userName || '박할매'}
+        step={alarmStep}
+        onStepChange={(s) => setAlarmStep(s)}
+        mode={alarmMode}
+        onModeChange={(m) => setAlarmMode(m)}
+      />
+
+      <Layout
+        showTopBar={!isAuthScreen}
+        showBottomNav={!isAuthScreen}
       currentTab={
         currentScreen === 'home'
           ? 'home'
@@ -322,21 +466,24 @@ export const App: React.FC = () => {
 
         {/* 8. 회원가입 화면 (개발자 B) */}
         {currentScreen === 'signup' && (
-          <Signup
-            initialName={userName}
-            onBack={() => {
-              if (typeof window !== 'undefined') {
-                window.history.replaceState({}, '', '/');
-              }
-              handleGoHome();
-            }}
-            onSuccess={() => {
-              handleGoHome();
-            }}
-          />
+          <div className="flex-1 overflow-y-auto no-scrollbar">
+            <Signup
+              initialName={userName}
+              onBack={() => {
+                if (typeof window !== 'undefined') {
+                  window.history.replaceState({}, '', '/');
+                }
+                handleGoHome();
+              }}
+              onSuccess={() => {
+                handleGoHome();
+              }}
+            />
+          </div>
         )}
       </div>
     </Layout>
+    </div>
   );
 };
 
