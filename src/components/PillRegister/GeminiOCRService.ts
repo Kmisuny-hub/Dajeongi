@@ -27,15 +27,21 @@ export interface PipelineExecutionOutput {
 }
 
 const CANDIDATE_CONFIGS = [
-  { apiVersion: 'v1beta', model: 'gemini-flash-latest' },
-  { apiVersion: 'v1beta', model: 'gemini-flash-lite-latest' },
-  { apiVersion: 'v1beta', model: 'gemini-pro-latest' },
   { apiVersion: 'v1beta', model: 'gemini-3.5-flash' },
+  { apiVersion: 'v1beta', model: 'gemini-3.5-flash-lite' },
+  { apiVersion: 'v1beta', model: 'gemini-flash-latest' },
+  { apiVersion: 'v1beta', model: 'gemini-pro-latest' },
 ];
 
 function getApiKey(): string {
   const envObj = (import.meta as unknown as { env: Record<string, string> }).env || {};
-  const apiKey = envObj.VITE_GEMINI_API_KEY || envObj.GEMINI_API_KEY || '';
+  let apiKey = envObj.VITE_GEMINI_API_KEY || envObj.GEMINI_API_KEY || '';
+
+  // @ts-ignore
+  if (!apiKey && typeof __GEMINI_API_KEY__ !== 'undefined' && __GEMINI_API_KEY__) {
+    // @ts-ignore
+    apiKey = __GEMINI_API_KEY__;
+  }
 
   if (!apiKey || apiKey.trim() === '' || apiKey === 'YOUR_GEMINI_API_KEY') {
     const keyError = new Error('VITE_GEMINI_API_KEY가 비어있습니다. .env 환경설정을 확인해 주세요.');

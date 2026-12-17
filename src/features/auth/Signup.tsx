@@ -1,6 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { useDajeongStore } from '../../store/dajeongStore';
-import { UserRole } from '../../types';
+import {
+  useDajeongStore,
+  calculateKoreanAge,
+  registerSeniorToPool,
+  saveRegisteredUser,
+  findRegisteredUserByPhone,
+  RegisteredUser,
+} from '../../store/dajeongStore';
+import { UserRole, CalendarType } from '../../types';
 import {
   ArrowLeft,
   Check,
@@ -10,6 +17,7 @@ import {
   CheckCircle2,
   Share2,
   Heart,
+  AlertCircle,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -17,6 +25,7 @@ interface SignupProps {
   initialName?: string;
   onBack?: () => void;
   onSuccess?: () => void;
+  onGoLogin?: () => void;
 }
 
 // 휴대폰 앞 3자리 허용 유효 접두사 목록
@@ -30,7 +39,7 @@ export const Signup: React.FC<SignupProps> = ({
   onBack,
   onSuccess,
 }) => {
-  const { setRole, updateSeniorProfile } = useDajeongStore();
+  const { setRole, updateSeniorProfile, connectSeniorByPairCode, setSeniorsList } = useDajeongStore();
 
   // 현재 연도 (미래 연도 검증용: 2026)
   const currentYear = new Date().getFullYear();
@@ -73,11 +82,17 @@ export const Signup: React.FC<SignupProps> = ({
       const fetchKakaoUser = async () => {
         try {
           const redirectUri = `${window.location.origin}/signup`;
+          const clientId =
+            (import.meta as any).env?.VITE_KAKAO_REST_API_KEY || '5a1c31f089c43cc3de68517c4001ff36';
+          const clientSecret =
+            (import.meta as any).env?.VITE_KAKAO_CLIENT_SECRET || 'gcx5bQ0yPowYTf1PekomzerhATwWiMIT';
+
           const bodyParams = new URLSearchParams({
             grant_type: 'authorization_code',
-            client_id: '2d4ee7a10df45ce9a3e6c44f060f19f7',
+            client_id: clientId,
             redirect_uri: redirectUri,
             code: authCode,
+            client_secret: clientSecret,
           });
 
           const tokenRes = await fetch('https://kauth.kakao.com/oauth/token', {
@@ -90,28 +105,61 @@ export const Signup: React.FC<SignupProps> = ({
 
           if (tokenRes.ok) {
             const tokenData = await tokenRes.json();
-            if (tokenData.access_token && window.Kakao) {
-              if (!window.Kakao.isInitialized()) {
-                window.Kakao.init('2d4ee7a10df45ce9a3e6c44f060f19f7');
-              }
-              if (window.Kakao.Auth && typeof window.Kakao.Auth.setAccessToken === 'function') {
-                window.Kakao.Auth.setAccessToken(tokenData.access_token);
-              }
-              if (window.Kakao.API && typeof window.Kakao.API.request === 'function') {
-                window.Kakao.API.request({
-                  url: '/v2/user/me',
-                  success: (res: any) => {
-                    const nickname = res?.kakao_account?.profile?.nickname || '카카오 사용자';
-                    sessionStorage.setItem('temp_user_name', nickname);
-                    setName(nickname);
-                  },
-                  fail: () => {
-                    const fallback = '카카오 사용자';
-                    sessionStorage.setItem('temp_user_name', fallback);
-                    setName(fallback);
+            if (tokenData.access_token) {
+              // 1. 카카오 사용자 정보 직접 API 요청 (CORS 지원)
+              try {
+                const userRes = await fetch('https://kapi.kakao.com/v2/user/me', {
+                  headers: {
+                    Authorization: `Bearer ${tokenData.access_token}`,
+                    'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8',
                   },
                 });
-                return;
+                if (userRes.ok) {
+                  const userData = await userRes.json();
+                  const nickname =
+                    userData?.kakao_account?.profile?.nickname ||
+                    userData?.properties?.nickname ||
+                    '카카오 사용자';
+                  sessionStorage.setItem('temp_user_name', nickname);
+                  setName(nickname);
+                  try {
+                    window.history.replaceState({}, '', window.location.pathname);
+                  } catch {}
+                  return;
+                }
+              } catch (userErr) {
+                console.warn('카카오 사용자 정보 직접 조회 실패, SDK 시도:', userErr);
+              }
+
+              // 2. 카카오 JavaScript SDK 폴백
+              if (window.Kakao) {
+                const jsKey =
+                  (import.meta as any).env?.VITE_KAKAO_JS_KEY || '2d4ee7a10df45ce9a3e6c44f060f19f7';
+                if (!window.Kakao.isInitialized()) {
+                  window.Kakao.init(jsKey);
+                }
+                if (window.Kakao.Auth && typeof window.Kakao.Auth.setAccessToken === 'function') {
+                  window.Kakao.Auth.setAccessToken(tokenData.access_token);
+                }
+                if (window.Kakao.API && typeof window.Kakao.API.request === 'function') {
+                  window.Kakao.API.request({
+                    url: '/v2/user/me',
+                    success: (res: any) => {
+                      const nickname = res?.kakao_account?.profile?.nickname || '카카오 사용자';
+                      sessionStorage.setItem('temp_user_name', nickname);
+                      setName(nickname);
+                      try {
+                        window.history.replaceState({}, '', window.location.pathname);
+                      } catch {}
+                    },
+                    fail: () => {
+                      const fallback = '카카오 사용자';
+                      sessionStorage.setItem('temp_user_name', fallback);
+                      setName(fallback);
+                    },
+                  });
+                  return;
+                }
               }
             }
           }
@@ -136,8 +184,27 @@ export const Signup: React.FC<SignupProps> = ({
       }
     }
   }, [initialName]);
-  const [birthDate, setBirthDate] = useState(''); // 자동 하이픈 (YYYY-MM-DD)
-  const [phone, setPhone] = useState(''); // 자동 하이픈 (010-XXXX-XXXX)
+  const [birthDate, setBirthDate] = useState(() => {
+    try {
+      const prefill = sessionStorage.getItem('temp_signup_prefill');
+      if (prefill) {
+        const parsed = JSON.parse(prefill);
+        return parsed.birthDate || '';
+      }
+    } catch {}
+    return '';
+  }); // 자동 하이픈 (YYYY-MM-DD)
+  const [calendarType, setCalendarType] = useState<CalendarType>('SOLAR'); // 'SOLAR'(양력) | 'LUNAR'(음력)
+  const [phone, setPhone] = useState(() => {
+    try {
+      const prefill = sessionStorage.getItem('temp_signup_prefill');
+      if (prefill) {
+        const parsed = JSON.parse(prefill);
+        return parsed.phone || '';
+      }
+    } catch {}
+    return '';
+  }); // 자동 하이픈 (010-XXXX-XXXX)
 
   // 인라인 에러 상태 (생년월일 & 휴대폰 번호)
   const [birthDateError, setBirthDateError] = useState<string | null>(null);
@@ -152,6 +219,9 @@ export const Signup: React.FC<SignupProps> = ({
 
   // 가입 완료 팝업 모달 상태
   const [showCompleteModal, setShowCompleteModal] = useState(false);
+
+  // 이미 가입된 휴대폰 번호 중복 방지 모달 상태 (1인 1번호 제한 정책)
+  const [showDuplicateModal, setShowDuplicateModal] = useState(false);
 
   // 다정한 토스트 안내 메시지 상태
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -246,6 +316,7 @@ export const Signup: React.FC<SignupProps> = ({
   // [휴대폰 번호 인라인 에러 검증 및 자동 포맷터]
   // - 맨 앞 3자리: 010, 011, 016, 017, 018, 019 강제 체크
   // - 자동 하이픈: 010-XXXX-XXXX 포맷팅
+  // - 중복 가입 방지: 1개 번호당 1회만 가입 가능 정책 검증
   // =====================================================================
   const handlePhoneChange = (val: string) => {
     const rawNums = val.replace(/\D/g, '').slice(0, 11);
@@ -272,7 +343,26 @@ export const Signup: React.FC<SignupProps> = ({
       formatted = `${rawNums.slice(0, 3)}-${rawNums.slice(3, 7)}-${rawNums.slice(7)}`;
     }
 
+    // 10자리 이상 입력 시 이미 등록된 휴대폰 번호인지 실시간 검증
+    if (rawNums.length >= 10 && rawNums.length <= 11) {
+      const existingUser = findRegisteredUserByPhone(rawNums);
+      if (existingUser) {
+        setPhoneError('이미 가입된 휴대폰 번호입니다. 기존 계정으로 로그인해 주세요.');
+      }
+    }
+
     setPhone(formatted);
+  };
+
+  // 포커스 아웃 시 중복 가입 재검증
+  const handlePhoneBlur = () => {
+    const rawNums = phone.replace(/\D/g, '');
+    if (rawNums.length >= 10) {
+      const existingUser = findRegisteredUserByPhone(rawNums);
+      if (existingUser) {
+        setPhoneError('이미 가입된 휴대폰 번호입니다. 기존 계정으로 로그인해 주세요.');
+      }
+    }
   };
 
   // =====================================================================
@@ -310,9 +400,16 @@ export const Signup: React.FC<SignupProps> = ({
       return;
     }
 
-    // 3. 휴대폰 번호 유효성 검증
+    // 3. 휴대폰 번호 유효성 및 1인 1번호 중복 가입 차단 검증
     if (!isPhoneValid) {
       setPhoneError('휴대폰 번호는 010, 011, 016, 017, 018, 019로 시작해야 합니다.');
+      return;
+    }
+
+    const existingUser = findRegisteredUserByPhone(phone);
+    if (existingUser) {
+      setPhoneError('이미 가입된 휴대폰 번호입니다. 기존 계정으로 로그인해 주세요.');
+      setShowDuplicateModal(true);
       return;
     }
 
@@ -320,16 +417,67 @@ export const Signup: React.FC<SignupProps> = ({
     if (selectedRole === 'SENIOR') {
       // [시니어 모드]: 1페이지에서 즉시 완료
       setRole('SENIOR');
+      const seniorAge = calculateKoreanAge(birthDate);
+      const seniorObj = {
+        id: `senior_${Date.now()}`,
+        name: name.trim(),
+        age: seniorAge,
+        batteryLevel: 80,
+        isCharging: false,
+        lastActiveTime: '방금 전 활동',
+        pairCode: seniorPairCode,
+        emergencyPhone: phone,
+        guardianName: '',
+        birthDate: birthDate,
+        calendarType: calendarType,
+        phone: phone,
+        guardianList: [],
+      };
+      registerSeniorToPool(seniorObj);
+
       updateSeniorProfile({
         name: name.trim(),
         pairCode: seniorPairCode,
+        birthDate: birthDate,
+        calendarType: calendarType,
+        phone: phone,
+        age: seniorAge,
       });
+      setSeniorsList([seniorObj]);
+
+      try {
+        const userInfo: RegisteredUser = {
+          name: name.trim(),
+          birthDate: birthDate,
+          calendarType: calendarType,
+          phone: phone,
+          role: 'SENIOR',
+          pairCode: seniorPairCode,
+          createdAt: new Date().toISOString(),
+        };
+        saveRegisteredUser(userInfo);
+        localStorage.setItem('user_info', JSON.stringify(userInfo));
+        localStorage.setItem(
+          'dajeong_auth_session',
+          JSON.stringify({
+            isLoggedIn: true,
+            loginType: 'NORMAL',
+            name: name.trim(),
+            role: 'SENIOR',
+            birthDate,
+            phone,
+            calendarType,
+            pairCode: seniorPairCode,
+            loginAt: new Date().toISOString(),
+          })
+        );
+      } catch {}
       triggerSuccessPopup();
     } else {
-      // [자녀 모드]: 부모님 6자리 초대코드 입력 검증 후 즉시 완료
+      // [자녀 모드]: 부모님 6자리 초대코드 입력 또는 건너뛰기 처리
       const cleanCode = parentInviteCode.replace(/\D/g, '');
-      if (cleanCode.length !== 6) {
-        alert('부모님의 6자리 초대코드를 입력해 주세요.');
+      if (cleanCode.length > 0 && cleanCode.length !== 6) {
+        alert('부모님의 초대코드는 6자리 숫자입니다. 나중에 등록하시려면 비워두실 수 있습니다.');
         return;
       }
 
@@ -337,6 +485,40 @@ export const Signup: React.FC<SignupProps> = ({
       updateSeniorProfile({
         guardianName: name.trim(),
       });
+
+      if (cleanCode.length === 6) {
+        connectSeniorByPairCode(cleanCode);
+      } else {
+        setSeniorsList([]);
+      }
+
+      try {
+        const userInfo: RegisteredUser = {
+          name: name.trim(),
+          birthDate: birthDate,
+          calendarType: calendarType,
+          phone: phone,
+          role: 'GUARDIAN',
+          pairCode: cleanCode || undefined,
+          createdAt: new Date().toISOString(),
+        };
+        saveRegisteredUser(userInfo);
+        localStorage.setItem('user_info', JSON.stringify(userInfo));
+        localStorage.setItem(
+          'dajeong_auth_session',
+          JSON.stringify({
+            isLoggedIn: true,
+            loginType: 'NORMAL',
+            name: name.trim(),
+            role: 'GUARDIAN',
+            birthDate,
+            phone,
+            calendarType,
+            pairCode: cleanCode || undefined,
+            loginAt: new Date().toISOString(),
+          })
+        );
+      } catch {}
       triggerSuccessPopup();
     }
   };
@@ -383,9 +565,10 @@ export const Signup: React.FC<SignupProps> = ({
 
   // 가입 완료 팝업 "시작하기" 버튼 클릭 시 (사용자 데이터 최종 저장 후 홈 이동)
   const handleFinishModal = () => {
-    const userInfo = {
+    const userInfo: RegisteredUser = {
       name: name.trim(),
       birthDate: birthDate,
+      calendarType: calendarType,
       phone: phone,
       role: selectedRole,
       pairCode: selectedRole === 'SENIOR' ? seniorPairCode : parentInviteCode,
@@ -393,7 +576,21 @@ export const Signup: React.FC<SignupProps> = ({
     };
 
     if (typeof window !== 'undefined') {
+      saveRegisteredUser(userInfo);
       localStorage.setItem('user_info', JSON.stringify(userInfo));
+      localStorage.setItem(
+        'dajeong_auth_session',
+        JSON.stringify({
+          isLoggedIn: true,
+          loginType: 'NORMAL',
+          name: name.trim(),
+          role: selectedRole,
+          birthDate,
+          phone,
+          calendarType,
+          loginAt: new Date().toISOString(),
+        })
+      );
       sessionStorage.removeItem('temp_user_name');
       localStorage.removeItem('kakao_name');
     }
@@ -548,24 +745,51 @@ export const Signup: React.FC<SignupProps> = ({
               />
             </div>
 
-            {/* 2. 생년월일 (8자리) 필드 - 인라인 에러 및 통일된 플레이스홀더 */}
+            {/* 2. 생년월일 (8자리) 필드 - 인라인 에러 및 양력/음력 1줄 구성 */}
             <div>
               <label className="block text-xs font-black text-slate-800 mb-1.5">
                 생년월일 (8자리) <span className="text-orange-500">*</span>
               </label>
-              <input
-                type="tel"
-                inputMode="numeric"
-                maxLength={10}
-                placeholder="예 : 1954-10-25"
-                value={birthDate}
-                onChange={(e) => handleBirthDateChange(e.target.value)}
-                className={`w-full px-4 py-3 rounded-2xl border-2 text-sm font-bold focus:outline-none bg-slate-50/50 transition font-sans placeholder:font-sans placeholder:text-sm placeholder:font-bold placeholder:text-slate-400 ${
-                  birthDateError
-                    ? 'border-rose-400 focus:border-rose-500'
-                    : 'border-slate-200 focus:border-orange-500'
-                }`}
-              />
+              <div className="flex items-stretch gap-2 h-12">
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  placeholder="예 : 1954-10-25"
+                  value={birthDate}
+                  onChange={(e) => handleBirthDateChange(e.target.value)}
+                  className={`flex-1 min-w-0 h-full px-4 rounded-2xl border-2 text-sm font-bold focus:outline-none bg-slate-50/50 transition font-sans placeholder:font-sans placeholder:text-sm placeholder:font-bold placeholder:text-slate-400 ${
+                    birthDateError
+                      ? 'border-rose-400 focus:border-rose-500'
+                      : 'border-slate-200 focus:border-orange-500'
+                  }`}
+                />
+                {/* 양력 / 음력 선택 세그먼트 버튼 (생년월일 입력창과 세로 크기 100% 동일) */}
+                <div className="flex items-center h-full bg-slate-100 p-1 rounded-2xl border border-slate-200 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setCalendarType('SOLAR')}
+                    className={`h-full px-3.5 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center ${
+                      calendarType === 'SOLAR'
+                        ? 'bg-orange-500 text-white shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    양력
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCalendarType('LUNAR')}
+                    className={`h-full px-3.5 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center ${
+                      calendarType === 'LUNAR'
+                        ? 'bg-orange-500 text-white shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    음력
+                  </button>
+                </div>
+              </div>
               {birthDateError && (
                 <p className="text-[11px] font-bold text-rose-500 mt-1.5 pl-1">
                   ⚠ {birthDateError}
@@ -585,6 +809,7 @@ export const Signup: React.FC<SignupProps> = ({
                 placeholder="예 : 010-1234-5678"
                 value={phone}
                 onChange={(e) => handlePhoneChange(e.target.value)}
+                onBlur={handlePhoneBlur}
                 className={`w-full px-4 py-3 rounded-2xl border-2 text-sm font-bold focus:outline-none bg-slate-50/50 transition font-sans placeholder:font-sans placeholder:text-sm placeholder:font-bold placeholder:text-slate-400 ${
                   phoneError
                     ? 'border-rose-400 focus:border-rose-500'
@@ -652,14 +877,23 @@ export const Signup: React.FC<SignupProps> = ({
             {selectedRole === 'GUARDIAN' && (
               <div className="pt-3 border-t border-slate-100 space-y-2.5">
                 <div>
-                  <label className="block text-xs font-black text-slate-800 mb-1.5">
-                    부모님 6자리 초대코드 <span className="text-orange-500">*</span>
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-black text-slate-800">
+                      부모님 6자리 초대코드
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setParentInviteCode('')}
+                      className="text-[11px] font-bold text-slate-400 hover:text-slate-600 underline"
+                    >
+                      초대코드 없이 시작
+                    </button>
+                  </div>
                   <input
                     type="tel"
                     inputMode="numeric"
                     maxLength={6}
-                    placeholder="예 : 782914"
+                    placeholder="예 : 782914 (비워둘 시 홈에서 연동)"
                     value={parentInviteCode}
                     onChange={(e) =>
                       setParentInviteCode(e.target.value.replace(/\D/g, '').slice(0, 6))
@@ -762,6 +996,61 @@ export const Signup: React.FC<SignupProps> = ({
             >
               시작하기
             </button>
+          </div>
+        </div>
+      )}
+      {/* ========================================================
+          [이미 가입된 휴대폰 번호 중복 방지 모달 (1인 1번호 제한 정책)]
+          ======================================================== */}
+      {showDuplicateModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div
+            style={{ borderRadius: '16px' }}
+            className="bg-white w-full max-w-sm border border-slate-200 shadow-2xl overflow-hidden p-6 text-center space-y-4 animate-scale-up"
+          >
+            <div className="w-12 h-12 rounded-full bg-orange-50 text-orange-500 mx-auto flex items-center justify-center border border-orange-200">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-lg font-black text-slate-900 leading-snug">
+                이미 가입된 번호입니다
+              </h3>
+              <p className="text-xs font-bold text-slate-500 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-200">
+                입력하신 휴대폰 번호(<span className="text-slate-800 font-black">{phone}</span>)로 가입된 계정이 이미 존재합니다.
+                <br />
+                <span className="text-orange-600 font-black mt-1 inline-block">
+                  (1개의 휴대폰 번호당 1회만 가입 가능)
+                </span>
+              </p>
+            </div>
+
+            {/* 버튼 그룹 */}
+            <div className="pt-2 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDuplicateModal(false)}
+                style={{ borderRadius: '12px' }}
+                className="w-2/5 py-3.5 px-2 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-600 font-bold text-xs transition"
+              >
+                다시 입력하기
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDuplicateModal(false);
+                  if (onBack) {
+                    onBack();
+                  }
+                }}
+                style={{ borderRadius: '12px' }}
+                className="w-3/5 py-3.5 px-3 bg-orange-500 hover:bg-orange-600 active:scale-95 text-white font-black text-sm shadow-md shadow-orange-500/30 transition flex items-center justify-center gap-1.5"
+                autoFocus
+              >
+                <span>로그인 하러 가기</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

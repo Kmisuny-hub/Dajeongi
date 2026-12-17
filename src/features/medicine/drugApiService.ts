@@ -22,7 +22,7 @@ export interface DrugItem {
 }
 
 // C:\env\.env 또는 로컬 환경변수 키
-const FALLBACK_KEY = 'f91ea3a144ff254418bee01b33f1c121d40b93786be7c569108a18e5de9d68f3';
+const FALLBACK_KEY = '512ba2d46d1eeca79f6f016250918c0def34d7c8779aa9d68e3c506838af90fa';
 
 export const getServiceKey = (): string => {
   if (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_DATA_API_KEY) {
