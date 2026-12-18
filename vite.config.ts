@@ -21,13 +21,22 @@ function getExternalEnv(): { dataApiKey: string; geminiApiKey: string } {
       }
     }
   } catch (e) {
-    console.warn('Failed to read C:\\env\\.env:', e);
+    console.warn('Failed to read from C:\\env\\.env:', e);
+  }
+
+  // 기본 폴백 키 설정
+  if (!dataApiKey) {
+    dataApiKey = 'f91ea3a144ff254418bee01b33f1c121d40b93786be7c569108a18e5de9d68f3';
   }
 
   return { dataApiKey, geminiApiKey };
 }
 
 const { dataApiKey, geminiApiKey } = getExternalEnv();
+
+if (geminiApiKey && !process.env.VITE_GEMINI_API_KEY) {
+  process.env.VITE_GEMINI_API_KEY = geminiApiKey;
+}
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -42,6 +51,18 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/gemini-api/, ''),
       },
+      '/api/drug-identification': {
+        target: 'https://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/drug-identification/, ''),
+        secure: false,
+      },
+      '/api/drug-max-dosage': {
+        target: 'https://apis.data.go.kr/1471000/DayMaxDosgQyByIngdService',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/drug-max-dosage/, ''),
+        secure: false,
+      },
       '/api/drug': {
         target: 'https://apis.data.go.kr/1471000/DrbEasyDrugInfoService',
         changeOrigin: true,
@@ -53,6 +74,7 @@ export default defineConfig({
   define: {
     __DATA_API_KEY__: JSON.stringify(dataApiKey),
     __GEMINI_API_KEY__: JSON.stringify(geminiApiKey),
+    'import.meta.env.VITE_GEMINI_API_KEY': JSON.stringify(geminiApiKey),
+    'import.meta.env.GEMINI_API_KEY': JSON.stringify(geminiApiKey),
   },
 });
-

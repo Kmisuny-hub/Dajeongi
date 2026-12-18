@@ -5,6 +5,8 @@ import {
   Plus,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Sparkles,
   Search,
@@ -13,11 +15,13 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useDajeongStore } from '../../store/dajeongStore';
-import { MedicineTimeSlot } from '../../types';
+import { MedicineTimeSlot, MedicineItem, MedicinePhotoItem } from '../../types';
 import {
   searchDrugsFromApi,
   DrugItem,
   getBriefEffect,
+  fetchDayMaxDosageForDrug,
+  DayMaxDosageInfo,
 } from './drugApiService';
 
 interface RegisterMedicineDetailScreenProps {
@@ -26,15 +30,97 @@ interface RegisterMedicineDetailScreenProps {
   onComplete?: (slot?: MedicineTimeSlot) => void;
   initialPaperPhotoUrl?: string | null;
   initialPillPhotoUrl?: string | null;
+  initialSelectedDrugs?: DrugItem[];
+  editingMedicine?: MedicineItem | null;
 }
 
 interface PillItem {
   id: string;
   name: string;
+  imageUrl?: string | null;
+  entpName?: string | null;
+  etcOtcName?: string | null;
 }
+
+export interface DrugCardItem {
+  id: string;
+  name: string;
+  imageUrl?: string | null;
+  entpName?: string | null;
+  etcOtcName?: string | null;
+  selectedSlots: MedicineTimeSlot[];
+  slotTimes: Record<MedicineTimeSlot, string>;
+  timing: MealTiming;
+  doseUnit: DoseUnit;
+  doseCount: number;
+}
+
+const CIRCLE_NUMBERS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
 
 type MealTiming = '식전 30분' | '식후 즉시' | '식후 30분' | '식사 무관';
 type DoseUnit = '포' | '정';
+type TimingModalTarget = { type: 'card'; cardIndex: number } | 'morning' | 'syrup' | null;
+type DoseModalTarget = { type: 'card'; cardIndex: number } | 'morning' | 'syrup' | null;
+
+const SLOT_TIME_ORDER: Record<MedicineTimeSlot, number> = {
+  MORNING: 1,
+  LUNCH: 2,
+  DINNER: 3,
+  BEDTIME: 4,
+};
+
+const getEarliestTimeSlot = (slots: MedicineTimeSlot[]): MedicineTimeSlot => {
+  if (!slots || slots.length === 0) return 'MORNING';
+  const sorted = [...slots].sort(
+    (a, b) => (SLOT_TIME_ORDER[a] ?? 99) - (SLOT_TIME_ORDER[b] ?? 99)
+  );
+  return sorted[0];
+};
+
+/**
+ * 약 이름 기반 복용 단위 자동 판별 함수
+ * - 캡슐, 연질캡슐, 정, 서방정, 타블렛 등 고형제 -> '정' (화학명 성분에 '산'이 있더라도 캡슐/정제는 '정')
+ * - 시럽, 액, 현탁액, 겔, 과립, 산제(가루약) -> '포'
+ */
+export const getDoseUnitForDrug = (itemName: string): DoseUnit => {
+  if (!itemName) return '정';
+  if (/캡슐|연질|경질|정\b|정\(|정제|서방정|장용정|타블렛|환제|필름/i.test(itemName)) {
+    return '정';
+  }
+  if (/시럽|현탁|과립|산제|겔\b|겔제|시럽제|내복액|파우치/i.test(itemName)) {
+    return '포';
+  }
+  if (/액\b|액\(|액제/i.test(itemName)) {
+    return '포';
+  }
+  return '정';
+};
+
+const getTodayDate = () => {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+};
+
+const isSameDay = (d1: Date, d2: Date) => {
+  return (
+    d1.getFullYear() === d2.getFullYear() &&
+    d1.getMonth() === d2.getMonth() &&
+    d1.getDate() === d2.getDate()
+  );
+};
+
+const isYesterday = (d: Date) => {
+  const y = getTodayDate();
+  y.setDate(y.getDate() - 1);
+  return isSameDay(d, y);
+};
+
+const formatDateStr = (d: Date) => {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}/${month}/${day}`;
+};
 
 export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreenProps> = ({
   onBackToHome,
@@ -42,50 +128,38 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
   onComplete,
   initialPaperPhotoUrl,
   initialPillPhotoUrl,
+  initialSelectedDrugs,
+  editingMedicine,
 }) => {
   void initialPaperPhotoUrl;
-  const { senior, role, addMedicine } = useDajeongStore();
+  const { senior, role, addMedicines, updateMedicine, deleteMedicine } = useDajeongStore();
 
-  // 상단 입력 정보 (파란색 다정이 자동 추출 텍스트)
-  const [hospitalName, setHospitalName] = useState('OO 병원');
-  const [intakePeriod, setIntakePeriod] = useState('2026/12/03 ~ 2027/01/02 (30일)');
+  const isEditing = Boolean(editingMedicine);
+  const isFromDrugSearch = Boolean(
+    (initialSelectedDrugs && initialSelectedDrugs.length > 0) || editingMedicine
+  );
 
-  // 이동 탭: 아침, 점심, 저녁, 자기 전
-  const [activeSlot, setActiveSlot] = useState<MedicineTimeSlot>('MORNING');
+  // 상단 입력 정보 (수정 시 약 이름, 약 검색 진입 시 '약 이름', 처방전/카메라 진입 시 '다녀온 병원')
+  const [medicineTitle, setMedicineTitle] = useState(() => {
+    if (editingMedicine) {
+      return editingMedicine.name;
+    }
+    if (initialSelectedDrugs && initialSelectedDrugs.length > 0) {
+      const first = initialSelectedDrugs[0].itemName.split('(')[0].trim();
+      return initialSelectedDrugs.length > 1
+        ? `${first} 외 ${initialSelectedDrugs.length - 1}개`
+        : first;
+    }
+    return 'OO 병원';
+  });
+  const [isTitleManuallyEdited, setIsTitleManuallyEdited] = useState(false);
 
-  // 약 ① 소론도정 외 알약 목록
-  const [morningPills, setMorningPills] = useState<PillItem[]>([
-    { id: '1', name: '소론도정' },
-    { id: '2', name: '알피레바미피드정' },
-    { id: '3', name: '엔시드8시간이알서방정 650mg' },
-  ]);
-
-  // 약 ① 복용 옵션
-  const [morningTiming, setMorningTiming] = useState<MealTiming>('식후 30분');
-  const [morningDoseUnit, setMorningDoseUnit] = useState<DoseUnit>('포');
-  const [morningDoseCount, setMorningDoseCount] = useState<number>(1);
-
-  // 약 ② 시네츄라시럽 복용 옵션
-  const [syrupTiming, setSyrupTiming] = useState<MealTiming>('식사 무관');
-  const [syrupDoseUnit, setSyrupDoseUnit] = useState<DoseUnit>('포');
-  const [syrupDoseCount, setSyrupDoseCount] = useState<number>(1);
-
-  // 모달 상태
-  const [timingModalTarget, setTimingModalTarget] = useState<'morning' | 'syrup' | null>(null);
-  const [doseModalTarget, setDoseModalTarget] = useState<'morning' | 'syrup' | null>(null);
-  const [showPeriodModal, setShowPeriodModal] = useState(false);
-  const [showAddPillModal, setShowAddPillModal] = useState(false);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-
-  // 공공데이터 API 약 검색 모달 상태
-  const [drugSearchQuery, setDrugSearchQuery] = useState('');
-  const [debouncedDrugQuery, setDebouncedDrugQuery] = useState('');
-  const [drugSearchResults, setDrugSearchResults] = useState<DrugItem[]>([]);
-  const [isSearchingDrug, setIsSearchingDrug] = useState(false);
-
-  // 복용 기간 팝업 내부 상태
-  const [periodStartDate, setPeriodStartDate] = useState<Date>(() => new Date(2026, 11, 3));
-  const [periodDays, setPeriodDays] = useState<number>(30);
+  const [periodStartDate, setPeriodStartDate] = useState<Date>(getTodayDate);
+  const [periodDays, setPeriodDays] = useState<number>(3);
+  const [isContinuousPeriod, setIsContinuousPeriod] = useState<boolean>(false);
+  const [showDirectCalendar, setShowDirectCalendar] = useState<boolean>(false);
+  const [calendarViewMonth, setCalendarViewMonth] = useState<Date>(getTodayDate);
+  const [calendarSelectState, setCalendarSelectState] = useState<'start' | 'end'>('start');
 
   // 계산된 복용 종료일
   const calculatedEndDate = useMemo(() => {
@@ -94,11 +168,343 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
     return end;
   }, [periodStartDate, periodDays]);
 
-  const formatDateStr = (d: Date) => {
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${year}/${month}/${day}`;
+  const [intakePeriod, setIntakePeriod] = useState(() => {
+    const start = getTodayDate();
+    const end = new Date(start);
+    end.setDate(end.getDate() + 2);
+    return `${formatDateStr(start)} ~ ${formatDateStr(end)} (3일)`;
+  });
+
+  // 복용 시점 (아침, 점심, 저녁, 자기 전 - 중복 선택 및 맞춤 시각 설정)
+  const [selectedSlots, setSelectedSlots] = useState<MedicineTimeSlot[]>(() => {
+    if (editingMedicine) {
+      return [editingMedicine.timeSlot];
+    }
+    return ['MORNING'];
+  });
+  const [slotTimes, setSlotTimes] = useState<Record<MedicineTimeSlot, string>>(() => {
+    const defaults = {
+      MORNING: '08:30',
+      LUNCH: '12:30',
+      DINNER: '18:30',
+      BEDTIME: '21:30',
+    };
+    if (editingMedicine) {
+      return {
+        ...defaults,
+        [editingMedicine.timeSlot]:
+          editingMedicine.scheduledTime || defaults[editingMedicine.timeSlot],
+      };
+    }
+    return defaults;
+  });
+  const [showSlotModal, setShowSlotModal] = useState<boolean>(false);
+
+  // 모달 내부 임시 상태 (취소 시 롤백)
+  const [draftSelectedSlots, setDraftSelectedSlots] = useState<MedicineTimeSlot[]>(() => {
+    if (editingMedicine) return [editingMedicine.timeSlot];
+    return ['MORNING'];
+  });
+  const [draftSlotTimes, setDraftSlotTimes] = useState<Record<MedicineTimeSlot, string>>({
+    MORNING: '08:30',
+    LUNCH: '12:30',
+    DINNER: '18:30',
+    BEDTIME: '21:30',
+  });
+  const [editingSlotForTime, setEditingSlotForTime] = useState<MedicineTimeSlot>(() => {
+    if (editingMedicine) return editingMedicine.timeSlot;
+    return 'MORNING';
+  });
+  const [hourInputStr, setHourInputStr] = useState<string>('8');
+  const [minuteInputStr, setMinuteInputStr] = useState<string>('30');
+
+  // 약 ① 소론도정 외 알약 목록 (수정 모드 / 검색된 약 / 기본값)
+  const [morningPills, setMorningPills] = useState<PillItem[]>(() => {
+    if (editingMedicine && editingMedicine.pills && editingMedicine.pills.length > 0) {
+      return editingMedicine.pills.map((pillStr, idx) => {
+        const cleanName = pillStr.replace(/\s*\d+정.*$/, '').trim() || pillStr;
+        return {
+          id: String(idx + 1),
+          name: cleanName,
+          imageUrl: idx === 0 && editingMedicine.imageUrl ? editingMedicine.imageUrl : null,
+        };
+      });
+    }
+    if (initialSelectedDrugs && initialSelectedDrugs.length > 0) {
+      return initialSelectedDrugs.map((d, idx) => ({
+        id: String(d.itemSeq || idx + 1),
+        name: d.itemName,
+        imageUrl: d.itemImage || null,
+        entpName: d.entpName || null,
+        etcOtcName: d.etcOtcName || null,
+      }));
+    }
+    return [
+      { id: '1', name: '소론도정', imageUrl: 'https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/1OoAc19ns4C' },
+      { id: '2', name: '알피레바미피드정' },
+      { id: '3', name: '엔시드8시간이알서방정 650mg' },
+    ];
+  });
+
+  // 약 ① 복용 옵션
+  const [morningTiming, setMorningTiming] = useState<MealTiming>(() => {
+    if (editingMedicine?.precautions) {
+      if (editingMedicine.precautions.includes('식전 30분')) return '식전 30분';
+      if (editingMedicine.precautions.includes('식후 즉시')) return '식후 즉시';
+      if (editingMedicine.precautions.includes('식후 30분')) return '식후 30분';
+      if (editingMedicine.precautions.includes('식사 무관')) return '식사 무관';
+    }
+    return '식후 30분';
+  });
+  const [morningDoseUnit, setMorningDoseUnit] = useState<DoseUnit>(() => {
+    if (editingMedicine?.dosageText) {
+      if (editingMedicine.dosageText.includes('정')) return '정';
+      if (editingMedicine.dosageText.includes('포')) return '포';
+    }
+    const targetName =
+      (initialSelectedDrugs && initialSelectedDrugs[0]?.itemName) ||
+      editingMedicine?.name ||
+      '';
+    return getDoseUnitForDrug(targetName);
+  });
+  const [morningDoseCount, setMorningDoseCount] = useState<number>(() => {
+    if (editingMedicine?.dosageText) {
+      const match = editingMedicine.dosageText.match(/(\d+)/);
+      if (match) return parseInt(match[1], 10) || 1;
+    }
+    return 1;
+  });
+
+  // 약 ② 시네츄라시럽 복용 옵션
+  const [syrupTiming, setSyrupTiming] = useState<MealTiming>('식사 무관');
+  const [syrupDoseUnit, setSyrupDoseUnit] = useState<DoseUnit>('포');
+  const [syrupDoseCount, setSyrupDoseCount] = useState<number>(1);
+
+  // 약 검색 진입 시 각 약별 개별 카드 상태 (2개 이상의 약 등록 시 각각 분리)
+  const [drugCards, setDrugCards] = useState<DrugCardItem[]>(() => {
+    if (initialSelectedDrugs && initialSelectedDrugs.length > 0) {
+      return initialSelectedDrugs.map((d, idx) => {
+        const doseUnit = getDoseUnitForDrug(d.itemName);
+        return {
+          id: String(d.itemSeq || idx + 1),
+          name: d.itemName,
+          imageUrl: d.itemImage || null,
+          entpName: d.entpName || null,
+          etcOtcName: d.etcOtcName || null,
+          selectedSlots: ['MORNING'],
+          slotTimes: {
+            MORNING: '08:30',
+            LUNCH: '12:30',
+            DINNER: '18:30',
+            BEDTIME: '21:30',
+          },
+          timing: '식후 30분',
+          doseUnit,
+          doseCount: 1,
+        };
+      });
+    }
+    return [];
+  });
+
+  // 약 검색 진입 시 약 카드 추가/삭제에 따라 상단 '약 이름' 자동 동기화 (예: 총 N개 등록 시 'OO 외 (N-1)개')
+  useEffect(() => {
+    if (isFromDrugSearch && !isEditing && !isTitleManuallyEdited && drugCards.length > 0) {
+      const first = drugCards[0].name.split('(')[0].trim();
+      const newTitle =
+        drugCards.length > 1 ? `${first} 외 ${drugCards.length - 1}개` : first;
+      setMedicineTitle(newTitle);
+    }
+  }, [drugCards, isFromDrugSearch, isEditing, isTitleManuallyEdited]);
+
+  const [activeCardIndexForSlot, setActiveCardIndexForSlot] = useState<number | null>(null);
+
+  // 모달 상태
+  const [timingModalTarget, setTimingModalTarget] = useState<TimingModalTarget>(null);
+  const [doseModalTarget, setDoseModalTarget] = useState<DoseModalTarget>(null);
+  const [showPeriodModal, setShowPeriodModal] = useState(false);
+  const [showAddPillModal, setShowAddPillModal] = useState(false);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
+
+  // 수정 모드 변경 감지를 위한 초기 스냅샷
+  const [initialSnapshot] = useState(() => {
+    if (!editingMedicine) return null;
+    const initPills = (editingMedicine.pills || []).map((p) =>
+      p.replace(/\s*\d+정.*$/, '').trim()
+    );
+    let initTiming: MealTiming = '식후 30분';
+    if (editingMedicine.precautions) {
+      if (editingMedicine.precautions.includes('식전 30분')) initTiming = '식전 30분';
+      else if (editingMedicine.precautions.includes('식후 즉시')) initTiming = '식후 즉시';
+      else if (editingMedicine.precautions.includes('식후 30분')) initTiming = '식후 30분';
+      else if (editingMedicine.precautions.includes('식사 무관')) initTiming = '식사 무관';
+    }
+    let initDoseUnit: DoseUnit = '정';
+    if (editingMedicine.dosageText?.includes('포')) initDoseUnit = '포';
+    else if (editingMedicine.dosageText?.includes('정')) initDoseUnit = '정';
+    else initDoseUnit = getDoseUnitForDrug(editingMedicine.name || '');
+    let initDoseCount = 1;
+    if (editingMedicine.dosageText) {
+      const m = editingMedicine.dosageText.match(/(\d+)/);
+      if (m) initDoseCount = parseInt(m[1], 10) || 1;
+    }
+
+    return {
+      title: editingMedicine.name || '',
+      pills: initPills,
+      timeSlot: editingMedicine.timeSlot,
+      scheduledTime: editingMedicine.scheduledTime || '08:30',
+      timing: initTiming,
+      doseUnit: initDoseUnit,
+      doseCount: initDoseCount,
+      periodDays: 3,
+    };
+  });
+
+  // 각 필드별 변경 여부 감지 (수정 모드일 때만 적용)
+  const isTitleModified = Boolean(
+    isEditing && initialSnapshot && medicineTitle.trim() !== initialSnapshot.title.trim()
+  );
+
+  const isPeriodModified = Boolean(
+    isEditing && initialSnapshot && periodDays !== initialSnapshot.periodDays
+  );
+
+  const isPillsModified = Boolean(
+    isEditing &&
+      initialSnapshot &&
+      (morningPills.length !== initialSnapshot.pills.length ||
+        morningPills.some((p, idx) => p.name.trim() !== (initialSnapshot.pills[idx] || '').trim()))
+  );
+
+  const isSlotModified = Boolean(
+    isEditing &&
+      initialSnapshot &&
+      (selectedSlots.length !== 1 ||
+        selectedSlots[0] !== initialSnapshot.timeSlot ||
+        slotTimes[selectedSlots[0]] !== initialSnapshot.scheduledTime)
+  );
+
+  const isTimingModified = Boolean(
+    isEditing && initialSnapshot && morningTiming !== initialSnapshot.timing
+  );
+
+  const isDoseModified = Boolean(
+    isEditing &&
+      initialSnapshot &&
+      (morningDoseCount !== initialSnapshot.doseCount ||
+        morningDoseUnit !== initialSnapshot.doseUnit)
+  );
+
+  // 공공데이터 API 약 검색 모달 상태
+  const [drugSearchQuery, setDrugSearchQuery] = useState('');
+  const [debouncedDrugQuery, setDebouncedDrugQuery] = useState('');
+  const [drugSearchResults, setDrugSearchResults] = useState<DrugItem[]>([]);
+  const [isSearchingDrug, setIsSearchingDrug] = useState(false);
+
+  // 식약처 1일 최대투여량 안전 기준 리스트
+  const [safetyDosageList, setSafetyDosageList] = useState<
+    Array<{ drugName: string; info: DayMaxDosageInfo }>
+  >([]);
+
+  // 사용자가 탭으로 선택한 메인 사진 URL
+  const [selectedPillPhoto, setSelectedPillPhoto] = useState<string | null>(null);
+
+  // 공공데이터 사진이 있는 알약 목록
+  const pillsWithImages = useMemo(() => {
+    return morningPills.filter((p) => Boolean(p.imageUrl));
+  }, [morningPills]);
+
+  // 상단 카드에 표출할 사진 URL 결정 (선택 탭 -> 공공데이터 알약 사진 -> 촬영 사진 -> null)
+  const displayPhotoUrl = useMemo(() => {
+    if (selectedPillPhoto) return selectedPillPhoto;
+    if (pillsWithImages.length > 0 && pillsWithImages[0].imageUrl) {
+      return pillsWithImages[0].imageUrl;
+    }
+    if (initialPillPhotoUrl) return initialPillPhotoUrl;
+    return null;
+  }, [selectedPillPhoto, initialPillPhotoUrl, pillsWithImages]);
+
+  const isPublicDataPhoto = useMemo(() => {
+    if (initialPillPhotoUrl && displayPhotoUrl === initialPillPhotoUrl) return false;
+    return Boolean(displayPhotoUrl && (displayPhotoUrl.startsWith('http') || displayPhotoUrl.includes('nedrug')));
+  }, [initialPillPhotoUrl, displayPhotoUrl]);
+
+  // morningPills / drugCards 변경 시 각 약의 1일 최대투여량 안전 기준 자동 조회
+  useEffect(() => {
+    let isCancelled = false;
+    const fetchDosages = async () => {
+      const targets =
+        isFromDrugSearch && !isEditing
+          ? drugCards.map((c) => c.name)
+          : morningPills.map((p) => p.name);
+      const results: Array<{ drugName: string; info: DayMaxDosageInfo }> = [];
+      for (const drugName of targets) {
+        try {
+          const info = await fetchDayMaxDosageForDrug(drugName);
+          if (info && !isCancelled) {
+            results.push({ drugName, info });
+          }
+        } catch (e) {
+          console.warn('Dosage fetch failed for', drugName, e);
+        }
+      }
+      if (!isCancelled) {
+        setSafetyDosageList(results);
+      }
+    };
+
+    fetchDosages();
+    return () => {
+      isCancelled = true;
+    };
+  }, [morningPills, drugCards, isFromDrugSearch, isEditing]);
+
+  // 달력 렌더링을 위한 월별 날짜 생성
+  const calendarDays = useMemo(() => {
+    const year = calendarViewMonth.getFullYear();
+    const month = calendarViewMonth.getMonth();
+    const firstDay = new Date(year, month, 1).getDay(); // 0(일) ~ 6(토)
+    const lastDate = new Date(year, month + 1, 0).getDate();
+
+    const days: Array<{ date: Date; isCurrentMonth: boolean }> = [];
+    const prevMonthLastDate = new Date(year, month, 0).getDate();
+    for (let i = firstDay - 1; i >= 0; i--) {
+      days.push({
+        date: new Date(year, month - 1, prevMonthLastDate - i),
+        isCurrentMonth: false,
+      });
+    }
+    for (let d = 1; d <= lastDate; d++) {
+      days.push({
+        date: new Date(year, month, d),
+        isCurrentMonth: true,
+      });
+    }
+    const remaining = 35 - days.length;
+    for (let d = 1; d <= remaining && remaining > 0; d++) {
+      days.push({
+        date: new Date(year, month + 1, d),
+        isCurrentMonth: false,
+      });
+    }
+    return days;
+  }, [calendarViewMonth]);
+
+  // 달력 날짜 클릭 핸들러 (시작일 & 종료일 범위 선택)
+  const handleCalendarDateClick = (clicked: Date) => {
+    setIsContinuousPeriod(false);
+    const clickedClean = new Date(clicked.getFullYear(), clicked.getMonth(), clicked.getDate());
+    if (calendarSelectState === 'start' || clickedClean < periodStartDate) {
+      setPeriodStartDate(clickedClean);
+      setCalendarSelectState('end');
+    } else {
+      const diffMs = clickedClean.getTime() - periodStartDate.getTime();
+      const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24)) + 1;
+      setPeriodDays(Math.max(1, diffDays));
+      setCalendarSelectState('start');
+    }
   };
 
   // 약 검색 디바운스
@@ -144,13 +550,49 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
     setMorningPills((prev) => prev.filter((p) => p.id !== id));
   };
 
+  // 약 검색 모드 카드 삭제 핸들러
+  const handleDeleteDrugCard = (index: number) => {
+    setDrugCards((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
   // 알약 추가 핸들러 (API 검색 결과 또는 직접 입력)
-  const handleSelectDrugToAdd = (drugName: string) => {
+  const handleSelectDrugToAdd = (drugName: string, drugItem?: DrugItem) => {
     if (!drugName.trim()) return;
-    setMorningPills((prev) => [
-      ...prev,
-      { id: Date.now().toString(), name: drugName.trim() },
-    ]);
+    const name = drugName.trim();
+    const doseUnit = getDoseUnitForDrug(name);
+    const newPill = {
+      id: drugItem?.itemSeq || Date.now().toString(),
+      name,
+      imageUrl: drugItem?.itemImage || null,
+      entpName: drugItem?.entpName || null,
+      etcOtcName: drugItem?.etcOtcName || null,
+    };
+    setMorningPills((prev) => [...prev, newPill]);
+
+    if (isFromDrugSearch && !isEditing) {
+      const newCard: DrugCardItem = {
+        id: drugItem?.itemSeq || Date.now().toString(),
+        name,
+        imageUrl: drugItem?.itemImage || null,
+        entpName: drugItem?.entpName || null,
+        etcOtcName: drugItem?.etcOtcName || null,
+        selectedSlots: ['MORNING'],
+        slotTimes: {
+          MORNING: '08:30',
+          LUNCH: '12:30',
+          DINNER: '18:30',
+          BEDTIME: '21:30',
+        },
+        timing: '식후 30분',
+        doseUnit,
+        doseCount: 1,
+      };
+      setDrugCards((prev) => [...prev, newCard]);
+    }
+
+    if (drugItem?.itemImage && !selectedPillPhoto) {
+      setSelectedPillPhoto(drugItem.itemImage);
+    }
     setDrugSearchQuery('');
     setDrugSearchResults([]);
     setShowAddPillModal(false);
@@ -160,50 +602,333 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
   const handleSavePeriod = () => {
     const startStr = formatDateStr(periodStartDate);
     const endStr = formatDateStr(calculatedEndDate);
-    setIntakePeriod(`${startStr} ~ ${endStr} (${periodDays}일)`);
+    if (isContinuousPeriod) {
+      setIntakePeriod(`${startStr} ~ 계속 복용`);
+    } else {
+      setIntakePeriod(`${startStr} ~ ${endStr} (${periodDays}일)`);
+    }
     setShowPeriodModal(false);
   };
 
-  // 등록 완료 핸들러 (스토어에 반영 후 오늘 먹을 약 화면으로 이동)
+  // 슬롯 표출 라벨 (예: '아침', '아침·저녁', '아침 외 1', '하루 4번')
+  const getSlotsLabel = () => {
+    const map: Record<MedicineTimeSlot, string> = {
+      MORNING: '아침',
+      LUNCH: '점심',
+      DINNER: '저녁',
+      BEDTIME: '자기 전',
+    };
+    const order: MedicineTimeSlot[] = ['MORNING', 'LUNCH', 'DINNER', 'BEDTIME'];
+    const sorted = order.filter((s) => selectedSlots.includes(s));
+    if (sorted.length === 0) return '아침';
+    if (sorted.length === 1) return map[sorted[0]];
+    if (sorted.length === 4) return '하루 4번';
+    if (sorted.length === 2) return `${map[sorted[0]]}·${map[sorted[1]]}`;
+    return `${map[sorted[0]]} 외 ${sorted.length - 1}`;
+  };
+
+  // 특정 약 카드의 슬롯 표출 라벨
+  const getCardSlotsLabel = (card: DrugCardItem) => {
+    const map: Record<MedicineTimeSlot, string> = {
+      MORNING: '아침',
+      LUNCH: '점심',
+      DINNER: '저녁',
+      BEDTIME: '자기 전',
+    };
+    const order: MedicineTimeSlot[] = ['MORNING', 'LUNCH', 'DINNER', 'BEDTIME'];
+    const sorted = order.filter((s) => card.selectedSlots.includes(s));
+    if (sorted.length === 0) return '아침';
+    if (sorted.length === 1) return map[sorted[0]];
+    if (sorted.length === 4) return '하루 4번';
+    if (sorted.length === 2) return `${map[sorted[0]]}·${map[sorted[1]]}`;
+    return `${map[sorted[0]]} 외 ${sorted.length - 1}`;
+  };
+
+  // 모달 열기 시 현재 설정값을 draft로 복사
+  const handleOpenSlotModal = () => {
+    setActiveCardIndexForSlot(null);
+    setDraftSelectedSlots([...selectedSlots]);
+    setDraftSlotTimes({ ...slotTimes });
+    const firstSlot = selectedSlots[0] || 'MORNING';
+    setEditingSlotForTime(firstSlot);
+    const timeStr = slotTimes[firstSlot] || '08:30';
+    const [h24, m24] = timeStr.split(':').map((v) => parseInt(v, 10) || 0);
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    setHourInputStr(String(h12));
+    setMinuteInputStr(String(m24).padStart(2, '0'));
+    setShowSlotModal(true);
+  };
+
+  // 개별 약 카드 전용 복용 시간 설정 모달 열기
+  const handleOpenSlotModalForCard = (idx: number) => {
+    setActiveCardIndexForSlot(idx);
+    const card = drugCards[idx];
+    if (!card) return;
+    setDraftSelectedSlots([...card.selectedSlots]);
+    setDraftSlotTimes({ ...card.slotTimes });
+    const firstSlot = card.selectedSlots[0] || 'MORNING';
+    setEditingSlotForTime(firstSlot);
+    const timeStr = card.slotTimes[firstSlot] || '08:30';
+    const [h24, m24] = timeStr.split(':').map((v) => parseInt(v, 10) || 0);
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    setHourInputStr(String(h12));
+    setMinuteInputStr(String(m24).padStart(2, '0'));
+    setShowSlotModal(true);
+  };
+
+  // 슬롯 전환 시 시/분 인풋 동기화
+  const syncTimeInputsForSlot = (slot: MedicineTimeSlot, times: Record<MedicineTimeSlot, string>) => {
+    const timeStr = times[slot] || '08:30';
+    const [h24, m24] = timeStr.split(':').map((v) => parseInt(v, 10) || 0);
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    setHourInputStr(String(h12));
+    setMinuteInputStr(String(m24).padStart(2, '0'));
+  };
+
+  // 슬롯 칩 클릭 핸들러 (1번만 눌러도 선택/해제 토글)
+  const handleToggleSlot = (slotKey: MedicineTimeSlot) => {
+    const isAlreadySelected = draftSelectedSlots.includes(slotKey);
+    if (!isAlreadySelected) {
+      // 선택 추가 및 해당 슬롯 시간 편집 활성화
+      const next = [...draftSelectedSlots, slotKey];
+      setDraftSelectedSlots(next);
+      setEditingSlotForTime(slotKey);
+      syncTimeInputsForSlot(slotKey, draftSlotTimes);
+    } else {
+      // 이미 선택된 경우: 1번만 눌러도 즉시 선택 해제 (최소 1개 슬롯은 유지)
+      if (draftSelectedSlots.length > 1) {
+        const next = draftSelectedSlots.filter((s) => s !== slotKey);
+        setDraftSelectedSlots(next);
+        const nextEditing = next.includes(editingSlotForTime) ? editingSlotForTime : next[0];
+        setEditingSlotForTime(nextEditing);
+        syncTimeInputsForSlot(nextEditing, draftSlotTimes);
+      }
+    }
+  };
+
+  // 현재 편집 중인 슬롯의 24시간제 변환 값
+  const currentEditingTimeStr = draftSlotTimes[editingSlotForTime] || '08:30';
+  const [editingH24, editingM24] = currentEditingTimeStr.split(':').map((v) => parseInt(v, 10) || 0);
+  const isPm = editingH24 >= 12;
+
+  const updateCurrentSlotTime = (newIsPm: boolean, newH12: number, newM: number) => {
+    const clampedH = Math.max(1, Math.min(12, newH12));
+    const clampedM = Math.max(0, Math.min(59, newM));
+    let h24 = clampedH;
+    if (newIsPm) {
+      h24 = clampedH === 12 ? 12 : clampedH + 12;
+    } else {
+      h24 = clampedH === 12 ? 0 : clampedH;
+    }
+    const formatted = `${String(h24).padStart(2, '0')}:${String(clampedM).padStart(2, '0')}`;
+    setDraftSlotTimes((prev) => ({
+      ...prev,
+      [editingSlotForTime]: formatted,
+    }));
+  };
+
+  const handleToggleAmPm = (targetPm: boolean) => {
+    const h12 = parseInt(hourInputStr, 10) || (editingH24 % 12 === 0 ? 12 : editingH24 % 12);
+    const m = parseInt(minuteInputStr, 10) || editingM24;
+    updateCurrentSlotTime(targetPm, h12, m);
+  };
+
+  const handleHourChange = (val: string) => {
+    const clean = val.replace(/[^0-9]/g, '');
+    setHourInputStr(clean);
+    if (clean) {
+      const num = parseInt(clean, 10);
+      if (num >= 1 && num <= 12) {
+        const m = parseInt(minuteInputStr, 10) || editingM24;
+        updateCurrentSlotTime(isPm, num, m);
+      }
+    }
+  };
+
+  const handleHourBlur = () => {
+    let num = parseInt(hourInputStr, 10);
+    if (isNaN(num) || num < 1) num = 12;
+    if (num > 12) num = 12;
+    setHourInputStr(String(num));
+    const m = parseInt(minuteInputStr, 10) || editingM24;
+    updateCurrentSlotTime(isPm, num, m);
+  };
+
+  const handleMinuteChange = (val: string) => {
+    const clean = val.replace(/[^0-9]/g, '');
+    setMinuteInputStr(clean);
+    if (clean) {
+      const num = parseInt(clean, 10);
+      if (num >= 0 && num <= 59) {
+        const h12 = parseInt(hourInputStr, 10) || (editingH24 % 12 === 0 ? 12 : editingH24 % 12);
+        updateCurrentSlotTime(isPm, h12, num);
+      }
+    }
+  };
+
+  const handleMinuteBlur = () => {
+    let num = parseInt(minuteInputStr, 10);
+    if (isNaN(num) || num < 0) num = 0;
+    if (num > 59) num = 59;
+    setMinuteInputStr(String(num).padStart(2, '0'));
+    const h12 = parseInt(hourInputStr, 10) || (editingH24 % 12 === 0 ? 12 : editingH24 % 12);
+    updateCurrentSlotTime(isPm, h12, num);
+  };
+
+  // 약 삭제 핸들러 (수정 모드 시)
+  const handleDeleteMedicine = () => {
+    if (!editingMedicine) return;
+    setShowDeleteConfirmModal(true);
+  };
+
+  const handleConfirmDelete = () => {
+    if (!editingMedicine) return;
+    deleteMedicine(editingMedicine.id);
+    setShowDeleteConfirmModal(false);
+    if (onComplete) {
+      onComplete(editingMedicine.timeSlot);
+    } else if (onBackToIntro) {
+      onBackToIntro();
+    } else {
+      onBackToHome();
+    }
+  };
+
+  // 등록 및 수정 완료 핸들러 (스토어에 반영 후 오늘 먹을 약 화면으로 이동)
   const handleCompleteRegistration = () => {
+    // 약 검색으로 개별 약 카드들이 등록되는 경우: 각 카드별 설정에 따라 독립적으로 복약 일정 생성
+    if (isFromDrugSearch && !isEditing && drugCards.length > 0) {
+      const allItemsToRegister = drugCards.flatMap((card) => {
+        const medName = card.name.split('(')[0].trim() || card.name;
+        const photoItems: MedicinePhotoItem[] = [];
+        if (card.imageUrl) {
+          photoItems.push({
+            imageUrl: card.imageUrl,
+            dosageText: `${card.doseCount}${card.doseUnit} (${medName})`,
+          });
+        }
+
+        return card.selectedSlots.map((slot) => ({
+          seniorId: senior.id,
+          name: medName,
+          hospitalName: '',
+          timeSlot: slot,
+          scheduledTime:
+            card.slotTimes[slot] ||
+            (slot === 'MORNING'
+              ? '08:30'
+              : slot === 'LUNCH'
+              ? '12:30'
+              : slot === 'DINNER'
+              ? '18:30'
+              : '21:30'),
+          isTaken: false,
+          pills: [`${card.name} 1${card.doseUnit}`],
+          dosageText: `${card.doseCount}${card.doseUnit} (${medName})`,
+          photoItems,
+          precautions: `${card.timing} 복용, 충분한 물과 함께 섭취하세요.`,
+          imageUrl: card.imageUrl || undefined,
+          registeredBy: role,
+        }));
+      });
+
+      addMedicines(allItemsToRegister);
+      setShowSuccessModal(true);
+      return;
+    }
+
     const medName =
-      morningPills.length > 1
-        ? `${morningPills[0].name} 외 ${morningPills.length - 1}개`
-        : morningPills[0]?.name || '처방약';
+      medicineTitle.trim() ||
+      (morningPills.length > 1
+        ? `${morningPills[0].name.split('(')[0]} 외 ${morningPills.length - 1}개`
+        : morningPills[0]?.name || '처방약');
 
-    const defaultScheduledTime =
-      activeSlot === 'MORNING'
-        ? '08:30'
-        : activeSlot === 'LUNCH'
-        ? '12:30'
-        : activeSlot === 'DINNER'
-        ? '18:30'
-        : '21:30';
+    const photoItems: MedicinePhotoItem[] = [];
+    if (displayPhotoUrl) {
+      photoItems.push({
+        imageUrl: displayPhotoUrl,
+        dosageText: `${morningDoseCount}${morningDoseUnit} (${medName})`,
+      });
+    }
 
-    // 다정 스토어에 새 약 등록
-    addMedicine({
+    if (!isFromDrugSearch && !isEditing) {
+      photoItems.push({
+        imageUrl: '',
+        dosageText: `${syrupDoseCount}${syrupDoseUnit} (시네츄라시럽)`,
+      });
+    }
+
+    if (editingMedicine) {
+      // 기존 약 항목 업데이트
+      const primarySlot = selectedSlots[0] || editingMedicine.timeSlot;
+      updateMedicine(editingMedicine.id, {
+        name: medName,
+        timeSlot: primarySlot,
+        scheduledTime: slotTimes[primarySlot] || editingMedicine.scheduledTime,
+        pills: morningPills.map((p) => `${p.name} 1정`),
+        dosageText: `${morningDoseCount}${morningDoseUnit} (${medName})`,
+        photoItems,
+        precautions: `${morningTiming} 복용, 충분한 물과 함께 섭취하세요.`,
+        imageUrl: displayPhotoUrl || undefined,
+      });
+
+      // 복수 슬롯 선택 시 추가 슬롯 등록
+      if (selectedSlots.length > 1) {
+        const extraSlots = selectedSlots.filter((s) => s !== primarySlot);
+        const extraItems = extraSlots.map((slot) => ({
+          seniorId: senior.id,
+          name: medName,
+          hospitalName: editingMedicine.hospitalName || '',
+          timeSlot: slot,
+          scheduledTime:
+            slotTimes[slot] ||
+            (slot === 'MORNING'
+              ? '08:30'
+              : slot === 'LUNCH'
+              ? '12:30'
+              : slot === 'DINNER'
+              ? '18:30'
+              : '21:30'),
+          isTaken: false,
+          pills: morningPills.map((p) => `${p.name} 1정`),
+          dosageText: `${morningDoseCount}${morningDoseUnit} (${medName})`,
+          photoItems,
+          precautions: `${morningTiming} 복용, 충분한 물과 함께 섭취하세요.`,
+          imageUrl: displayPhotoUrl || undefined,
+          registeredBy: role,
+        }));
+        addMedicines(extraItems);
+      }
+
+      setShowSuccessModal(true);
+      return;
+    }
+
+    // 신규 등록 로직
+    const itemsToRegister = selectedSlots.map((slot) => ({
       seniorId: senior.id,
       name: medName,
-      hospitalName: hospitalName || 'OO 병원',
-      timeSlot: activeSlot,
-      scheduledTime: defaultScheduledTime,
+      hospitalName: isFromDrugSearch ? '' : medicineTitle.trim() || 'OO 병원',
+      timeSlot: slot,
+      scheduledTime:
+        slotTimes[slot] ||
+        (slot === 'MORNING'
+          ? '08:30'
+          : slot === 'LUNCH'
+          ? '12:30'
+          : slot === 'DINNER'
+          ? '18:30'
+          : '21:30'),
       isTaken: false,
       pills: morningPills.map((p) => `${p.name} 1정`),
       dosageText: `${morningDoseCount}${morningDoseUnit} (${medName})`,
-      photoItems: [
-        {
-          imageUrl: initialPillPhotoUrl || '/images/med_packet_morning.jpg',
-          dosageText: `${morningDoseCount}${morningDoseUnit} (${medName})`,
-        },
-        {
-          imageUrl: '/images/med_syrup_synatura.jpg',
-          dosageText: `${syrupDoseCount}${syrupDoseUnit} (시네츄라시럽)`,
-        },
-      ],
+      photoItems,
       precautions: `${morningTiming} 복용, 충분한 물과 함께 섭취하세요.`,
-      imageUrl: initialPillPhotoUrl || '/images/med_packet_morning.jpg',
+      imageUrl: displayPhotoUrl || undefined,
       registeredBy: role,
-    });
+    }));
+
+    addMedicines(itemsToRegister);
 
     setShowSuccessModal(true);
   };
@@ -211,7 +936,19 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
   const handleConfirmSuccess = () => {
     setShowSuccessModal(false);
     if (onComplete) {
-      onComplete(activeSlot);
+      // 등록된 약의 시간대 중 가장 이른 시간대 계산 (예: 저녁 약을 등록했으면 저녁 탭을 기본 표출)
+      let earliestSlot: MedicineTimeSlot = 'MORNING';
+      if (isFromDrugSearch && !isEditing && drugCards.length > 0) {
+        const allSlots = drugCards.flatMap((c) => c.selectedSlots);
+        earliestSlot = getEarliestTimeSlot(allSlots);
+      } else if (editingMedicine) {
+        earliestSlot = getEarliestTimeSlot(
+          selectedSlots.length > 0 ? selectedSlots : [editingMedicine.timeSlot]
+        );
+      } else {
+        earliestSlot = getEarliestTimeSlot(selectedSlots);
+      }
+      onComplete(earliestSlot);
     } else {
       onBackToHome();
     }
@@ -230,43 +967,51 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
           <span>이전으로</span>
         </button>
         <h1 className="absolute inset-x-0 text-center text-[20px] font-black text-slate-900 tracking-tight pointer-events-none">
-          약 상세 등록
+          {isEditing ? '약 수정 및 삭제' : '약 상세 등록'}
         </h1>
         <div className="w-12 z-10" />
       </header>
 
       {/* 2. 전체 단일 스크롤 컨테이너 (사용자 요청: 상단 고정을 해제하여 스마트폰에서 전체 화면이 시원하게 스크롤되도록 통합) */}
       <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-28">
-        {/* 안내 배너 (사용자 요청: 16px 글씨 크기, 글씨 굵기 통일, 빨간색 경고 느낌 배경/테두리) */}
-        <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-3.5 flex items-start gap-2.5 shadow-2xs">
-          <AlertTriangle className="w-5 h-5 text-rose-600 stroke-[2.5] shrink-0 mt-0.5" />
-          <div className="text-[16px] font-bold text-rose-900 leading-snug">
-            <p className="font-bold text-rose-900">
-              파란색 글씨는 다정이가 대신 적었어요.
-            </p>
-            <p className="font-bold text-rose-800 mt-0.5">
-              제대로 적었는지 반드시 확인해주세요.
-            </p>
+        {/* 안내 배너 (신규 등록 시에만 노출, 수정 모드 시에는 이미 등록된 내용이므로 숨김) */}
+        {!isEditing && (
+          <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-3.5 flex items-center justify-center gap-2.5 shadow-2xs text-center">
+            <AlertTriangle className="w-5 h-5 text-rose-600 stroke-[2.5] shrink-0" />
+            <div className="text-[16px] font-bold text-rose-600 leading-snug text-center">
+              <p>파란색 글씨는 다정이가 대신 적었어요</p>
+              <p className="mt-0.5">제대로 적었는지 반드시 확인해주세요</p>
+            </div>
           </div>
-        </div>
+        )}
 
-        {/* 다녀온 병원 (사용자 요청: 외부 테두리와 배경 제거) */}
+        {/* 다녀온 병원 or 약 이름 (수정 모드: 검정 글씨 & 회색 테두리, 변경 시 핑크색 강조) */}
         <div className="space-y-1.5">
           <label className="block text-[16px] font-black text-slate-800 pl-0.5">
-            다녀온 병원
+            {isFromDrugSearch ? '약 이름' : '다녀온 병원'}
           </label>
           <div className="relative">
             <input
               type="text"
-              value={hospitalName}
-              onChange={(e) => setHospitalName(e.target.value)}
-              className="w-full rounded-2xl border-2 border-sky-400 bg-sky-50/50 px-4 py-3.5 text-[18px] sm:text-[19px] font-black text-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-300 transition shadow-2xs"
-              placeholder="병원 이름을 입력해주세요"
+              value={medicineTitle}
+              onChange={(e) => {
+                const val = e.target.value;
+                setMedicineTitle(val);
+                setIsTitleManuallyEdited(Boolean(val.trim()));
+              }}
+              className={`w-full rounded-2xl border-2 px-4 py-3.5 text-[18px] sm:text-[19px] font-black transition shadow-2xs ${
+                isEditing
+                  ? isTitleModified
+                    ? 'border-rose-400 bg-rose-50/80 text-rose-950 focus:outline-none focus:ring-2 focus:ring-rose-300'
+                    : 'border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-300'
+                  : 'border-sky-400 bg-sky-50/50 text-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-300'
+              }`}
+              placeholder={isFromDrugSearch ? '약 이름을 입력해주세요' : '병원 이름을 입력해주세요'}
             />
           </div>
         </div>
 
-        {/* 복용 기간 (사용자 요청: 외부 테두리와 배경 제거, 누르면 시니어 친화적 날짜/기간 선택 팝업 오픈) */}
+        {/* 복용 기간 (수정 모드: 검정 글씨 & 회색 테두리, 변경 시 핑크색 강조) */}
         <div className="space-y-1.5">
           <label className="block text-[16px] font-black text-slate-800 pl-0.5">
             복용 기간
@@ -274,108 +1019,206 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
           <button
             type="button"
             onClick={() => setShowPeriodModal(true)}
-            className="w-full rounded-2xl border-2 border-sky-400 bg-sky-50/50 px-4 py-3.5 text-left transition active:scale-98 cursor-pointer flex items-center justify-between shadow-2xs"
+            className={`w-full rounded-2xl border-2 px-4 py-3.5 text-left transition active:scale-98 cursor-pointer flex items-center justify-between shadow-2xs ${
+              isEditing
+                ? isPeriodModified
+                  ? 'border-rose-400 bg-rose-50/80'
+                  : 'border-slate-300 bg-white'
+                : 'border-sky-400 bg-sky-50/50'
+            }`}
           >
-            <span className="text-[18px] sm:text-[19px] font-black text-sky-600">
+            <span
+              className={`text-[18px] sm:text-[19px] font-black ${
+                isEditing
+                  ? isPeriodModified
+                    ? 'text-rose-950'
+                    : 'text-slate-900'
+                  : 'text-sky-600'
+              }`}
+            >
               {intakePeriod}
             </span>
-            <ChevronDown className="w-5 h-5 text-sky-600 stroke-[2.5]" />
+            <ChevronDown
+              className={`w-5 h-5 stroke-[2.5] ${
+                isEditing
+                  ? isPeriodModified
+                    ? 'text-rose-600'
+                    : 'text-slate-600'
+                  : 'text-sky-600'
+              }`}
+            />
           </button>
         </div>
 
-        {/* 이동 탭: [ 아침 ] [ 점심 ] [ 저녁 ] [ 자기 전 ] (사용자 요청: 외부 테두리와 배경 제거) */}
-        <div className="pt-0.5">
-          <div className="grid grid-cols-4 gap-2">
-            {(
-              [
-                { key: 'MORNING', label: '아침' },
-                { key: 'LUNCH', label: '점심' },
-                { key: 'DINNER', label: '저녁' },
-                { key: 'BEDTIME', label: '자기 전' },
-              ] as const
-            ).map((tab) => {
-              const isActive = activeSlot === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setActiveSlot(tab.key)}
-                  className={`py-3 px-1 rounded-2xl text-center font-black text-[17px] transition active:scale-95 cursor-pointer shadow-2xs ${
-                    isActive
-                      ? 'bg-amber-300 border-2 border-amber-400 text-slate-900 shadow-xs'
-                      : 'bg-white border-2 border-slate-300 text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        {/* ===================== 약 카드 렌더링 영역 ===================== */}
+        {/* 약 검색으로 1개 이상의 약을 등록하는 경우: 각 약별로 카드를 분리하여 표출 */}
+        {isFromDrugSearch && !isEditing ? (
+          <div className="space-y-4">
+            {drugCards.map((card, idx) => (
+              <section
+                key={card.id}
+                className="bg-white rounded-3xl p-4 sm:p-5 border-2 border-slate-200 shadow-xs space-y-4"
+              >
+                {/* 섹션 제목 (약 ① 타이레놀 등) */}
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[19px] sm:text-[21px] font-black tracking-tight flex items-center gap-2 min-w-0">
+                    <span className="text-slate-900 shrink-0">
+                      약 {CIRCLE_NUMBERS[idx] || `${idx + 1}`}
+                    </span>
+                    <span className="text-sky-600 truncate">
+                      {card.name.split('(')[0]}
+                    </span>
+                  </h2>
+                  {drugCards.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteDrugCard(idx)}
+                      className="text-[16px] font-bold text-slate-600 hover:text-rose-600 px-3.5 py-1.5 rounded-2xl hover:bg-rose-50 border-2 border-slate-300 hover:border-rose-400 transition cursor-pointer shrink-0 active:scale-95 shadow-2xs"
+                    >
+                      삭제
+                    </button>
+                  )}
+                </div>
 
-        {/* ===================== 약 ① 소론도정 외 2개 ===================== */}
-        <section className="bg-white rounded-3xl p-4 sm:p-5 border-2 border-slate-200 shadow-xs space-y-4">
-          {/* 섹션 제목 (사용자 요청: '약 ①'은 검정색, '소론도정 외 N개'는 파란색으로 구분) */}
-          <div className="flex items-center justify-between">
-            <h2 className="text-[19px] sm:text-[21px] font-black tracking-tight flex items-center gap-2">
-              <span className="text-slate-900">약 ①</span>
-              <span className="text-sky-600">
-                소론도정 외 {Math.max(0, morningPills.length - 1)}개
-              </span>
-            </h2>
-            <span className="text-[15px] font-black text-amber-800 bg-amber-100 px-3 py-1 rounded-xl">
-              {activeSlot === 'MORNING'
-                ? '아침 복용'
-                : activeSlot === 'LUNCH'
-                ? '점심 복용'
-                : activeSlot === 'DINNER'
-                ? '저녁 복용'
-                : '자기 전 복용'}
-            </span>
-          </div>
+                {/* 약 실물 사진 카드 / 식약처 공공데이터 등록 사진 카드 */}
+                <div className="rounded-2xl overflow-hidden border-2 border-slate-200 bg-white shadow-inner flex flex-col items-center justify-center relative">
+                  {card.imageUrl ? (
+                    <div className="w-full max-h-[220px] h-[180px] sm:h-[200px] flex items-center justify-center bg-slate-50 relative p-3">
+                      <img
+                        src={card.imageUrl}
+                        alt={card.name}
+                        className="max-h-full max-w-full object-contain drop-shadow-md"
+                      />
+                      <div className="absolute top-2.5 right-2.5 bg-sky-500/95 text-white text-[12px] font-black px-2.5 py-1 rounded-full shadow-xs backdrop-blur-2xs flex items-center gap-1">
+                        <span>식약처 공공데이터 등록 사진</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="w-full h-[120px] flex flex-col items-center justify-center bg-slate-50 text-slate-400 gap-1.5 p-4">
+                      <span className="text-[15px] font-bold text-slate-400">
+                        등록된 사진 없음
+                      </span>
+                    </div>
+                  )}
+                </div>
 
-          {/* 약포지 실물 사진 카드 */}
-          <div className="rounded-2xl overflow-hidden border-2 border-slate-200 bg-slate-100 shadow-inner max-h-[220px] flex items-center justify-center">
-            <img
-              src={initialPillPhotoUrl || '/images/med_packet_morning.jpg'}
-              alt="약봉지 실물 사진"
-              className="w-full h-full max-h-[220px] object-cover"
-              onError={(e) => {
-                (e.target as HTMLImageElement).src = '/images/med_packet_morning.jpg';
-              }}
-            />
-          </div>
+                {/* 약 상세 정보 바 (이름, 제조사, 전문/일반) */}
+                <div className="rounded-2xl border-2 border-sky-400 bg-sky-50/40 p-3 flex items-center justify-between gap-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[16px] sm:text-[17px] font-black text-sky-800 leading-snug break-keep">
+                        {card.name}
+                      </span>
+                      {card.etcOtcName && (
+                        <span
+                          className={`text-[11px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
+                            card.etcOtcName.includes('전문')
+                              ? 'bg-rose-100 text-rose-700'
+                              : 'bg-emerald-100 text-emerald-700'
+                          }`}
+                        >
+                          {card.etcOtcName}
+                        </span>
+                      )}
+                    </div>
+                    {card.entpName && (
+                      <p className="text-[13px] font-medium text-slate-500 truncate mt-0.5">
+                        {card.entpName}
+                      </p>
+                    )}
+                  </div>
+                </div>
 
-          {/* 약봉지 안 알약 목록 (총 N종) */}
-          <div className="space-y-2.5 pt-1">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[16px] sm:text-[17px] font-black text-slate-800">
-                약봉지 안 알약 목록 (총 {morningPills.length}종)
-              </h3>
-            </div>
-
-            {/* 알약 목록 (사용자 요청: 삭제 버튼 크기 대폭 확대) */}
-            <div className="space-y-2">
-              {morningPills.map((pill) => (
-                <div
-                  key={pill.id}
-                  className="flex items-center justify-between gap-3 bg-sky-50/40 rounded-2xl border-2 border-sky-400 p-2.5 sm:p-3"
-                >
-                  <span className="text-[16px] sm:text-[17px] font-black text-sky-700 pl-1 leading-snug break-keep flex-1">
-                    {pill.name}
-                  </span>
+                {/* 복용 방법 및 투약량 선택 박스 (1. 복용 시점, 2. 식사 기준 복용 타이밍, 3. 투약량) */}
+                <div className="grid grid-cols-3 gap-2 pt-1">
+                  {/* 1. 복용 시점 토글 버튼 (아침 ∨, 아침·점심 ∨ 등) */}
                   <button
                     type="button"
-                    onClick={() => handleDeletePill(pill.id)}
-                    className="flex-shrink-0 px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl border-2 border-slate-300 bg-white hover:bg-rose-50 hover:border-rose-400 hover:text-rose-600 text-slate-700 text-[16px] sm:text-[17px] font-black active:scale-95 transition min-w-[70px] text-center shadow-2xs cursor-pointer"
+                    onClick={() => handleOpenSlotModalForCard(idx)}
+                    className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 py-3.5 px-1.5 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
                   >
-                    삭제
+                    <span className="text-[16px] sm:text-[17px] font-black text-sky-600 truncate">
+                      {getCardSlotsLabel(card)}
+                    </span>
+                    <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5] shrink-0" />
+                  </button>
+
+                  {/* 2. 복용 타이밍 토글 버튼 (식후 30분 ∨) */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTimingModalTarget({ type: 'card', cardIndex: idx })
+                    }
+                    className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 py-3.5 px-1 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
+                  >
+                    <span className="text-[16px] sm:text-[17px] font-black text-sky-600 truncate">
+                      {card.timing}
+                    </span>
+                    <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5] shrink-0" />
+                  </button>
+
+                  {/* 3. 투약량 토글 버튼 (1정 ∨ / 1포 ∨) */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDoseModalTarget({ type: 'card', cardIndex: idx })
+                    }
+                    className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 py-3.5 px-2 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
+                  >
+                    <span className="text-[17px] sm:text-[18px] font-black text-sky-600">
+                      {card.doseCount}
+                      {card.doseUnit}
+                    </span>
+                    <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5]" />
                   </button>
                 </div>
-              ))}
-            </div>
 
-            {/* 약 추가 버튼 (공공데이터포털 식약처 API 연동 모달 오픈) */}
+                {/* 식약처 성분별 1일 최대투여량 안전 기준 (해당 약 카드 내부에 표시) */}
+                {(() => {
+                  const cardPureName = card.name.split('(')[0].trim();
+                  const matchingItems = safetyDosageList.filter((s) => {
+                    const sPure = s.drugName.split('(')[0].trim();
+                    return (
+                      card.name.includes(sPure) ||
+                      s.drugName.includes(cardPureName) ||
+                      cardPureName === sPure
+                    );
+                  });
+
+                  if (matchingItems.length === 0) return null;
+
+                  return (
+                    <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/70 p-3 space-y-1 shadow-2xs mt-2">
+                      <div className="flex items-center gap-1.5 text-emerald-950 font-black text-[14px]">
+                        <Sparkles className="w-4 h-4 text-emerald-600 stroke-[2.5]" />
+                        <span>식약처 1일 최대투여량 안전 기준</span>
+                      </div>
+                      <div className="space-y-1">
+                        {matchingItems.map((item, sIdx) => (
+                          <p
+                            key={sIdx}
+                            className="text-[13px] sm:text-[14px] text-emerald-900 font-bold leading-tight"
+                          >
+                            •{' '}
+                            <span className="text-slate-900">
+                              {item.drugName.split('(')[0]}
+                            </span>{' '}
+                            ({item.info.ingredientNameKor}): 1일 최대{' '}
+                            <span className="text-emerald-700 font-black">
+                              {item.info.dayMaxDosage}
+                              {item.info.dayMaxDosageUnit || '정'}
+                            </span>{' '}
+                            ({item.info.dosageRoute || '경구'})
+                          </p>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </section>
+            ))}
+
+            {/* 약 추가 버튼 */}
             <button
               type="button"
               onClick={() => {
@@ -389,102 +1232,581 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
               <span>약 추가</span>
             </button>
           </div>
+        ) : (
+          <>
+            {/* ===================== 약 ① 소론도정 외 2개 (처방전/카메라 분석 또는 수정 모드) ===================== */}
+            <section className="bg-white rounded-3xl p-4 sm:p-5 border-2 border-slate-200 shadow-xs space-y-4">
+              {/* 섹션 제목 (수정 모드 시 검정색 굵은 글씨) */}
+              <div className="flex items-center justify-between">
+                <h2 className="text-[19px] sm:text-[21px] font-black tracking-tight flex items-center gap-2">
+                  <span className="text-slate-900">약 ①</span>
+                  <span
+                    className={`truncate max-w-[240px] ${
+                      isEditing ? 'text-slate-900' : 'text-sky-600'
+                    }`}
+                  >
+                    {morningPills.length > 1
+                      ? `${morningPills[0]?.name.split('(')[0]} 외 ${
+                          morningPills.length - 1
+                        }개`
+                      : morningPills[0]?.name || '처방약'}
+                  </span>
+                </h2>
+              </div>
 
-          {/* 복용 방법 및 투약량 선택 박스 (나란히 2개) */}
-          <div className="grid grid-cols-2 gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => setTimingModalTarget('morning')}
-              className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 p-3.5 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
-            >
-              <span className="text-[18px] sm:text-[19px] font-black text-slate-900">
-                {morningTiming}
-              </span>
-              <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5]" />
-            </button>
+              {/* 약포지 실물 사진 카드 / 식약처 공공데이터 등록 사진 카드 */}
+              <div className="rounded-2xl overflow-hidden border-2 border-slate-200 bg-white shadow-inner flex flex-col items-center justify-center relative">
+                {displayPhotoUrl ? (
+                  <div className="w-full max-h-[220px] h-[190px] sm:h-[210px] flex items-center justify-center bg-slate-50 relative p-3">
+                    <img
+                      src={displayPhotoUrl}
+                      alt="약 실물 사진"
+                      className={`max-h-full max-w-full ${
+                        isPublicDataPhoto
+                          ? 'object-contain drop-shadow-md'
+                          : 'object-cover w-full h-full'
+                      }`}
+                      onError={() => {
+                        setSelectedPillPhoto(null);
+                      }}
+                    />
+                    {isPublicDataPhoto && (
+                      <div className="absolute top-2.5 right-2.5 bg-sky-500/95 text-white text-[12px] font-black px-2.5 py-1 rounded-full shadow-xs backdrop-blur-2xs flex items-center gap-1">
+                        <span>식약처 공공데이터 등록 사진</span>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="w-full h-[140px] flex flex-col items-center justify-center bg-slate-50 text-slate-400 gap-1.5 p-4">
+                    <span className="text-[15px] font-bold text-slate-400">
+                      등록된 사진 없음
+                    </span>
+                  </div>
+                )}
+                {pillsWithImages.length > 1 && (
+                  <div className="w-full bg-slate-100 border-t border-slate-200 px-3 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+                    <span className="text-[12px] font-black text-slate-500 shrink-0">
+                      사진 전환:
+                    </span>
+                    {pillsWithImages.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setSelectedPillPhoto(p.imageUrl || null)}
+                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition active:scale-95 shrink-0 cursor-pointer ${
+                          displayPhotoUrl === p.imageUrl
+                            ? 'bg-sky-500 text-white shadow-xs'
+                            : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <img
+                          src={p.imageUrl!}
+                          alt=""
+                          className="w-4 h-4 object-cover rounded shrink-0"
+                        />
+                        <span className="max-w-[120px] truncate">
+                          {p.name.split('(')[0]}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
-            <button
-              type="button"
-              onClick={() => setDoseModalTarget('morning')}
-              className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 p-3.5 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
-            >
-              <span className="text-[18px] sm:text-[19px] font-black text-slate-900">
-                {morningDoseCount}
-                {morningDoseUnit}
-              </span>
-              <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5]" />
-            </button>
-          </div>
-        </section>
+              {/* 약봉지 안 알약 목록 (총 N종) */}
+              <div className="space-y-2.5 pt-1">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[16px] sm:text-[17px] font-black text-slate-800">
+                    약봉지 안 알약 목록 (총 {morningPills.length}종)
+                  </h3>
+                </div>
 
-        {/* ===================== 약 ② 시네츄라시럽 ===================== */}
-        <section className="bg-white rounded-3xl p-4 sm:p-5 border-2 border-slate-200 shadow-xs space-y-4">
-          {/* 섹션 제목 ('약 ②'는 검정색, '시네츄라시럽'은 파란색) */}
-          <div className="flex items-center justify-between">
-            <h2 className="text-[19px] sm:text-[21px] font-black tracking-tight flex items-center gap-2">
-              <span className="text-slate-900">약 ②</span>
-              <span className="text-sky-600">시네츄라시럽</span>
-            </h2>
-            <span className="text-[15px] font-black text-sky-800 bg-sky-100 px-3 py-1 rounded-xl">
-              시럽제
-            </span>
-          </div>
+                {/* 알약 목록 (수정 모드: 검정색 글씨 & 회색 테두리, 알약 변경 시 핑크색 강조) */}
+                <div className="space-y-2">
+                  {morningPills.map((pill) => (
+                    <div
+                      key={pill.id}
+                      className={`flex items-center justify-between gap-3 rounded-2xl border-2 p-2.5 sm:p-3 transition ${
+                        isEditing
+                          ? isPillsModified
+                            ? 'bg-rose-50/70 border-rose-400'
+                            : 'bg-white border-slate-300'
+                          : 'bg-sky-50/40 border-sky-400'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                        {pill.imageUrl ? (
+                          <img
+                            src={pill.imageUrl}
+                            alt=""
+                            className={`w-11 h-11 object-contain rounded-xl border bg-white p-0.5 shrink-0 ${
+                              isEditing
+                                ? isPillsModified
+                                  ? 'border-rose-200'
+                                  : 'border-slate-200'
+                                : 'border-sky-200'
+                            }`}
+                          />
+                        ) : (
+                          <div
+                            className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 font-black text-xs ${
+                              isEditing
+                                ? isPillsModified
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : 'bg-slate-100 text-slate-600'
+                                : 'bg-sky-100 text-sky-600'
+                            }`}
+                          >
+                            알약
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`text-[16px] sm:text-[17px] font-black leading-snug break-keep ${
+                                isEditing
+                                  ? isPillsModified
+                                    ? 'text-rose-950'
+                                    : 'text-slate-900'
+                                  : 'text-sky-800'
+                              }`}
+                            >
+                              {pill.name}
+                            </span>
+                            {pill.etcOtcName && (
+                              <span
+                                className={`text-[11px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
+                                  pill.etcOtcName.includes('전문')
+                                    ? 'bg-rose-100 text-rose-700'
+                                    : 'bg-emerald-100 text-emerald-700'
+                                }`}
+                              >
+                                {pill.etcOtcName}
+                              </span>
+                            )}
+                          </div>
+                          {pill.entpName && (
+                            <p className="text-[13px] font-medium text-slate-500 truncate mt-0.5">
+                              {pill.entpName}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePill(pill.id)}
+                        className="flex-shrink-0 px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl border-2 border-slate-300 bg-white hover:bg-rose-50 hover:border-rose-400 hover:text-rose-600 text-slate-700 text-[16px] sm:text-[17px] font-black active:scale-95 transition min-w-[70px] text-center shadow-2xs cursor-pointer"
+                      >
+                        삭제
+                      </button>
+                    </div>
+                  ))}
+                </div>
 
-          {/* 시럽 실물 사진 카드 */}
-          <div className="rounded-2xl overflow-hidden border-2 border-slate-200 bg-slate-100 shadow-inner max-h-[220px] flex items-center justify-center">
-            <img
-              src="/images/med_syrup_synatura.jpg"
-              alt="시네츄라시럽 실물 사진"
-              className="w-full h-full max-h-[220px] object-cover"
-              onError={(e) => {
-                (e.target as HTMLImageElement).src = '/images/med_syrup_synatura.jpg';
-              }}
-            />
-          </div>
+                {/* 식약처 성분별 1일 최대투여량 안전 알림 */}
+                {safetyDosageList.length > 0 && (
+                  <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/70 p-3.5 space-y-1.5 shadow-2xs">
+                    <div className="flex items-center gap-1.5 text-emerald-950 font-black text-[15px]">
+                      <Sparkles className="w-4 h-4 text-emerald-600 stroke-[2.5]" />
+                      <span>식약처 1일 최대투여량 안전 기준</span>
+                    </div>
+                    <div className="space-y-1">
+                      {safetyDosageList.map((item, idx) => (
+                        <p
+                          key={idx}
+                          className="text-[13px] sm:text-[14px] text-emerald-900 font-bold leading-tight"
+                        >
+                          •{' '}
+                          <span className="text-slate-900">
+                            {item.drugName.split('(')[0]}
+                          </span>{' '}
+                          ({item.info.ingredientNameKor}): 1일 최대{' '}
+                          <span className="text-emerald-700 font-black">
+                            {item.info.dayMaxDosage}
+                            {item.info.dayMaxDosageUnit || '정'}
+                          </span>{' '}
+                          ({item.info.dosageRoute || '경구'})
+                        </p>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-          {/* 복용 방법 및 투약량 선택 박스 (나란히 2개) */}
-          <div className="grid grid-cols-2 gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => setTimingModalTarget('syrup')}
-              className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 p-3.5 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
-            >
-              <span className="text-[18px] sm:text-[19px] font-black text-slate-900">
-                {syrupTiming}
-              </span>
-              <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5]" />
-            </button>
+                {/* 약 추가 버튼 (공공데이터포털 식약처 API 연동 모달 오픈) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrugSearchQuery('');
+                    setDrugSearchResults([]);
+                    setShowAddPillModal(true);
+                  }}
+                  className="w-full py-3.5 rounded-2xl border-2 border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-black text-[17px] flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer shadow-2xs"
+                >
+                  <Plus className="w-5 h-5 stroke-[2.5]" />
+                  <span>약 추가</span>
+                </button>
+              </div>
 
-            <button
-              type="button"
-              onClick={() => setDoseModalTarget('syrup')}
-              className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 p-3.5 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
-            >
-              <span className="text-[18px] sm:text-[19px] font-black text-slate-900">
-                {syrupDoseCount}
-                {syrupDoseUnit}
-              </span>
-              <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5]" />
-            </button>
-          </div>
-        </section>
+              {/* 복용 방법 및 투약량 선택 박스 (수정 모드: 회색 테두리, 변경 시 핑크색 강조) */}
+              <div className="grid grid-cols-3 gap-2 pt-1">
+                {/* 1. 복용 시점 토글 버튼 (아침 ∨, 아침·저녁 ∨ 등) */}
+                <button
+                  type="button"
+                  onClick={handleOpenSlotModal}
+                  className={`w-full rounded-2xl border-2 py-3.5 px-1.5 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs ${
+                    isEditing
+                      ? isSlotModified
+                        ? 'border-rose-400 bg-rose-50/80 hover:bg-rose-100/60'
+                        : 'border-slate-300 bg-white hover:bg-slate-50'
+                      : 'border-sky-400 bg-white hover:bg-sky-50/30'
+                  }`}
+                >
+                  <span
+                    className={`text-[16px] sm:text-[17px] font-black truncate ${
+                      isEditing
+                        ? isSlotModified
+                          ? 'text-rose-950'
+                          : 'text-slate-900'
+                        : 'text-sky-600'
+                    }`}
+                  >
+                    {getSlotsLabel()}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 stroke-[2.5] shrink-0 ${
+                      isEditing
+                        ? isSlotModified
+                          ? 'text-rose-600'
+                          : 'text-slate-600'
+                        : 'text-sky-600'
+                    }`}
+                  />
+                </button>
+
+                {/* 2. 복용 타이밍 토글 버튼 (식후 30분 ∨) */}
+                <button
+                  type="button"
+                  onClick={() => setTimingModalTarget('morning')}
+                  className={`w-full rounded-2xl border-2 py-3.5 px-1 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs ${
+                    isEditing
+                      ? isTimingModified
+                        ? 'border-rose-400 bg-rose-50/80 hover:bg-rose-100/60'
+                        : 'border-slate-300 bg-white hover:bg-slate-50'
+                      : 'border-sky-400 bg-white hover:bg-sky-50/30'
+                  }`}
+                >
+                  <span
+                    className={`text-[16px] sm:text-[17px] font-black truncate ${
+                      isEditing
+                        ? isTimingModified
+                          ? 'text-rose-950'
+                          : 'text-slate-900'
+                        : 'text-sky-600'
+                    }`}
+                  >
+                    {morningTiming}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 stroke-[2.5] shrink-0 ${
+                      isEditing
+                        ? isTimingModified
+                          ? 'text-rose-600'
+                          : 'text-slate-600'
+                        : 'text-sky-600'
+                    }`}
+                  />
+                </button>
+
+                {/* 3. 투약량 토글 버튼 (1포 ∨) */}
+                <button
+                  type="button"
+                  onClick={() => setDoseModalTarget('morning')}
+                  className={`w-full rounded-2xl border-2 py-3.5 px-2 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs ${
+                    isEditing
+                      ? isDoseModified
+                        ? 'border-rose-400 bg-rose-50/80 hover:bg-rose-100/60'
+                        : 'border-slate-300 bg-white hover:bg-slate-50'
+                      : 'border-sky-400 bg-white hover:bg-sky-50/30'
+                  }`}
+                >
+                  <span
+                    className={`text-[17px] sm:text-[18px] font-black ${
+                      isEditing
+                        ? isDoseModified
+                          ? 'text-rose-950'
+                          : 'text-slate-900'
+                        : 'text-sky-600'
+                    }`}
+                  >
+                    {morningDoseCount}
+                    {morningDoseUnit}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 stroke-[2.5] ${
+                      isEditing
+                        ? isDoseModified
+                          ? 'text-rose-600'
+                          : 'text-slate-600'
+                        : 'text-sky-600'
+                    }`}
+                  />
+                </button>
+              </div>
+            </section>
+
+            {/* ===================== 약 ② 시네츄라시럽 (처방전/카메라 분석일 때만) ===================== */}
+            {!isFromDrugSearch && (
+              <section className="bg-white rounded-3xl p-4 sm:p-5 border-2 border-slate-200 shadow-xs space-y-4">
+                {/* 섹션 제목 ('약 ②'는 검정색, '시네츄라시럽'은 파란색) */}
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[19px] sm:text-[21px] font-black tracking-tight flex items-center gap-2">
+                    <span className="text-slate-900">약 ②</span>
+                    <span className="text-sky-600">시네츄라시럽</span>
+                  </h2>
+                  <span className="text-[15px] font-black text-sky-800 bg-sky-100 px-3 py-1 rounded-xl">
+                    시럽제
+                  </span>
+                </div>
+
+                {/* 시럽 실물 사진 카드 */}
+                <div className="rounded-2xl overflow-hidden border-2 border-slate-200 bg-white shadow-inner flex flex-col items-center justify-center relative">
+                  <div className="w-full h-[120px] flex flex-col items-center justify-center bg-slate-50 text-slate-400 gap-1.5 p-4">
+                    <span className="text-[15px] font-bold text-slate-400">
+                      등록된 사진 없음
+                    </span>
+                  </div>
+                </div>
+
+                {/* 복용 방법 및 투약량 선택 박스 (나란히 2개) */}
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setTimingModalTarget('syrup')}
+                    className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 p-3.5 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
+                  >
+                    <span className="text-[18px] sm:text-[19px] font-black text-slate-900">
+                      {syrupTiming}
+                    </span>
+                    <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5]" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDoseModalTarget('syrup')}
+                    className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 p-3.5 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
+                  >
+                    <span className="text-[18px] sm:text-[19px] font-black text-slate-900">
+                      {syrupDoseCount}
+                      {syrupDoseUnit}
+                    </span>
+                    <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5]" />
+                  </button>
+                </div>
+              </section>
+            )}
+          </>
+        )}
       </div>
 
-      {/* 3. 최하단 고정: [약 등록 완료하기] 버튼 */}
+      {/* 3. 최하단 고정 버튼 (등록 모드: [약 등록 완료하기], 수정 모드: [약 삭제하기] & [수정 완료하기] 5:5 비율 및 3D 입체 스타일) */}
       <div className="absolute bottom-4 left-0 right-0 z-30 px-4 pointer-events-none">
-        <button
-          type="button"
-          onClick={handleCompleteRegistration}
-          className="pointer-events-auto w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[19px] sm:text-[21px] shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
-        >
-          <Check className="w-6 h-6 stroke-[3]" />
-          <span>약 등록 완료하기</span>
-        </button>
+        {editingMedicine ? (
+          <div className="flex items-center gap-2.5 pointer-events-auto w-full">
+            <button
+              type="button"
+              onClick={handleDeleteMedicine}
+              className="flex-1 py-4 bg-rose-500 hover:bg-rose-600 text-white rounded-2xl font-black text-[17px] sm:text-[18px] shadow-xl shadow-rose-600/30 ring-2 ring-rose-300 flex items-center justify-center active:scale-98 transition cursor-pointer text-center whitespace-nowrap"
+            >
+              약 삭제하기
+            </button>
+            <button
+              type="button"
+              onClick={handleCompleteRegistration}
+              className="flex-1 py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[18px] sm:text-[19px] shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300 flex items-center justify-center gap-1.5 active:scale-98 transition cursor-pointer text-center whitespace-nowrap"
+            >
+              <Check className="w-5 h-5 stroke-[3]" />
+              <span>수정 완료하기</span>
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={handleCompleteRegistration}
+            className="pointer-events-auto w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[19px] sm:text-[21px] shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
+          >
+            <Check className="w-6 h-6 stroke-[3]" />
+            <span>약 등록 완료하기</span>
+          </button>
+        )}
       </div>
 
       {/* ===================== 모달 / 드롭다운 팝업 레이어 ===================== */}
 
-      {/* 1) 복용 타이밍 선택 모달 (사용자 요청: [선택 옵션] 문구 삭제) */}
+      {/* 0) 복용 시점 및 맞춤 시각 설정 모달 */}
+      {showSlotModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 animate-fade-in"
+          onClick={() => setShowSlotModal(false)}
+        >
+          <div
+            className="bg-white rounded-3xl w-full max-w-[340px] p-5 space-y-4 shadow-2xl border border-slate-200 animate-slide-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* 상단 헤더: 제목 + 닫기 버튼 */}
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h4 className="text-[19px] font-black text-slate-900 flex items-center gap-2">
+                <Clock className="w-5 h-5 text-sky-500" />
+                <span>복용 시간 설정</span>
+              </h4>
+              <button
+                type="button"
+                onClick={() => setShowSlotModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* 안내 및 선택 개수 카운트 */}
+            <div className="flex items-center justify-between px-0.5">
+              <label className="text-[15px] font-black text-slate-800">
+                복용 시간대 <span className="text-[13px] font-normal text-slate-500">(중복 선택 가능)</span>
+              </label>
+              <span className="text-[13px] font-bold text-sky-600 bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-200">
+                {draftSelectedSlots.length}개 선택됨
+              </span>
+            </div>
+
+            {/* 1) 복용 시점 4개 버튼: [아침] [점심] [저녁] [자기 전] (1클릭 토글) */}
+            <div className="grid grid-cols-4 gap-1.5">
+              {[
+                { key: 'MORNING' as MedicineTimeSlot, label: '아침' },
+                { key: 'LUNCH' as MedicineTimeSlot, label: '점심' },
+                { key: 'DINNER' as MedicineTimeSlot, label: '저녁' },
+                { key: 'BEDTIME' as MedicineTimeSlot, label: '자기 전' },
+              ].map((slot) => {
+                const isSelected = draftSelectedSlots.includes(slot.key);
+                const isFocused = editingSlotForTime === slot.key;
+                return (
+                  <button
+                    key={slot.key}
+                    type="button"
+                    onClick={() => handleToggleSlot(slot.key)}
+                    className={`py-2 rounded-xl text-[16px] font-black text-center transition active:scale-95 cursor-pointer ${
+                      isSelected
+                        ? isFocused
+                          ? 'bg-sky-500 border-2 border-sky-500 text-white shadow-xs'
+                          : 'bg-sky-100 border-2 border-sky-300 text-sky-900'
+                        : 'bg-slate-50 border-2 border-slate-200 hover:border-slate-300 text-slate-700'
+                    }`}
+                  >
+                    {slot.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 2) 중단 시계 섹션: [오전/오후] [시간] : [분] (위아래 빨간선 높이 h-[96px] 정렬 완료) */}
+            <div className="flex items-start justify-center gap-2.5 pt-1">
+              {/* 오전 / 오후 수직 분할 토글 (h-[96px] 로 시간/분 박스와 동일 높이) */}
+              <div className="w-[76px] h-[96px] rounded-2xl border-2 border-sky-400 bg-white flex flex-col overflow-hidden shrink-0 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => handleToggleAmPm(false)}
+                  className={`flex-1 flex items-center justify-center text-[18px] font-black transition cursor-pointer ${
+                    !isPm ? 'bg-sky-100 text-sky-900 font-black' : 'bg-white text-slate-500 hover:bg-slate-50'
+                  }`}
+                >
+                  오전
+                </button>
+                <div className="w-full h-[2px] bg-sky-400" />
+                <button
+                  type="button"
+                  onClick={() => handleToggleAmPm(true)}
+                  className={`flex-1 flex items-center justify-center text-[18px] font-black transition cursor-pointer ${
+                    isPm ? 'bg-sky-100 text-sky-900 font-black' : 'bg-white text-slate-500 hover:bg-slate-50'
+                  }`}
+                >
+                  오후
+                </button>
+              </div>
+
+              {/* 시간 입력 박스 + 라벨 */}
+              <div className="flex flex-col items-center">
+                <div className="w-[96px] h-[96px] rounded-2xl border-2 border-sky-400 bg-white flex items-center justify-center shadow-2xs">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={2}
+                    value={hourInputStr}
+                    onChange={(e) => handleHourChange(e.target.value)}
+                    onBlur={handleHourBlur}
+                    className="w-full h-full text-center text-[44px] font-black text-slate-900 focus:outline-hidden bg-transparent"
+                  />
+                </div>
+                <span className="text-[14px] font-bold text-slate-500 mt-1.5">시간</span>
+              </div>
+
+              {/* 콜론 구분 기호 (h-[96px] 로 시간/분 박스와 세로 중앙 완벽 정렬) */}
+              <div className="h-[96px] flex items-center justify-center text-[32px] font-black text-slate-800 pb-1 px-0.5">
+                :
+              </div>
+
+              {/* 분 입력 박스 + 라벨 */}
+              <div className="flex flex-col items-center">
+                <div className="w-[96px] h-[96px] rounded-2xl border-2 border-sky-400 bg-white flex items-center justify-center shadow-2xs">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={2}
+                    value={minuteInputStr}
+                    onChange={(e) => handleMinuteChange(e.target.value)}
+                    onBlur={handleMinuteBlur}
+                    className="w-full h-full text-center text-[44px] font-black text-slate-900 focus:outline-hidden bg-transparent"
+                  />
+                </div>
+                <span className="text-[14px] font-bold text-slate-500 mt-1.5">분</span>
+              </div>
+            </div>
+
+            {/* 3) 하단 취소 / 확인 액션 버튼 (식후 30분 토글 스타일과 일치) */}
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowSlotModal(false)}
+                className="py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-[17px] transition active:scale-95 cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeCardIndexForSlot !== null && isFromDrugSearch && !isEditing) {
+                    setDrugCards((prev) =>
+                      prev.map((c, i) =>
+                        i === activeCardIndexForSlot
+                          ? { ...c, selectedSlots: draftSelectedSlots, slotTimes: draftSlotTimes }
+                          : c
+                      )
+                    );
+                  } else {
+                    setSelectedSlots(draftSelectedSlots);
+                    setSlotTimes(draftSlotTimes);
+                  }
+                  setShowSlotModal(false);
+                }}
+                className="py-3 bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-black text-[17px] transition active:scale-95 cursor-pointer shadow-xs"
+              >
+                확인
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1) 복용 타이밍 선택 모달 */}
       {timingModalTarget && (
         <div
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 animate-fade-in"
@@ -497,7 +1819,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h4 className="text-[19px] font-black text-slate-900 flex items-center gap-2">
                 <Clock className="w-5 h-5 text-sky-500" />
-                <span>복용 시간 선택</span>
+                <span>식사 기준 복용 타이밍</span>
               </h4>
               <button
                 type="button"
@@ -512,14 +1834,23 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
               {(['식전 30분', '식후 즉시', '식후 30분', '식사 무관'] as MealTiming[]).map(
                 (timing) => {
                   const currentSelected =
-                    timingModalTarget === 'morning' ? morningTiming : syrupTiming;
+                    typeof timingModalTarget === 'object' && timingModalTarget !== null
+                      ? drugCards[timingModalTarget.cardIndex]?.timing
+                      : timingModalTarget === 'morning'
+                      ? morningTiming
+                      : syrupTiming;
                   const isSelected = currentSelected === timing;
                   return (
                     <button
                       key={timing}
                       type="button"
                       onClick={() => {
-                        if (timingModalTarget === 'morning') {
+                        if (typeof timingModalTarget === 'object' && timingModalTarget !== null) {
+                          const idx = timingModalTarget.cardIndex;
+                          setDrugCards((prev) =>
+                            prev.map((c, i) => (i === idx ? { ...c, timing } : c))
+                          );
+                        } else if (timingModalTarget === 'morning') {
                           setMorningTiming(timing);
                         } else {
                           setSyrupTiming(timing);
@@ -572,14 +1903,23 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
               <div className="grid grid-cols-2 gap-2">
                 {(['포', '정'] as DoseUnit[]).map((unit) => {
                   const currentUnit =
-                    doseModalTarget === 'morning' ? morningDoseUnit : syrupDoseUnit;
+                    typeof doseModalTarget === 'object' && doseModalTarget !== null
+                      ? drugCards[doseModalTarget.cardIndex]?.doseUnit
+                      : doseModalTarget === 'morning'
+                      ? morningDoseUnit
+                      : syrupDoseUnit;
                   const isSelected = currentUnit === unit;
                   return (
                     <button
                       key={unit}
                       type="button"
                       onClick={() => {
-                        if (doseModalTarget === 'morning') {
+                        if (typeof doseModalTarget === 'object' && doseModalTarget !== null) {
+                          const idx = doseModalTarget.cardIndex;
+                          setDrugCards((prev) =>
+                            prev.map((c, i) => (i === idx ? { ...c, doseUnit: unit } : c))
+                          );
+                        } else if (doseModalTarget === 'morning') {
                           setMorningDoseUnit(unit);
                         } else {
                           setSyrupDoseUnit(unit);
@@ -607,7 +1947,14 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                 <button
                   type="button"
                   onClick={() => {
-                    if (doseModalTarget === 'morning') {
+                    if (typeof doseModalTarget === 'object' && doseModalTarget !== null) {
+                      const idx = doseModalTarget.cardIndex;
+                      setDrugCards((prev) =>
+                        prev.map((c, i) =>
+                          i === idx ? { ...c, doseCount: Math.max(1, c.doseCount - 1) } : c
+                        )
+                      );
+                    } else if (doseModalTarget === 'morning') {
                       setMorningDoseCount((c) => Math.max(1, c - 1));
                     } else {
                       setSyrupDoseCount((c) => Math.max(1, c - 1));
@@ -618,15 +1965,28 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                   -
                 </button>
                 <div className="flex-1 text-center font-black text-[24px] text-sky-600">
-                  {doseModalTarget === 'morning' ? morningDoseCount : syrupDoseCount}
+                  {typeof doseModalTarget === 'object' && doseModalTarget !== null
+                    ? drugCards[doseModalTarget.cardIndex]?.doseCount
+                    : doseModalTarget === 'morning'
+                    ? morningDoseCount
+                    : syrupDoseCount}
                   <span className="text-[19px] text-slate-700 ml-1">
-                    {doseModalTarget === 'morning' ? morningDoseUnit : syrupDoseUnit}
+                    {typeof doseModalTarget === 'object' && doseModalTarget !== null
+                      ? drugCards[doseModalTarget.cardIndex]?.doseUnit
+                      : doseModalTarget === 'morning'
+                      ? morningDoseUnit
+                      : syrupDoseUnit}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
-                    if (doseModalTarget === 'morning') {
+                    if (typeof doseModalTarget === 'object' && doseModalTarget !== null) {
+                      const idx = doseModalTarget.cardIndex;
+                      setDrugCards((prev) =>
+                        prev.map((c, i) => (i === idx ? { ...c, doseCount: c.doseCount + 1 } : c))
+                      );
+                    } else if (doseModalTarget === 'morning') {
                       setMorningDoseCount((c) => c + 1);
                     } else {
                       setSyrupDoseCount((c) => c + 1);
@@ -674,56 +2034,162 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
               </button>
             </div>
 
-            {/* 시작일 간편 퀵 선택 (사용자 요청: 12/03 칩 삭제, 오늘부터/어제부터 2개로 구성, 16px 이상) */}
-            <div className="space-y-1.5">
-              <label className="block text-[16px] font-black text-slate-800">
-                복용 시작일
-              </label>
-              <div className="grid grid-cols-2 gap-2">
+            {/* 시작일 간편 퀵 선택 및 직접 지정 (오늘부터, 어제부터, 날짜 선택) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between pl-0.5">
+                <label className="text-[16px] font-black text-slate-800">
+                  복용 시작일
+                </label>
+                <span className="text-[13px] font-bold text-slate-400">
+                  직접 지정
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
-                  onClick={() => setPeriodStartDate(new Date())}
-                  className="py-3 rounded-2xl border-2 border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 font-black text-[16px] text-slate-800 transition active:scale-95 cursor-pointer"
+                  onClick={() => {
+                    setPeriodStartDate(getTodayDate());
+                    setIsContinuousPeriod(false);
+                    setShowDirectCalendar(false);
+                  }}
+                  className={`py-3 rounded-2xl border-2 font-black text-[15px] sm:text-[16px] transition active:scale-95 cursor-pointer ${
+                    !showDirectCalendar && isSameDay(periodStartDate, getTodayDate())
+                      ? 'bg-sky-500 border-sky-500 text-white shadow-xs'
+                      : 'bg-slate-50 border-slate-200 hover:bg-sky-50 hover:border-sky-300 text-slate-800'
+                  }`}
                 >
                   오늘부터
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    const yesterday = new Date();
+                    const yesterday = getTodayDate();
                     yesterday.setDate(yesterday.getDate() - 1);
                     setPeriodStartDate(yesterday);
+                    setIsContinuousPeriod(false);
+                    setShowDirectCalendar(false);
                   }}
-                  className="py-3 rounded-2xl border-2 border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 font-black text-[16px] text-slate-800 transition active:scale-95 cursor-pointer"
+                  className={`py-3 rounded-2xl border-2 font-black text-[15px] sm:text-[16px] transition active:scale-95 cursor-pointer ${
+                    !showDirectCalendar && isYesterday(periodStartDate)
+                      ? 'bg-sky-500 border-sky-500 text-white shadow-xs'
+                      : 'bg-slate-50 border-slate-200 hover:bg-sky-50 hover:border-sky-300 text-slate-800'
+                  }`}
                 >
                   어제부터
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDirectCalendar((prev) => !prev)}
+                  className={`py-3 rounded-2xl border-2 font-black text-[15px] sm:text-[16px] transition active:scale-95 cursor-pointer flex items-center justify-center gap-1 ${
+                    showDirectCalendar
+                      ? 'bg-sky-500 border-sky-500 text-white shadow-xs'
+                      : 'bg-slate-50 border-slate-200 hover:bg-sky-50 hover:border-sky-300 text-slate-800'
+                  }`}
+                >
+                  <Calendar className="w-4 h-4 shrink-0" />
+                  <span>날짜 선택</span>
+                </button>
               </div>
-              <p className="text-[16px] font-black text-sky-700 pl-0.5 pt-1">
-                시작일: {formatDateStr(periodStartDate)}
-              </p>
+
+              {/* 직접 지정 달력 뷰 (시작과 끝 날짜 클릭) */}
+              {showDirectCalendar && (
+                <div className="rounded-2xl border border-sky-200 bg-sky-50/40 p-3 space-y-2.5 animate-scale-in">
+                  <div className="flex items-center justify-between px-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCalendarViewMonth(
+                          new Date(calendarViewMonth.getFullYear(), calendarViewMonth.getMonth() - 1, 1)
+                        );
+                      }}
+                      className="p-1 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-white cursor-pointer"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <span className="text-[16px] font-black text-slate-800">
+                      {calendarViewMonth.getFullYear()}년 {calendarViewMonth.getMonth() + 1}월
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCalendarViewMonth(
+                          new Date(calendarViewMonth.getFullYear(), calendarViewMonth.getMonth() + 1, 1)
+                        );
+                      }}
+                      className="p-1 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-white cursor-pointer"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  {/* 요일 헤더 (글씨 확대) */}
+                  <div className="grid grid-cols-7 text-center text-[14px] font-black text-slate-500 py-1">
+                    <span className="text-rose-500">일</span>
+                    <span>월</span>
+                    <span>화</span>
+                    <span>수</span>
+                    <span>목</span>
+                    <span>금</span>
+                    <span className="text-sky-500">토</span>
+                  </div>
+
+                  {/* 날짜 그리드 (글씨 확대) */}
+                  <div className="grid grid-cols-7 gap-1 text-center">
+                    {calendarDays.map((item, idx) => {
+                      const isStart = isSameDay(item.date, periodStartDate);
+                      const isEnd = isSameDay(item.date, calculatedEndDate);
+                      const isInRange =
+                        item.date >= periodStartDate && item.date <= calculatedEndDate;
+
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => handleCalendarDateClick(item.date)}
+                          className={`h-9 sm:h-10 rounded-xl text-[15px] sm:text-[16px] font-black transition flex items-center justify-center cursor-pointer ${
+                            isStart || isEnd
+                              ? 'bg-sky-500 text-white font-black shadow-xs'
+                              : isInRange
+                              ? 'bg-sky-200 text-sky-900'
+                              : item.isCurrentMonth
+                              ? 'text-slate-700 hover:bg-white'
+                              : 'text-slate-300'
+                          }`}
+                        >
+                          {item.date.getDate()}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="text-[13px] text-center font-bold text-sky-800">
+                    시작 날짜와 끝 날짜를 순서대로 눌러주세요.
+                  </p>
+                </div>
+              )}
             </div>
 
-            {/* 복용 일수 퀵 버튼 (시니어 친화적: 3일치, 5일치, 1주치, 2주치, 1달치, 2달치) */}
+            {/* 복용 일수 퀵 버튼 (3일분, 7일분, 1달분, 2달분, 계속) */}
             <div className="space-y-1.5 pt-1">
               <label className="block text-[16px] font-black text-slate-800">
                 처방받은 기간 선택
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { days: 3, label: '3일치' },
-                  { days: 5, label: '5일치' },
-                  { days: 7, label: '1주치' },
-                  { days: 14, label: '2주치' },
-                  { days: 30, label: '1달치' },
-                  { days: 60, label: '2달치' },
+                  { days: 3, label: '3일분' },
+                  { days: 7, label: '7일분' },
+                  { days: 30, label: '1달분' },
+                  { days: 60, label: '2달분' },
                 ].map((item) => {
-                  const isSelected = periodDays === item.days;
+                  const isSelected = !isContinuousPeriod && periodDays === item.days;
                   return (
                     <button
                       key={item.days}
                       type="button"
-                      onClick={() => setPeriodDays(item.days)}
+                      onClick={() => {
+                        setIsContinuousPeriod(false);
+                        setPeriodDays(item.days);
+                      }}
                       className={`py-3.5 rounded-2xl font-black text-[17px] transition active:scale-95 cursor-pointer ${
                         isSelected
                           ? 'bg-sky-500 text-white shadow-xs'
@@ -734,6 +2200,17 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  onClick={() => setIsContinuousPeriod(true)}
+                  className={`col-span-2 py-3.5 rounded-2xl font-black text-[17px] transition active:scale-95 cursor-pointer ${
+                    isContinuousPeriod
+                      ? 'bg-sky-500 text-white shadow-xs'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+                  }`}
+                >
+                  계속
+                </button>
               </div>
             </div>
 
@@ -741,27 +2218,39 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
             <div className="flex items-center justify-between gap-3 bg-slate-50 rounded-2xl p-2.5 border border-slate-200">
               <button
                 type="button"
-                onClick={() => setPeriodDays((d) => Math.max(1, d - 1))}
+                onClick={() => {
+                  setIsContinuousPeriod(false);
+                  setPeriodDays((d) => Math.max(1, d - 1));
+                }}
                 className="w-12 h-12 rounded-xl bg-white border border-slate-300 flex items-center justify-center font-black text-[22px] text-slate-700 active:scale-95 cursor-pointer shadow-2xs"
               >
                 -
               </button>
               <div className="text-center font-black text-[19px] text-slate-800">
-                총 <span className="text-sky-600 text-[23px]">{periodDays}</span> 일간 복용
+                {isContinuousPeriod ? (
+                  <span className="text-sky-600 text-[21px]">계속 복용</span>
+                ) : (
+                  <>
+                    총 <span className="text-sky-600 text-[23px]">{periodDays}</span> 일간 복용
+                  </>
+                )}
               </div>
               <button
                 type="button"
-                onClick={() => setPeriodDays((d) => d + 1)}
+                onClick={() => {
+                  setIsContinuousPeriod(false);
+                  setPeriodDays((d) => d + 1);
+                }}
                 className="w-12 h-12 rounded-xl bg-white border border-slate-300 flex items-center justify-center font-black text-[22px] text-slate-700 active:scale-95 cursor-pointer shadow-2xs"
               >
                 +
               </button>
             </div>
 
-            {/* 계산 결과 안내 */}
-            <div className="bg-sky-50/60 rounded-2xl p-3.5 border border-sky-200 text-center">
-              <span className="text-[16px] sm:text-[17px] font-black text-sky-900">
-                {formatDateStr(periodStartDate)} ~ {formatDateStr(calculatedEndDate)} ({periodDays}일)
+            {/* 계산 결과 안내 (테두리/배경 없이 확정 표기) */}
+            <div className="text-center py-1">
+              <span className="text-[16px] sm:text-[17px] font-black text-slate-800">
+                복용 기간 : {formatDateStr(periodStartDate)} ~ {isContinuousPeriod ? '계속 복용' : `${formatDateStr(calculatedEndDate)} (${periodDays}일)`}
               </span>
             </div>
 
@@ -850,7 +2339,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleSelectDrugToAdd(drug.itemName)}
+                      onClick={() => handleSelectDrugToAdd(drug.itemName, drug)}
                       className="px-4 py-2.5 bg-sky-500 hover:bg-sky-600 text-white rounded-xl text-[16px] font-black shrink-0 transition active:scale-95 cursor-pointer shadow-2xs"
                     >
                       추가
@@ -900,13 +2389,38 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
             </div>
             <div className="space-y-1.5">
               <h3 className="text-[22px] font-black text-slate-900 tracking-tight">
-                약 등록 완료!
+                {editingMedicine ? '수정을 완료했어요!' : '등록을 완료했어요!'}
               </h3>
-              <p className="text-[16px] font-semibold text-slate-600 leading-snug">
-                복약 알림 일정이<br />
-                성공적으로 등록되었어요.
-              </p>
+              {!editingMedicine && (
+                <p className="text-[16px] font-semibold text-slate-600 leading-snug">
+                  복약 알림 일정이<br />
+                  성공적으로 등록되었어요
+                </p>
+              )}
             </div>
+
+            {/* 약 정보 요약 표 (신규 등록 시에만 표시) */}
+            {!editingMedicine && (
+              <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 text-left space-y-2 text-[15px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 font-bold text-[14px]">약 이름</span>
+                  <span className="text-slate-900 font-black text-[15px] truncate max-w-[170px]">
+                    {medicineTitle.trim() ||
+                      (isFromDrugSearch && drugCards.length > 0
+                        ? drugCards.length > 1
+                          ? `${drugCards[0]?.name.split('(')[0].trim()} 외 ${drugCards.length - 1}개`
+                          : drugCards[0]?.name.split('(')[0].trim() || '등록약'
+                        : morningPills[0]?.name.split('(')[0].trim() || '처방약')}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between border-t border-slate-200/80 pt-2">
+                  <span className="text-slate-500 font-bold text-[14px]">복용 기간</span>
+                  <span className="text-slate-900 font-black text-[15px]">
+                    {isContinuousPeriod ? '계속 복용' : `${periodDays}일`}
+                  </span>
+                </div>
+              </div>
+            )}
             <button
               type="button"
               onClick={handleConfirmSuccess}
@@ -914,6 +2428,42 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
             >
               확인
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* 6) 약 삭제 확인 모달 */}
+      {showDeleteConfirmModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-[320px] w-full text-center shadow-2xl space-y-4 border border-slate-100 animate-scale-in">
+            <div className="w-16 h-16 mx-auto rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shadow-inner ring-4 ring-rose-50">
+              <AlertTriangle className="w-8 h-8 stroke-[2.5]" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-[20px] font-black text-slate-900 tracking-tight">
+                약을 삭제하시겠습니까?
+              </h3>
+              <p className="text-[15px] font-semibold text-slate-600 leading-snug">
+                삭제한 약과 복약 일정은<br />
+                목록에서 바로 제거됩니다
+              </p>
+            </div>
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirmModal(false)}
+                className="flex-1 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-[16px] transition cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="flex-1 py-3.5 bg-rose-500 hover:bg-rose-600 text-white font-black text-[16px] rounded-xl shadow-lg shadow-rose-500/30 transition active:scale-95 cursor-pointer"
+              >
+                삭제하기
+              </button>
+            </div>
           </div>
         </div>
       )}

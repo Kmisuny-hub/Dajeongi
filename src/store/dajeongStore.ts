@@ -609,31 +609,43 @@ export function useDajeongStore() {
   };
 
   const updateMedicine = (id: string, updates: Partial<MedicineItem>) => {
-    setMedicinesState((prev) => {
-      const next = prev.map((m) => (m.id === id ? { ...m, ...updates } : m));
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.MEDICINES);
+      const currentMeds: MedicineItem[] = raw ? JSON.parse(raw) : medicines;
+      const next = currentMeds.map((m) => (m.id === id ? { ...m, ...updates } : m));
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
-      return next;
-    });
-    notifyStoreChange();
+      setMedicinesState(next);
+      notifyStoreChange();
+    } catch (e) {
+      console.error('updateMedicine error:', e);
+    }
   };
 
   const deleteMedicine = (id: string) => {
-    setMedicinesState((prev) => {
-      const next = prev.filter((m) => m.id !== id);
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.MEDICINES);
+      const currentMeds: MedicineItem[] = raw ? JSON.parse(raw) : medicines;
+      const next = currentMeds.filter((m) => m.id !== id);
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
-      return next;
-    });
-    notifyStoreChange();
+      setMedicinesState(next);
+      notifyStoreChange();
+    } catch (e) {
+      console.error('deleteMedicine error:', e);
+    }
   };
 
   const deleteMedicines = (ids: string[]) => {
     if (!ids || ids.length === 0) return;
-    setMedicinesState((prev) => {
-      const next = prev.filter((m) => !ids.includes(m.id));
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.MEDICINES);
+      const currentMeds: MedicineItem[] = raw ? JSON.parse(raw) : medicines;
+      const next = currentMeds.filter((m) => !ids.includes(m.id));
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
-      return next;
-    });
-    notifyStoreChange();
+      setMedicinesState(next);
+      notifyStoreChange();
+    } catch (e) {
+      console.error('deleteMedicines error:', e);
+    }
   };
 
   const addHospitalSchedule = (item: Omit<HospitalSchedule, 'id'>) => {

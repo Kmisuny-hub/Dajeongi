@@ -64,10 +64,9 @@ export const Layout: React.FC<LayoutProps> = ({
 
       {/* 스마트폰 화면 컨테이너 (모바일: w-full h-full max-h-dvh overflow-hidden / 데스크톱: max-w-[430px] h-[844px] 목업 프레임) */}
       <div className="w-full h-full max-h-dvh bg-white overflow-hidden flex flex-col relative md:min-h-0 md:max-w-[430px] md:h-[844px] md:rounded-[44px] md:shadow-2xl md:border-[8px] md:border-slate-800 md:[transform:translateZ(0)]">
-        {/* 상단 GNB (09:41 및 모드 전환 탭 영역) - sticky top-0 z-20으로 상단 완전 고정 */}
+        {/* 상단 GNB (모드 전환 탭 영역) - sticky top-0 z-20으로 상단 완전 고정 */}
         {showTopBar && (
-          <div className="flex-shrink-0 sticky top-0 z-20 w-full bg-white pt-[max(0.625rem,env(safe-area-inset-top))] px-4 pb-2 flex justify-between items-center text-[12px] font-semibold text-slate-600 border-b border-slate-100 shadow-2xs">
-            <span className="font-mono font-bold text-slate-700 text-sm">09:41</span>
+          <div className="flex-shrink-0 sticky top-0 z-20 w-full bg-white pt-[max(0.625rem,env(safe-area-inset-top))] px-4 pb-2 flex justify-end items-center text-[12px] font-semibold text-slate-600 border-b border-slate-100 shadow-2xs">
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => setRole(role === 'SENIOR' ? 'GUARDIAN' : 'SENIOR')}
