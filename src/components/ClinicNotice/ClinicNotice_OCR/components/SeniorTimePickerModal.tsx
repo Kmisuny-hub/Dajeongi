@@ -1,14 +1,15 @@
 /**
  * =================================================================
  * [ClinicNotice_OCR] SeniorTimePickerModal.tsx
- * 시니어 맞춤형 시간 선택 모달 (오전/오후 + 시:분 네이티브 숫자 키패드 입력)
+ * 예약 시간 설정 팝업 모달 (약 등록의 시간 설정 팝업과 동일한 UI)
  * =================================================================
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
+import { X, Clock } from 'lucide-react';
 
 interface SeniorTimePickerModalProps {
-  initialTime: string | null; // "14:30" 또는 null
+  initialTime: string | null; // "14:30", "10:10" 또는 null / ""
   isOpen: boolean;
   onClose: () => void;
   onConfirm: (time24: string) => void;
@@ -20,225 +21,244 @@ export const SeniorTimePickerModal: React.FC<SeniorTimePickerModalProps> = ({
   onClose,
   onConfirm,
 }) => {
-  // 1. 초기값 파싱
-  const parseInitialTime = (timeStr: string | null) => {
-    if (!timeStr) {
-      return { isPm: false, hourStr: '9', minuteStr: '00' };
-    }
-    const parts = timeStr.split(':');
-    if (parts.length >= 2) {
-      let h = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10) || 0;
-      const isPm = h >= 12;
-      let displayH = h % 12;
-      if (displayH === 0) displayH = 12;
-      return {
-        isPm,
-        hourStr: String(displayH),
-        minuteStr: String(m).padStart(2, '0'),
-      };
-    }
-    return { isPm: false, hourStr: '9', minuteStr: '00' };
-  };
-
   const [isPm, setIsPm] = useState<boolean>(false);
-  const [hourStr, setHourStr] = useState<string>('9');
-  const [minuteStr, setMinuteStr] = useState<string>('00');
-  const [activeField, setActiveField] = useState<'hour' | 'minute'>('hour');
-
-  const hourInputRef = useRef<HTMLInputElement>(null);
-  const minuteInputRef = useRef<HTMLInputElement>(null);
+  const [hourInputStr, setHourInputStr] = useState<string>('09');
+  const [minuteInputStr, setMinuteInputStr] = useState<string>('00');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
-      const parsed = parseInitialTime(initialTime);
-      setIsPm(parsed.isPm);
-      setHourStr(parsed.hourStr);
-      setMinuteStr(parsed.minuteStr);
-      setActiveField('hour');
-      setTimeout(() => {
-        hourInputRef.current?.focus();
-        hourInputRef.current?.select();
-      }, 100);
+      setErrorMessage(null);
+      if (initialTime && /^\d{1,2}:\d{2}$/.test(initialTime.trim())) {
+        const [hRaw, mRaw] = initialTime.trim().split(':');
+        const h = parseInt(hRaw, 10);
+        const m = parseInt(mRaw, 10);
+        setIsPm(h >= 12);
+        let displayH = h % 12;
+        if (displayH === 0) displayH = 12;
+        setHourInputStr(String(displayH).padStart(2, '0'));
+        setMinuteInputStr(String(m).padStart(2, '0'));
+      } else {
+        // 기본 09:00 오전
+        setIsPm(false);
+        setHourInputStr('09');
+        setMinuteInputStr('00');
+      }
     }
   }, [isOpen, initialTime]);
 
   if (!isOpen) return null;
 
-  // 시간 입력 핸들러
-  const handleHourChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value.replace(/[^0-9]/g, '');
-    if (raw === '') {
-      setHourStr('');
-      return;
+  // 유효성 검사
+  const validateInputs = (hStr: string, mStr: string): boolean => {
+    const h = parseInt(hStr, 10);
+    const m = parseInt(mStr, 10);
+
+    if (isNaN(h) || h < 1 || h > 12) {
+      setErrorMessage('시간은 1부터 12 사이로 입력해 주세요.');
+      return false;
     }
-    const num = parseInt(raw, 10);
-    if (num > 12) {
-      setHourStr('12');
-    } else {
-      setHourStr(raw.slice(-2));
+    if (isNaN(m) || m < 0 || m > 59) {
+      setErrorMessage('분은 0부터 59 사이로 입력해 주세요.');
+      return false;
     }
 
-    // 2자리가 입력되면 분으로 자동 포커스
-    if (raw.length >= 2) {
-      minuteInputRef.current?.focus();
-      minuteInputRef.current?.select();
-      setActiveField('minute');
+    setErrorMessage(null);
+    return true;
+  };
+
+  const handleHourChange = (val: string) => {
+    const clean = val.replace(/[^0-9]/g, '');
+    setHourInputStr(clean);
+    if (clean.length > 0) {
+      validateInputs(clean, minuteInputStr);
     }
   };
 
-  // 분 입력 핸들러
-  const handleMinuteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value.replace(/[^0-9]/g, '');
-    if (raw === '') {
-      setMinuteStr('');
-      return;
-    }
-    const num = parseInt(raw, 10);
-    if (num > 59) {
-      setMinuteStr('59');
-    } else {
-      setMinuteStr(raw.slice(-2));
+  const handleMinuteChange = (val: string) => {
+    const clean = val.replace(/[^0-9]/g, '');
+    setMinuteInputStr(clean);
+    if (clean.length > 0) {
+      validateInputs(hourInputStr, clean);
     }
   };
 
-  // 포커스 벗어날 때 기본값 보정
   const handleHourBlur = () => {
-    let num = parseInt(hourStr, 10);
-    if (isNaN(num) || num < 1) num = 12;
+    let num = parseInt(hourInputStr, 10);
+    if (isNaN(num) || num < 1) num = 1;
     if (num > 12) num = 12;
-    setHourStr(String(num));
+    const formatted = String(num).padStart(2, '0');
+    setHourInputStr(formatted);
+    validateInputs(formatted, minuteInputStr);
   };
 
   const handleMinuteBlur = () => {
-    let num = parseInt(minuteStr, 10);
+    let num = parseInt(minuteInputStr, 10);
     if (isNaN(num) || num < 0) num = 0;
     if (num > 59) num = 59;
-    setMinuteStr(String(num).padStart(2, '0'));
+    const formatted = String(num).padStart(2, '0');
+    setMinuteInputStr(formatted);
+    validateInputs(hourInputStr, formatted);
   };
 
-  // 최종 확인
-  const handleConfirm = () => {
-    let h = parseInt(hourStr, 10);
-    if (isNaN(h) || h < 1) h = 12;
-    if (h > 12) h = 12;
+  const isValid = (() => {
+    const h = parseInt(hourInputStr, 10);
+    const m = parseInt(minuteInputStr, 10);
+    return !isNaN(h) && h >= 1 && h <= 12 && !isNaN(m) && m >= 0 && m <= 59;
+  })();
 
-    let m = parseInt(minuteStr, 10);
-    if (isNaN(m) || m < 0) m = 0;
-    if (m > 59) m = 59;
+  const handleConfirm = () => {
+    if (!validateInputs(hourInputStr, minuteInputStr)) return;
+
+    let h = parseInt(hourInputStr, 10);
+    let m = parseInt(minuteInputStr, 10);
+    if (isNaN(h)) h = 9;
+    if (isNaN(m)) m = 0;
 
     let finalHour24 = h % 12;
     if (isPm) {
       finalHour24 += 12;
     }
+
     const h24Str = String(finalHour24).padStart(2, '0');
     const mStr = String(m).padStart(2, '0');
     onConfirm(`${h24Str}:${mStr}`);
     onClose();
   };
 
+  const handleClearTime = () => {
+    onConfirm('');
+    onClose();
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 animate-in fade-in">
-      <div className="bg-white rounded-[28px] max-w-[360px] w-full p-6 shadow-2xl flex flex-col gap-5 text-[#1F2638]">
-        {/* 모달 타이틀 */}
-        <div className="text-[20px] font-extrabold text-[#1F2638]">
-          진료/예약 시간 선택
+    <div
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in font-sans"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-3xl w-full max-w-[340px] p-5 space-y-4 shadow-2xl border border-slate-200 animate-slide-up"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* 상단 헤더: 제목 + 닫기 버튼 */}
+        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+          <h4 className="text-[19px] font-black text-slate-900 flex items-center gap-2">
+            <Clock className="w-5 h-5 text-sky-500" />
+            <span>예약 시간 설정</span>
+          </h4>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
-        {/* 상단 시/분 선택 대형 입력 박스 */}
-        <div className="flex items-center justify-between gap-3 pt-1">
-          {/* 오전 / 오후 스위치 (보라색 강조) */}
-          <div className="flex flex-col border-[2px] border-[#CBD5E1] rounded-[18px] overflow-hidden bg-white shadow-xs">
+        {/* 중단 시계 섹션: [오전/오후] [시간] : [분] */}
+        <div className="flex items-start justify-center gap-2.5 pt-1">
+          {/* 오전 / 오후 수직 분할 토글 */}
+          <div className="w-[76px] h-[96px] rounded-2xl border-2 border-sky-400 bg-white flex flex-col overflow-hidden shrink-0 shadow-2xs">
             <button
               type="button"
               onClick={() => setIsPm(false)}
-              className={`px-3.5 py-2.5 text-[18px] font-extrabold transition-colors ${
-                !isPm
-                  ? 'bg-[#8E24AA] text-white'
-                  : 'bg-white text-[#64748B] active:bg-gray-100'
+              className={`flex-1 flex items-center justify-center text-[18px] font-black transition cursor-pointer ${
+                !isPm ? 'bg-sky-100 text-sky-900 font-black' : 'bg-white text-slate-500 hover:bg-slate-50'
               }`}
             >
               오전
             </button>
-            <div className="h-[1.5px] bg-[#CBD5E1]" />
+            <div className="w-full h-[2px] bg-sky-400" />
             <button
               type="button"
               onClick={() => setIsPm(true)}
-              className={`px-3.5 py-2.5 text-[18px] font-extrabold transition-colors ${
-                isPm
-                  ? 'bg-[#8E24AA] text-white'
-                  : 'bg-white text-[#64748B] active:bg-gray-100'
+              className={`flex-1 flex items-center justify-center text-[18px] font-black transition cursor-pointer ${
+                isPm ? 'bg-sky-100 text-sky-900 font-black' : 'bg-white text-slate-500 hover:bg-slate-50'
               }`}
             >
               오후
             </button>
           </div>
 
-          {/* 시간 (Hour) 입력 박스 (모바일 네이티브 숫자 키보드 자동 호출) */}
-          <div className="flex-1 flex flex-col items-center">
-            <input
-              ref={hourInputRef}
-              type="tel"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={hourStr}
-              onChange={handleHourChange}
-              onFocus={() => setActiveField('hour')}
-              onBlur={handleHourBlur}
-              className={`w-full min-h-[82px] rounded-[20px] text-center text-[40px] font-extrabold outline-none transition-all ${
-                activeField === 'hour'
-                  ? 'bg-[#D6EDE9] border-[2.5px] border-[#0D7A68] text-[#0A5D4F] shadow-sm'
-                  : 'bg-[#F8FAFC] border-2 border-[#E2E8F0] text-[#334155]'
-              }`}
-            />
-            <span className="text-[14px] font-extrabold text-[#64748B] mt-1.5">시간</span>
+          {/* 시간 입력 박스 + 라벨 */}
+          <div className="flex flex-col items-center">
+            <div className="w-[96px] h-[96px] rounded-2xl border-2 border-sky-400 bg-white flex items-center justify-center shadow-2xs">
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={2}
+                value={hourInputStr}
+                onChange={(e) => handleHourChange(e.target.value)}
+                onBlur={handleHourBlur}
+                className="w-full h-full text-center text-[44px] font-black text-slate-900 focus:outline-hidden bg-transparent"
+              />
+            </div>
+            <span className="text-[14px] font-bold text-slate-500 mt-1.5">시간</span>
           </div>
 
-          {/* 구분자 콜론 */}
-          <div className="text-[34px] font-extrabold text-[#1F2638] pb-5">:</div>
+          {/* 콜론 구분 기호 */}
+          <div className="h-[96px] flex items-center justify-center text-[32px] font-black text-slate-800 pb-1 px-0.5">
+            :
+          </div>
 
-          {/* 분 (Minute) 입력 박스 (모바일 네이티브 숫자 키보드 자동 호출) */}
-          <div className="flex-1 flex flex-col items-center">
-            <input
-              ref={minuteInputRef}
-              type="tel"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={minuteStr}
-              onChange={handleMinuteChange}
-              onFocus={() => setActiveField('minute')}
-              onBlur={handleMinuteBlur}
-              className={`w-full min-h-[82px] rounded-[20px] text-center text-[40px] font-extrabold outline-none transition-all ${
-                activeField === 'minute'
-                  ? 'bg-[#D6EDE9] border-[2.5px] border-[#0D7A68] text-[#0A5D4F] shadow-sm'
-                  : 'bg-[#F8FAFC] border-2 border-[#E2E8F0] text-[#334155]'
-              }`}
-            />
-            <span className="text-[14px] font-extrabold text-[#64748B] mt-1.5">분</span>
+          {/* 분 입력 박스 + 라벨 */}
+          <div className="flex flex-col items-center">
+            <div className="w-[96px] h-[96px] rounded-2xl border-2 border-sky-400 bg-white flex items-center justify-center shadow-2xs">
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={2}
+                value={minuteInputStr}
+                onChange={(e) => handleMinuteChange(e.target.value)}
+                onBlur={handleMinuteBlur}
+                className="w-full h-full text-center text-[44px] font-black text-slate-900 focus:outline-hidden bg-transparent"
+              />
+            </div>
+            <span className="text-[14px] font-bold text-slate-500 mt-1.5">분</span>
           </div>
         </div>
 
-        {/* 하단 취소 / 확인 액션 버튼 (시계 아이콘 및 선택 요약) */}
-        <div className="flex justify-between items-center pt-3 border-t border-[#E2E8F0]">
-          <div className="text-[15px] font-bold text-[#64748B]">
-            선택: <span className="text-[#0D7A68] font-extrabold">{isPm ? '오후' : '오전'} {hourStr || '0'}시 {minuteStr || '00'}분</span>
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 rounded-[14px] text-[18px] font-extrabold text-[#0D7A68] active:bg-gray-100"
-            >
-              취소
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirm}
-              className="px-5 py-2.5 rounded-[14px] bg-[#0D7A68] text-white text-[18px] font-extrabold shadow-sm active:bg-[#0A5D4F]"
-            >
-              확인
-            </button>
-          </div>
+        {/* 에러 메시지 알림 */}
+        {errorMessage && (
+          <p className="text-center text-[13px] font-bold text-[#E5484D] animate-fade-in">
+            {errorMessage}
+          </p>
+        )}
+
+        {/* 하단 취소 / 확인 액션 버튼 */}
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onClose}
+            className="py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-[17px] transition active:scale-95 cursor-pointer"
+          >
+            취소
+          </button>
+          <button
+            type="button"
+            disabled={!isValid}
+            onClick={handleConfirm}
+            className={`py-3 rounded-xl font-black text-[17px] transition active:scale-95 cursor-pointer shadow-xs ${
+              isValid
+                ? 'bg-sky-500 hover:bg-sky-600 text-white'
+                : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+            }`}
+          >
+            확인
+          </button>
+        </div>
+
+        {/* 시간 지우기 링크 */}
+        <div className="text-center pt-1">
+          <button
+            type="button"
+            onClick={handleClearTime}
+            className="text-[14px] font-bold text-slate-400 hover:text-slate-600 underline cursor-pointer"
+          >
+            시간 지우기
+          </button>
         </div>
       </div>
     </div>

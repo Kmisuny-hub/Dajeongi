@@ -134,6 +134,21 @@ export function normalizeTime(rawTime: string | null | undefined): string | null
 }
 
 /**
+ * 24시간제 시각 문자열(HH:mm)을 한국어 12시간제 형식("오전 9:30", "오후 3:00")으로 변환
+ */
+export function formatTimeKorean(time?: string | null): string {
+  if (!time) return '';
+  const trimmed = time.trim();
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return trimmed;
+  const hour = parseInt(match[1], 10);
+  const min = match[2];
+  const period = hour < 12 ? '오전' : '오후';
+  const displayHour = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
+  return `${period} ${displayHour}:${min}`;
+}
+
+/**
  * 3. 상대 날짜 파싱 및 계산 ("3개월 후", "2주 뒤", "1년 후" 등)
  */
 export function calculateRelativeDate(

@@ -55,7 +55,7 @@ export const NoticeNoApptStep: React.FC<NoticeNoApptStepProps> = ({
             onClick={onManualInput}
             className="min-h-[68px] rounded-[18px] bg-[#BF5512] text-white text-[20px] font-extrabold shadow-md active:bg-[#9C430B] active:scale-[0.99] transition-transform"
           >
-            글자로 직접 입력하기
+            직접 입력하기
           </button>
 
           <button
@@ -63,12 +63,12 @@ export const NoticeNoApptStep: React.FC<NoticeNoApptStepProps> = ({
             onClick={onRetake}
             className="min-h-[60px] rounded-[18px] bg-white border-2 border-[#CBD5E1] text-[#475569] text-[18px] font-bold active:bg-gray-50"
           >
-            다른 안내문 사진 찍기
+            다시 찍기
           </button>
         </div>
 
         <div className="text-[15px] font-medium text-[#64748B]">
-          누르면 &apos;직접 선택하기&apos; 등록 화면으로 가요
+          누르면 &apos;직접 입력하기&apos; 등록 화면으로 가요
         </div>
       </div>
     </div>

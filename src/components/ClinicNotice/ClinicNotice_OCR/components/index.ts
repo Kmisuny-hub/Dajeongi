@@ -5,3 +5,4 @@ export * from './NoticeRegisterFormStep';
 export * from './NoticeNoApptStep';
 export * from './NoticeCompleteStep';
 export * from './SeniorTimePickerModal';
+export * from './ClinicDatePickerModal';

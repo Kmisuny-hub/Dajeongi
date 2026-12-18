@@ -73,11 +73,13 @@ const PROMPT_A = `
 5. 안내문 상의 '진료일(visit_date)' 이후의 미래 예약 일정만 appointments에 넣습니다.
 6. 검사/진료가 각각 분리되어 있으면(예: "10:30 접수, 10:50 CT") 각각의 arrival_time_raw와 exam_time_raw를 분리하거나 별도 일정으로 기록하십시오.
 7. 진료/검사 내용은 title_original에 원문 그대로 적고, 영어 단어가 있다면 각 영어 단어마다 한글 짝을 word_pairs에 [ { "en": "CT", "ko": "CT" }, { "en": "Abdomen", "ko": "복부" } ] 형태로 제공하십시오. 단어를 합치거나 빼지 마십시오.
-8. 사진이 병원 진료 후 안내문이 아니라고 판단되면 is_hospital_notice를 false로 설정하십시오.
+8. 사진이 너무 흐리거나, 어둡거나, 흔들려 글자를 판독하기 어려우면 "is_blurred": true, "is_hospital_notice": false 로 설정하십시오.
+9. 사진이 병원 진료 후 안내문(진료안내문, 검사안내문, 외래예약안내문, 처방전 안내 등)이 아니라고 판단되면 "is_hospital_notice": false 로 설정하십시오.
 
 반드시 오직 아래 JSON 구조로만 응답하십시오:
 {
   "is_hospital_notice": true,
+  "is_blurred": false,
   "hospital_name": { "value": "계명대학교 동산병원", "source_text": "원문 문장" },
   "department": { "value": "신장내과", "source_text": "원문 문장" },
   "visit_date": { "raw": "2024.11.08", "source_text": "원문 문장" },
@@ -197,7 +199,7 @@ async function callGeminiApi(
 }
 
 /**
- * 병원 안내문 이미지 2회 교차 호출 및 검증 파이프라인 전체 실행
+ * 병원 안내문 이미지 2회 교차 호출 및 검증 파이프라인 전체 실행 (20초 타임아웃 & 1회 자동 재시도)
  */
 export async function extractNoticePipeline(
   imageFileOrBlob: File | Blob
@@ -215,18 +217,56 @@ export async function extractNoticePipeline(
   // 1. Canvas 이미지 전처리 및 리사이징
   const normalized = await normalizeNoticeImage(imageFileOrBlob, 2000, 0.9);
 
-  // 2. 동시 A/B 호출 (Promise.all)
-  const [textA, textB] = await Promise.all([
-    callGeminiApi(PROMPT_A, normalized.base64, normalized.mimeType, apiKey),
-    callGeminiApi(PROMPT_B, normalized.base64, normalized.mimeType, apiKey).catch((err) => {
-      console.warn('[GeminiNoticeService] 호출 B 실패 (호출 A로 계속 진행):', err);
-      return null;
-    }),
-  ]);
+  // 2. 동시 A/B 호출 (실패 시 1회 자동 재시도)
+  const executeCall = async () => {
+    return await Promise.all([
+      callGeminiApi(PROMPT_A, normalized.base64, normalized.mimeType, apiKey),
+      callGeminiApi(PROMPT_B, normalized.base64, normalized.mimeType, apiKey).catch((err) => {
+        console.warn('[GeminiNoticeService] 호출 B 실패 (호출 A로 계속 진행):', err);
+        return null;
+      }),
+    ]);
+  };
+
+  let textA: string;
+  let textB: string | null = null;
+
+  try {
+    [textA, textB] = await executeCall();
+  } catch (firstErr) {
+    console.warn('[GeminiNoticeService] 1차 호출 실패, 2차 자동 재시도 진행:', firstErr);
+    // 1회 자동 재시도 (사용자에게는 노출되지 않음)
+    try {
+      [textA, textB] = await executeCall();
+    } catch (secondErr) {
+      console.error('[GeminiNoticeService] 2차 재시도 호출 최종 실패:', secondErr);
+      throw new Error('NETWORK_TIMEOUT');
+    }
+  }
 
   // 3. JSON 파싱
-  const parsedA = safeParseJson<GeminiResponseA>(textA);
+  const parsedA = safeParseJson<GeminiResponseA & { is_blurred?: boolean }>(textA);
   const parsedB = textB ? safeParseJson<GeminiResponseB>(textB) : undefined;
+
+  // 흐린 사진 검사 (규칙 1)
+  if (parsedA.is_blurred === true) {
+    throw new Error('BLUR_IMAGE');
+  }
+
+  // 안내문 여부 검사 (규칙 1: is_hospital_notice === false)
+  if (parsedA.is_hospital_notice === false) {
+    throw new Error('NOT_HOSPITAL_NOTICE');
+  }
+
+  // 텍스트를 거의 전혀 읽지 못한 경우 (완전 백지/흐린 사진 fallback)
+  const hasAnyInfo =
+    Boolean(parsedA.hospital_name?.value) ||
+    Boolean(parsedA.department?.value) ||
+    (Array.isArray(parsedA.appointments) && parsedA.appointments.length > 0);
+
+  if (!hasAnyInfo) {
+    throw new Error('BLUR_IMAGE');
+  }
 
   // 4. TS 검증 엔진을 통한 가공 및 묶기
   const viewData = processPipeline(parsedA, parsedB);
@@ -247,11 +287,20 @@ export async function extractClinicNoticeFromImage(
 ): Promise<{
   success: boolean;
   data: any;
+  errorCode?: 'BLUR_IMAGE' | 'NOT_HOSPITAL_NOTICE' | 'NETWORK_TIMEOUT' | 'UNKNOWN';
   errorMessage?: string;
 }> {
   try {
-    const { viewData } = await extractNoticePipeline(imageFileOrBlob);
-    
+    // 20초 최대 대기 타임아웃 레이스
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('NETWORK_TIMEOUT')), 20000)
+    );
+
+    const { viewData } = await Promise.race([
+      extractNoticePipeline(imageFileOrBlob),
+      timeoutPromise,
+    ]);
+
     // 레거시 ClinicNoticeExtractData 형태로 매핑
     const futureSchedules: any[] = [];
     viewData.days.forEach((d) => {
@@ -271,7 +320,6 @@ export async function extractClinicNoticeFromImage(
       visitDate: viewData.visit_date.value,
       futureSchedules,
       departmentNotices: viewData.common_cautions.map((c) => c.text),
-      // 신규 viewData 자체도 보존
       _viewData: viewData,
     };
 
@@ -280,10 +328,26 @@ export async function extractClinicNoticeFromImage(
       data: legacyData,
     };
   } catch (err: any) {
+    const msg = err?.message || '';
+    let errorCode: 'BLUR_IMAGE' | 'NOT_HOSPITAL_NOTICE' | 'NETWORK_TIMEOUT' | 'UNKNOWN' = 'UNKNOWN';
+    let errorMessage = '네트워크가 불안정해요. 다시 한 번 사진을 찍어 주세요.';
+
+    if (msg.includes('BLUR_IMAGE')) {
+      errorCode = 'BLUR_IMAGE';
+      errorMessage = '사진이 조금 흐려요. 휴대폰을 두 손으로 가만히 들고 다시 한 번 찍어 주세요.';
+    } else if (msg.includes('NOT_HOSPITAL_NOTICE')) {
+      errorCode = 'NOT_HOSPITAL_NOTICE';
+      errorMessage = '진료 후 안내문이 아닌 것 같아요. 다시 찍어 주세요.';
+    } else if (msg.includes('NETWORK_TIMEOUT')) {
+      errorCode = 'NETWORK_TIMEOUT';
+      errorMessage = '네트워크가 불안정해요. 다시 한 번 사진을 찍어 주세요.';
+    }
+
     return {
       success: false,
       data: null,
-      errorMessage: err?.message || '안내문 분석에 실패했습니다.',
+      errorCode,
+      errorMessage,
     };
   }
 }

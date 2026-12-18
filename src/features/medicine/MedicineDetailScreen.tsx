@@ -295,7 +295,7 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
                             : 'bg-[#fff7ed] border-[#fdba74]' // 시니어 약 먹기 전: 주황 테두리 & 연주황 배경
                       }`}
                     >
-                      {/* 카드 상단: 번호 + 약 이름 / 수정·삭제 → 버튼 */}
+                      {/* 카드 상단: 번호 + 약 이름 / 수정·삭제 → 버튼 (약 복용 완료 시 숨김, 되돌리기 시 다시 표시) */}
                       <div className="flex items-center justify-between gap-2 border-b border-black/5 pb-3">
                         <div className="flex items-center gap-1.5 flex-1 min-w-0">
                           <span className="text-[22px] sm:text-[24px] font-black text-slate-900 flex-shrink-0">
@@ -306,13 +306,15 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
                           </h3>
                         </div>
 
-                        <button
-                          onClick={() => handleEditDelete(med)}
-                          className="flex items-center gap-0.5 text-slate-500 hover:text-slate-900 text-[15px] sm:text-[16px] font-bold transition flex-shrink-0"
-                        >
-                          <span>수정·삭제</span>
-                          <ChevronRight className="w-4 h-4 stroke-[2.5]" />
-                        </button>
+                        {!isTaken && (
+                          <button
+                            onClick={() => handleEditDelete(med)}
+                            className="flex items-center gap-0.5 text-slate-500 hover:text-slate-900 text-[15px] sm:text-[16px] font-bold transition flex-shrink-0 active:scale-95"
+                          >
+                            <span>수정·삭제</span>
+                            <ChevronRight className="w-4 h-4 stroke-[2.5]" />
+                          </button>
+                        )}
                       </div>
 
                       {/* 약 실물 사진과 복약 정보 (16:9 비율 사진 + 투약량 20px 굵게, 약 이름 18px 보통) */}
