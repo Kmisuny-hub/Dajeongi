@@ -297,6 +297,48 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
             </button>
           </div>
 
+          {/* 어르신 모드 / 보호자 모드 즉시 전환 (설정 화면에서 이관됨) */}
+          <div className="p-2 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5">
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-[10px] font-black text-slate-300 flex items-center gap-1">
+                <span>🔄</span> 사용자 모드 전환
+              </span>
+              <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-400 border border-orange-500/30">
+                {currentRole === 'SENIOR' ? '어르신' : '보호자'} 모드 활성
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (currentRole !== 'SENIOR' && onToggleRole) onToggleRole();
+                }}
+                className={`py-2 px-2 rounded-xl text-[11px] font-black transition flex items-center justify-center gap-1.5 cursor-pointer border ${
+                  currentRole === 'SENIOR'
+                    ? 'bg-orange-500 text-white border-orange-400 shadow-md shadow-orange-500/20'
+                    : 'bg-slate-800/70 hover:bg-slate-800 text-slate-400 border-slate-700/60'
+                }`}
+              >
+                <span className="text-xs">👴</span>
+                <span>어르신 모드</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (currentRole !== 'GUARDIAN' && onToggleRole) onToggleRole();
+                }}
+                className={`py-2 px-2 rounded-xl text-[11px] font-black transition flex items-center justify-center gap-1.5 cursor-pointer border ${
+                  currentRole === 'GUARDIAN'
+                    ? 'bg-orange-500 text-white border-orange-400 shadow-md shadow-orange-500/20'
+                    : 'bg-slate-800/70 hover:bg-slate-800 text-slate-400 border-slate-700/60'
+                }`}
+              >
+                <span className="text-xs">🧑‍💼</span>
+                <span>보호자 모드</span>
+              </button>
+            </div>
+          </div>
+
           {/* 1. 화면 바로가기 메뉴 목록 9종 (세로형 버튼 형태) */}
           <div className="space-y-1">
             <p className="text-[10px] font-bold text-slate-400 px-1">화면 바로가기 메뉴 (9종)</p>

@@ -596,8 +596,7 @@ export const Signup: React.FC<SignupProps> = ({
     }
 
     setShowCompleteModal(false);
-    alert('개발자 A가 만든 홈 화면으로 이동합니다');
-    console.log('개발자 A가 만든 홈 화면으로 이동합니다', userInfo);
+    console.log('회원가입 완료 -> 홈 화면으로 이동', userInfo);
     if (onSuccess) {
       onSuccess();
     }
@@ -615,11 +614,11 @@ export const Signup: React.FC<SignupProps> = ({
             if (onBack) {
               onBack();
             } else {
-              alert('로그인 화면으로 이동합니다');
+              console.log('로그인 화면으로 이동');
             }
           }}
-          className="p-2 -ml-2 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95 transition"
-          aria-label="이전"
+          className="min-w-[48px] min-h-[48px] flex items-center justify-center -ml-2 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95 transition cursor-pointer"
+          aria-label="이전 화면으로 이동"
         >
           <ArrowLeft className="w-6 h-6" />
         </button>
@@ -917,7 +916,7 @@ export const Signup: React.FC<SignupProps> = ({
 
           {/* ========================================================
               [하단 메인 동작 버튼: 56px 대형 오렌지 버튼]
-              - 시니어: [자녀에게 알려줬어요]
+              - 시니어: [가입하기]
               - 자녀: [연결하고 시작하기]
               - 에러 존재 시 버튼 비활성화
               - 하단 GNB와 겹치거나 잘리지 않도록 넉넉한 하단 여백(pb-14) 확보
@@ -933,7 +932,7 @@ export const Signup: React.FC<SignupProps> = ({
               }`}
             >
               {selectedRole === 'SENIOR'
-                ? '자녀에게 알려줬어요'
+                ? '가입하기'
                 : '연결하고 시작하기'}
             </button>
           </div>

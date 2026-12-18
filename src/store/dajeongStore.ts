@@ -429,14 +429,19 @@ export function useDajeongStore() {
       const user = userStr ? JSON.parse(userStr) : null;
       const curRole = session?.role || user?.role;
 
-      // 자녀(GUARDIAN) 모드일 때: 연동된 어르신 목록(SENIORS_LIST)의 첫 번째 어르신을 기본값으로 사용
+      // 자녀(GUARDIAN) 모드일 때: activeSeniorId 또는 연동된 어르신 목록 첫 번째 사용
       if (curRole === 'GUARDIAN') {
+        const cachedActiveId = localStorage.getItem('dajeongi_active_senior_id');
         const savedList = localStorage.getItem(STORAGE_KEYS.SENIORS_LIST);
-        if (savedList) {
-          const parsedList: SeniorStatus[] = JSON.parse(savedList);
-          if (parsedList.length > 0) {
-            return parsedList[0];
-          }
+        const parsedList: SeniorStatus[] = savedList ? JSON.parse(savedList) : INITIAL_SENIORS;
+        if (cachedActiveId) {
+          const matched = parsedList.find(
+            (s) => s.id === cachedActiveId || s.id.replace('_', '-') === cachedActiveId.replace('_', '-')
+          );
+          if (matched) return matched;
+        }
+        if (parsedList.length > 0) {
+          return parsedList[0];
         }
         const pairCode = session?.pairCode || user?.pairCode;
         if (pairCode) {
@@ -528,15 +533,19 @@ export function useDajeongStore() {
 
   const setRole = (newRole: UserRole) => {
     localStorage.setItem(STORAGE_KEYS.ROLE, newRole);
+    localStorage.setItem('dajeongi_user_role', newRole);
     setRoleState(newRole);
     notifyStoreChange();
   };
 
   const switchSenior = (seniorId: string) => {
-    const target = seniors.find((s) => s.id === seniorId);
+    const target = seniors.find(
+      (s) => s.id === seniorId || s.id.replace('_', '-') === seniorId.replace('_', '-')
+    );
     if (target) {
       setSeniorState(target);
       localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(target));
+      localStorage.setItem('dajeongi_active_senior_id', target.id);
       notifyStoreChange();
     }
   };

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useDajeongStore } from '../../store/dajeongStore';
 import { FontSizeOption, UserRole, CalendarType } from '../../types';
+import { TopGnb } from '../../components/common/TopGnb';
 import {
   Settings as SettingsIcon,
   User,
@@ -18,9 +19,7 @@ import {
   Share2,
   FileText,
   ChevronRight,
-  ChevronLeft,
   ShieldCheck,
-  Sparkles,
   Edit3,
   X,
   UserPlus,
@@ -107,14 +106,13 @@ export interface SettingsProps {
 export const Settings: React.FC<SettingsProps> = ({
   onGoBack,
   currentRole,
-  onRoleChange,
+  onRoleChange: _onRoleChange,
   onNavigateTab: _onNavigateTab,
   onLogout,
   onWithdraw,
 }) => {
   const {
     role: storeRole,
-    setRole: setStoreRole,
     senior,
     seniors,
     connectSeniorByPairCode,
@@ -127,12 +125,6 @@ export const Settings: React.FC<SettingsProps> = ({
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
   const role = currentRole || storeRole;
-  const setRole = (newRole: UserRole) => {
-    setStoreRole(newRole);
-    if (onRoleChange) {
-      onRoleChange(newRole);
-    }
-  };
 
   // 보호자 회원 로그인 정보
   const [authGuardianInfo] = useState<{ name: string; phone: string; birthDate: string }>(() => {
@@ -725,46 +717,17 @@ export const Settings: React.FC<SettingsProps> = ({
       style={{
         '--font-scale': fontScale,
       } as React.CSSProperties}
-      className="w-full pb-28 text-slate-800 transition-all duration-200 relative"
+      className="h-full flex flex-col overflow-hidden relative text-slate-800 transition-all duration-200"
     >
-      {/* 0. 상단 네비게이션 헤더 [표준 규격: h-[58px] min-h-[58px] max-h-[58px] px-4] */}
-      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 h-[58px] min-h-[58px] max-h-[58px] flex items-center justify-between shadow-xs">
-        <div className="flex items-center gap-2.5">
-          {onGoBack && (
-            <button
-              onClick={onGoBack}
-              className="p-1.5 -ml-1.5 rounded-xl hover:bg-slate-100 text-slate-700 transition active:scale-95"
-              aria-label="이전 화면으로 돌아가기"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
-          )}
-          <div className="w-9 h-9 rounded-xl bg-orange-500 text-white flex items-center justify-center shadow-sm shadow-orange-500/30 flex-shrink-0">
-            <SettingsIcon className="w-5 h-5 stroke-[2.4]" />
-          </div>
-          <div>
-            <h1 className="text-lg font-black text-slate-900 tracking-tight">설정</h1>
-            <p className="text-xs font-bold text-orange-600">어르신 안심 케어 환경설정</p>
-          </div>
-        </div>
+      {/* 0. 상단 네비게이션 헤더: 홈, 약, 병원과 일관된 중앙 정렬 표준 TopGnb */}
+      <TopGnb
+        title="계정 / 설정"
+        showBack={Boolean(onGoBack)}
+        onBack={onGoBack}
+      />
 
-        {/* 상단 역할 전환 스위치 */}
-        <button
-          onClick={() => {
-            const nextRole = role === 'SENIOR' ? 'GUARDIAN' : 'SENIOR';
-            setRole(nextRole);
-            showToast(`${nextRole === 'SENIOR' ? '어르신' : '보호자(자녀)'} 모드로 전환되었습니다. 🧡`);
-          }}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-orange-200 bg-orange-50 text-orange-700 text-xs font-black hover:bg-orange-100 transition active:scale-95 shadow-xs flex-shrink-0"
-          title="어르신 모드 / 보호자 모드 전환"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-orange-500" />
-          <span>{role === 'SENIOR' ? '어르신 모드' : '보호자 모드'}</span>
-        </button>
-      </header>
-
-      {/* 카드형 본문 컨테이너 */}
-      <div className="p-4 sm:p-5 space-y-4">
+      {/* 카드형 본문 컨테이너: 상단 GNB와 분리되어 독립적으로 부드럽게 스크롤 */}
+      <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-28">
         {/* ============================================================== */}
         {/* 1. 계정 정보 카드 (최상단 단독 카드 - 클릭 시 수정 모달 오픈) */}
         {/* ============================================================== */}
@@ -1443,7 +1406,7 @@ export const Settings: React.FC<SettingsProps> = ({
             </div>
 
             {/* 모달 본문 폼 */}
-            <form onSubmit={handleSaveProfile} noValidate className="p-5 space-y-4 overflow-y-auto">
+            <form onSubmit={handleSaveProfile} noValidate className="p-4 sm:p-5 space-y-4 overflow-y-auto">
               {/* 메인 화면에서 모달 최상단으로 이동 배치된 안내 문구 */}
               <div
                 style={{ borderRadius: '12px' }}
@@ -1514,13 +1477,13 @@ export const Settings: React.FC<SettingsProps> = ({
                     placeholder="예 : 1954-10-25"
                     maxLength={10}
                     style={{ borderRadius: '12px' }}
-                    className={`flex-1 h-[56px] px-4 text-[18px] font-bold font-mono border-2 transition outline-none ${
+                    className={`flex-1 min-w-0 h-[56px] px-3 sm:px-4 text-[16px] sm:text-[18px] font-bold font-mono border-2 transition outline-none ${
                       birthDateError && editBirthDate.length > 0
                         ? 'border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-200'
                         : 'border-slate-200 focus:border-[#FF8A3D] focus:ring-2 focus:ring-[#FF8A3D]/20'
                     }`}
                   />
-                  {/* 양력 / 음력 선택 세그먼트 버튼 (회원가입과 동일 톤앤매너 및 세로 높이) */}
+                  {/* 양력 / 음력 선택 세그먼트 버튼 (모바일 화면 짤림 방지 최적화) */}
                   <div
                     style={{ borderRadius: '12px' }}
                     className="h-[56px] flex items-center bg-slate-100 p-1 border border-slate-200 shrink-0"
@@ -1528,7 +1491,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     <button
                       type="button"
                       onClick={() => setEditCalendarType('SOLAR')}
-                      className={`h-full px-3 text-sm font-bold rounded-lg transition-all flex items-center justify-center cursor-pointer ${
+                      className={`h-full px-2.5 sm:px-3 text-xs sm:text-sm font-black rounded-lg transition-all flex items-center justify-center cursor-pointer ${
                         editCalendarType === 'SOLAR'
                           ? 'bg-white text-orange-600 shadow-sm'
                           : 'text-slate-500 hover:text-slate-800'
@@ -1539,7 +1502,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     <button
                       type="button"
                       onClick={() => setEditCalendarType('LUNAR')}
-                      className={`h-full px-3 text-sm font-bold rounded-lg transition-all flex items-center justify-center cursor-pointer ${
+                      className={`h-full px-2.5 sm:px-3 text-xs sm:text-sm font-black rounded-lg transition-all flex items-center justify-center cursor-pointer ${
                         editCalendarType === 'LUNAR'
                           ? 'bg-white text-orange-600 shadow-sm'
                           : 'text-slate-500 hover:text-slate-800'
