@@ -3,6 +3,7 @@ import { useDajeongStore } from '../../store/dajeongStore';
 import { TodayMedicineDashboard } from './TodayMedicineDashboard';
 import { WeeklyHospitalDashboard } from './WeeklyHospitalDashboard';
 import { calculateSlotTrafficLight } from './dashboardUtils';
+import { SafeReportCard } from '../../components/SafeReport';
 
 import { MedicineTimeSlot } from '../../types';
 
@@ -63,6 +64,11 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
           onOpenHospitalDetail={onOpenHospitalDetail}
           isSeniorView={true}
         />
+      </section>
+
+      {/* 4. 안심리포트 대시보드 (복약 캘린더 히트맵) */}
+      <section>
+        <SafeReportCard useMock />
       </section>
     </div>
   );
