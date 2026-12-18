@@ -38,7 +38,14 @@ import {
   ShieldCheck,
   Search,
   X,
+  Plus,
+  Pill,
 } from 'lucide-react';
+import {
+  searchDrugsFromApi,
+  DrugItem,
+  getBriefEffect,
+} from '../../features/medicine/drugApiService';
 
 interface RegisterPillViewProps {
   initialMedicine?: MedicineItem | null;
@@ -100,7 +107,138 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
 
   const [step, setStep] = useState<ViewStep>('MODE_SELECT');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<DrugItem[]>([]);
+  const [totalCount, setTotalCount] = useState<number>(0);
+  const [isLoadingSearch, setIsLoadingSearch] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [selectedDrugs, setSelectedDrugs] = useState<DrugItem[]>([]);
   const [dropdownTarget, setDropdownTarget] = useState<'envelope' | 'pills' | null>(null);
+
+  // 검색어 디바운스 (250ms)
+  React.useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+    }, 250);
+    return () => clearTimeout(handler);
+  }, [searchQuery]);
+
+  // 의약품 실시간 검색 호출
+  React.useEffect(() => {
+    if (!debouncedQuery) {
+      setSearchResults([]);
+      setTotalCount(0);
+      setIsLoadingSearch(false);
+      setHasSearched(false);
+      return;
+    }
+
+    let isCancelled = false;
+    setIsLoadingSearch(true);
+    setHasSearched(true);
+
+    searchDrugsFromApi(debouncedQuery, 20)
+      .then((res) => {
+        if (!isCancelled) {
+          setSearchResults(res.items);
+          setTotalCount(res.totalCount);
+          setIsLoadingSearch(false);
+        }
+      })
+      .catch((err) => {
+        if (!isCancelled) {
+          console.error('API Error:', err);
+          setIsLoadingSearch(false);
+        }
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [debouncedQuery]);
+
+  // 약 선택 / 선택 해제 토글
+  const handleToggleSelectDrug = (drug: DrugItem) => {
+    setSelectedDrugs((prev) => {
+      const exists = prev.some((item) => item.itemSeq === drug.itemSeq);
+      if (exists) {
+        return prev.filter((item) => item.itemSeq !== drug.itemSeq);
+      } else {
+        return [...prev, drug];
+      }
+    });
+  };
+
+  // 선택된 약 개별 삭제
+  const handleRemoveSelectedDrug = (itemSeq: string) => {
+    setSelectedDrugs((prev) => prev.filter((item) => item.itemSeq !== itemSeq));
+  };
+
+  // 선택한 검색 약으로 등록 진행 (DETAIL_FORM으로 이동)
+  const handleProceedWithSelectedDrugs = (drugsToRegister: DrugItem[]) => {
+    if (drugsToRegister.length === 0) return;
+
+    const medTitle =
+      drugsToRegister.length === 1
+        ? drugsToRegister[0].itemName
+        : `${drugsToRegister[0].itemName} 외 ${drugsToRegister.length - 1}개`;
+
+    setTitle(medTitle);
+    setHospitalName(null);
+    setPrescriptionDate(new Date().toISOString().split('T')[0]);
+    setPeriodText('3일간 복용');
+
+    const newImagesMap = new Map<ScheduledCard, string | null>();
+
+    const createCardsForSlot = (slot: Slot): ScheduledCard[] => {
+      return [
+        {
+          kind: 'pouch',
+          slot,
+          slotConfidence: 'default',
+          drugIds: drugsToRegister.map((_, idx) => `search_${slot}_${idx}`),
+          title: medTitle,
+          image: null,
+          imageUrl: drugsToRegister[0]?.itemImage || null,
+          doseText: '1포',
+          timing: '식후 30분',
+          pills: drugsToRegister.map((d, idx) => ({
+            drugId: `search_${slot}_${idx}`,
+            name: d.itemName,
+            doseText: '1정',
+          })),
+          pillCountCheck: 'match',
+          hint: null,
+          hintText: null,
+          needsCheck: false,
+          needsCheckReason: null,
+        },
+      ];
+    };
+
+    const initialSlots: Record<Slot, ScheduledCard[]> = {
+      morning: createCardsForSlot('morning'),
+      lunch: createCardsForSlot('lunch'),
+      dinner: createCardsForSlot('dinner'),
+      bedtime: [],
+    };
+
+    initialSlots.morning.forEach((c) => newImagesMap.set(c, c.imageUrl || null));
+    initialSlots.lunch.forEach((c) => newImagesMap.set(c, c.imageUrl || null));
+    initialSlots.dinner.forEach((c) => newImagesMap.set(c, c.imageUrl || null));
+
+    setSlots(initialSlots);
+    setImagesMap(newImagesMap);
+    setReviewedSlots({
+      morning: false,
+      lunch: false,
+      dinner: false,
+      bedtime: false,
+    });
+
+    setActiveSlot('morning');
+    setStep('DETAIL_FORM');
+  };
 
   // 환경변수 API 키 존재 여부 확인
   const envObj = (import.meta as unknown as { env: Record<string, any> }).env || {};
@@ -698,7 +836,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
       {/* 1. 모드 선택 화면 (MODE_SELECT)                                */}
       {/* ───────────────────────────────────────────────────────────── */}
       {step === 'MODE_SELECT' && (
-        <div className="p-4 sm:p-5 space-y-4 animate-fade-in max-w-lg mx-auto pb-12">
+        <div className="p-4 sm:p-5 space-y-4 animate-fade-in max-w-lg mx-auto pb-28 relative min-h-full">
           {/* API 키 누락 경고 */}
           {isApiKeyMissing && (
             <div className="bg-amber-100 border-2 border-amber-400 text-amber-950 p-3.5 rounded-2xl flex items-start gap-2.5 shadow-sm animate-pulse">
@@ -714,7 +852,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
             </div>
           )}
 
-          {/* 상단 헤더: ← 홈으로 | 약 등록하기 (2번째 와이어프레임 준수) */}
+          {/* 상단 헤더: ← 홈으로 | 약 등록하기 */}
           <div className="flex items-center justify-between pb-3 border-b border-slate-300">
             <button
               type="button"
@@ -729,8 +867,8 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
             </h1>
           </div>
 
-          {/* 검색 바: [ 🔍 약 이름 검색하기 ] */}
-          <div className="pt-1">
+          {/* 검색 바: [ 🔍 약 이름 검색하기 (예: 타이레놀, 소론도정) ] */}
+          <div className="pt-1 space-y-2">
             <div className="flex items-center border-2 border-slate-700 rounded-2xl px-4 py-3 bg-white shadow-xs focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-100 transition">
               <Search className="w-6 h-6 text-slate-800 flex-shrink-0 mr-3 stroke-[2.2]" />
               <input
@@ -738,54 +876,214 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && searchQuery.trim()) {
+                  if (e.key === 'Enter' && searchQuery.trim() && searchResults.length === 0) {
                     handleStartManualEntry(searchQuery.trim());
                   }
                 }}
-                placeholder="약 이름 검색하기"
+                placeholder="약 이름 검색하기 (예: 타이레놀)"
                 className="w-full text-base font-bold text-slate-800 placeholder:text-slate-400 outline-none bg-transparent"
               />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="p-1 text-slate-400 hover:text-slate-600 rounded-full"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
+              <div className="flex items-center gap-1">
+                {isLoadingSearch && (
+                  <Loader2 className="w-5 h-5 text-sky-500 animate-spin mr-1" />
+                )}
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="p-1 text-slate-400 hover:text-slate-600 rounded-full cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* 검색어 입력 시 빠른 직접 등록 바 */}
-            {searchQuery.trim() && (
-              <div className="mt-2.5 bg-white border border-slate-200 rounded-2xl p-3 shadow-md animate-fade-in flex items-center justify-between">
-                <div className="text-xs sm:text-sm font-bold text-slate-700">
-                  &apos;<span className="text-sky-600 font-black">{searchQuery}</span>&apos; (으)로 직접 등록하기
+            {/* 선택된 약 칩 목록 (인풋바 바로 아래 고정 표시) */}
+            {selectedDrugs.length > 0 && (
+              <div className="bg-sky-50/90 border-2 border-sky-200 rounded-2xl p-3 space-y-2 transition animate-fade-in">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block animate-pulse" />
+                    <h3 className="text-sm font-black text-sky-950">
+                      선택한 약 <span className="text-sky-600 font-extrabold">{selectedDrugs.length}개</span>
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDrugs([])}
+                    className="text-xs font-bold text-slate-500 hover:text-slate-800 underline active:scale-95 transition cursor-pointer"
+                  >
+                    전체 해제
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleStartManualEntry(searchQuery.trim())}
-                  className="bg-sky-500 hover:bg-sky-600 text-white text-xs font-black px-3.5 py-1.5 rounded-xl transition active:scale-95 cursor-pointer shadow-xs"
-                >
-                  등록 시작
-                </button>
+
+                <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto no-scrollbar">
+                  {selectedDrugs.map((drug) => (
+                    <div
+                      key={drug.itemSeq}
+                      className="inline-flex items-center gap-1.5 bg-white border border-sky-300 text-sky-950 pl-2.5 pr-1.5 py-1 rounded-xl text-xs font-bold shadow-2xs"
+                    >
+                      <Pill className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                      <span className="max-w-[160px] truncate">{drug.itemName}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSelectedDrug(drug.itemSeq)}
+                        className="p-0.5 hover:bg-slate-100 rounded-full text-slate-400 hover:text-rose-500 transition cursor-pointer"
+                      >
+                        <X className="w-3 h-3 stroke-[2.5]" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
 
-          {/* 메인 '사진으로 등록하기' 카드 (2번째 와이어프레임 블루 라인 박스) */}
-          <div
-            onClick={() => setStep('PHOTO_GUIDE')}
-            className="border-2 border-sky-400 bg-sky-50/20 hover:bg-sky-50/50 hover:border-sky-500 rounded-3xl p-8 sm:p-10 flex flex-col items-center justify-center gap-3.5 cursor-pointer shadow-xs active:scale-[0.99] transition mt-2 group"
-          >
-            <div className="flex items-center justify-center gap-3 text-slate-900 group-hover:scale-105 transition-transform">
-              <Camera className="w-12 h-12 stroke-[1.8]" />
-              <ImageIcon className="w-12 h-12 stroke-[1.8]" />
+          {/* 검색어가 있는 경우: 검색 결과 리스트 */}
+          {searchQuery.trim().length > 0 ? (
+            <div className="space-y-3 pt-1">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-base font-black text-slate-900">
+                  검색 결과{' '}
+                  <span className="text-sky-600">
+                    {isLoadingSearch ? '검색 중...' : `${totalCount}건`}
+                  </span>
+                </h2>
+                {hasSearched && !isLoadingSearch && (
+                  <span className="text-xs font-semibold text-slate-500">
+                    식약처 의약품 데이터
+                  </span>
+                )}
+              </div>
+
+              {isLoadingSearch && searchResults.length === 0 ? (
+                <div className="bg-white rounded-3xl border-2 border-slate-200 p-8 text-center space-y-3 shadow-xs">
+                  <Loader2 className="w-8 h-8 text-sky-500 animate-spin mx-auto" />
+                  <p className="text-sm font-bold text-slate-700">
+                    식약처 데이터에서 약을 찾는 중입니다...
+                  </p>
+                </div>
+              ) : searchResults.length > 0 ? (
+                <div className="space-y-2.5 max-h-[460px] overflow-y-auto no-scrollbar pr-0.5">
+                  {searchResults.map((drug) => {
+                    const isSelected = selectedDrugs.some((item) => item.itemSeq === drug.itemSeq);
+                    return (
+                      <div
+                        key={drug.itemSeq}
+                        className={`bg-white rounded-2xl p-3.5 border-2 transition shadow-xs flex items-center justify-between gap-3 ${
+                          isSelected
+                            ? 'border-sky-500 bg-sky-50/40 ring-2 ring-sky-300'
+                            : 'border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        {/* 약 이미지 / 아이콘 */}
+                        <div className="w-13 h-13 rounded-xl bg-slate-100 flex items-center justify-center shrink-0 overflow-hidden border border-slate-200">
+                          {drug.itemImage ? (
+                            <img
+                              src={drug.itemImage}
+                              alt={drug.itemName}
+                              className="w-full h-full object-cover"
+                              onError={(e) => {
+                                (e.target as HTMLElement).style.display = 'none';
+                              }}
+                            />
+                          ) : (
+                            <span className="text-xl">💊</span>
+                          )}
+                        </div>
+
+                        {/* 약 정보 */}
+                        <div className="flex-1 min-w-0 pr-1">
+                          <h4 className="text-sm sm:text-base font-black text-slate-900 tracking-tight leading-snug break-keep line-clamp-2">
+                            {drug.itemName}
+                          </h4>
+                          {drug.entpName && (
+                            <p className="text-xs font-bold text-slate-500 mt-0.5">
+                              {drug.entpName}
+                            </p>
+                          )}
+                          <p className="text-xs font-medium text-slate-600 mt-1 line-clamp-2 leading-tight">
+                            {getBriefEffect(drug.efcyQesitm)}
+                          </p>
+                        </div>
+
+                        {/* 선택 토글 버튼 */}
+                        <div className="shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleSelectDrug(drug)}
+                            className={`py-1.5 px-3 rounded-xl font-black text-xs sm:text-sm transition active:scale-95 flex items-center gap-1 cursor-pointer select-none shadow-2xs ${
+                              isSelected
+                                ? 'bg-sky-500 hover:bg-sky-600 text-white border-2 border-sky-600 ring-2 ring-sky-200'
+                                : 'bg-white hover:bg-sky-50 text-sky-700 border-2 border-sky-400'
+                            }`}
+                          >
+                            {isSelected ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 stroke-[3]" />
+                                <span>선택</span>
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                                <span>선택</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : hasSearched && !isLoadingSearch ? (
+                <div className="bg-white rounded-3xl border-2 border-slate-200 p-6 text-center space-y-2 shadow-xs">
+                  <p className="text-sm font-black text-slate-800">
+                    &apos;{debouncedQuery}&apos;에 대한 검색 결과가 없어요.
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    약 이름의 오탈자를 확인하시거나, 제품명의 일부(예: 타이, 게보 등)만 입력해보세요.
+                  </p>
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => handleStartManualEntry(searchQuery.trim())}
+                      className="bg-sky-500 hover:bg-sky-600 text-white text-xs font-black px-4 py-2 rounded-xl transition active:scale-95 cursor-pointer shadow-xs"
+                    >
+                      &apos;{searchQuery}&apos; 직접 입력하여 등록
+                    </button>
+                  </div>
+                </div>
+              ) : null}
             </div>
-            <span className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              사진으로 등록하기
-            </span>
-          </div>
+          ) : (
+            /* 검색어가 없을 때: 메인 '사진으로 등록하기' 카드 */
+            <div
+              onClick={() => setStep('PHOTO_GUIDE')}
+              className="border-2 border-sky-400 bg-sky-50/20 hover:bg-sky-50/50 hover:border-sky-500 rounded-3xl p-8 sm:p-10 flex flex-col items-center justify-center gap-3.5 cursor-pointer shadow-xs active:scale-[0.99] transition mt-2 group"
+            >
+              <div className="flex items-center justify-center gap-3 text-slate-900 group-hover:scale-105 transition-transform">
+                <Camera className="w-12 h-12 stroke-[1.8]" />
+                <ImageIcon className="w-12 h-12 stroke-[1.8]" />
+              </div>
+              <span className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                사진으로 등록하기
+              </span>
+            </div>
+          )}
+
+          {/* 선택된 약이 1개 이상 있을 때 하단 고정 등록 버튼 */}
+          {selectedDrugs.length > 0 && (
+            <div className="fixed bottom-4 left-0 right-0 z-30 px-4 pointer-events-none animate-fade-in max-w-lg mx-auto">
+              <button
+                type="button"
+                onClick={() => handleProceedWithSelectedDrugs(selectedDrugs)}
+                className="pointer-events-auto w-full py-3.5 sm:py-4 rounded-2xl font-black text-base sm:text-lg transition active:scale-98 flex items-center justify-center gap-2 cursor-pointer bg-emerald-500 hover:bg-emerald-600 text-white shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300"
+              >
+                <span>선택한 약 등록하러 가기 ({selectedDrugs.length}개)</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
