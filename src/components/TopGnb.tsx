@@ -52,7 +52,8 @@ function getActualUserName(
 }
 
 /**
- * [개발자 A 전담 영역] 시니어 / 보호자 홈 공통 상단 GNB
+ * 시니어 / 보호자 홈 공통 상단 GNB
+ * - 상단 GNB 표준 규격: h-[58px] min-h-[58px] max-h-[58px] px-4
  * - 로그인 후 홈 접속 시, 로그인한 유저가 회원가입 시 입력한 실제 이름 데이터가 최상단 GNB에 노출
  */
 export const TopGnb: React.FC = () => {
@@ -79,7 +80,7 @@ export const TopGnb: React.FC = () => {
   }, [role, senior?.name, senior?.guardianName]);
 
   return (
-    <header className="flex-shrink-0 z-10 w-full bg-white border-b border-slate-200 px-5 py-3.5 flex items-center justify-between shadow-2xs relative">
+    <header className="flex-shrink-0 z-10 w-full bg-white border-b border-slate-200 px-4 h-[58px] min-h-[58px] max-h-[58px] flex items-center justify-between shadow-2xs relative">
       <h1 className="text-2xl font-black text-slate-900 tracking-tight">
         {displayName}
       </h1>

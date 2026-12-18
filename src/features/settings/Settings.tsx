@@ -727,8 +727,8 @@ export const Settings: React.FC<SettingsProps> = ({
       } as React.CSSProperties}
       className="w-full pb-28 text-slate-800 transition-all duration-200 relative"
     >
-      {/* 0. 상단 네비게이션 헤더 */}
-      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-5 py-3.5 flex items-center justify-between shadow-xs">
+      {/* 0. 상단 네비게이션 헤더 [표준 규격: h-[58px] min-h-[58px] max-h-[58px] px-4] */}
+      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 h-[58px] min-h-[58px] max-h-[58px] flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-2.5">
           {onGoBack && (
             <button

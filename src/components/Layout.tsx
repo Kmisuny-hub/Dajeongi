@@ -19,10 +19,12 @@ export interface LayoutProps {
  *    - 어두운 배경(md:bg-slate-900), 중앙 정렬, 스마트폰 목업 프레임(md:max-w-[430px] md:h-[844px]) 적용
  * 3. 상단 GNB (09:41 및 모드 전환 탭):
  *    - sticky top-0 z-20 고정 및 상단 Safe Area 확보
+ *    - 개별 페이지 상단 헤더 GNB 고정 규격: h-[58px] min-h-[58px] max-h-[58px] px-4
  * 4. 본문 (<main>):
  *    - flex-1 min-h-0 flex flex-col relative overflow-hidden 구조로 하단 GNB와의 불필요한 틈(gap) 발생 방지
- * 5. 하단 GNB:
+ * 5. 하단 GNB (NavigationBar):
  *    - flex-shrink-0 w-full z-20 고정 및 하단 Safe Area 적용
+ *    - 하단 GNB 고정 규격: h-[76px] min-h-[76px] max-h-[76px] px-3
  */
 export const Layout: React.FC<LayoutProps> = ({
   children,
