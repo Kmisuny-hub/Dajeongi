@@ -849,10 +849,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
                   아래 예시처럼 등록해주세요!
                 </h2>
                 <p className="text-[17px] sm:text-[18px] font-bold text-slate-800 mt-1 leading-snug">
-                  약봉투와 약 실물 모두 등록하시면 가장 좋아요
-                </p>
-                <p className="text-[17px] sm:text-[18px] font-bold text-emerald-600 mt-0.5 leading-snug">
-                  1개만 등록하셔도 괜찮아요😉
+                  <span className="text-emerald-600">&apos;약봉투&apos;</span>와 <span className="text-emerald-600">&apos;약 실물 전체&apos;</span>가 모두 있으면 가장 좋아요😉
                 </p>
               </div>
 
@@ -897,7 +894,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
                   1
                 </span>
                 <h3 className="text-[19px] sm:text-[20px] font-black text-slate-900 tracking-tight">
-                  약봉투 사진 <span className="text-[14px] font-bold text-slate-400">(선택)</span>
+                  약봉투 사진
                 </h3>
               </div>
 
@@ -911,7 +908,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
                 <div className="absolute inset-3 border-2 border-white/40 rounded-xl pointer-events-none" />
                 <div className="absolute top-3 left-3 bg-black/50 text-white text-[13px] font-bold px-3 py-1 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-xs">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse" />
-                  <span>약봉투 예시</span>
+                  <span>예시</span>
                 </div>
               </div>
 
@@ -981,7 +978,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
                   2
                 </span>
                 <h3 className="text-[19px] sm:text-[20px] font-black text-slate-900 tracking-tight">
-                  약 전체 실물 사진 <span className="text-[14px] font-bold text-slate-400">(선택)</span>
+                  약 실물 전체 사진
                 </h3>
               </div>
 
@@ -995,7 +992,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
                 <div className="absolute inset-3 border-2 border-white/40 rounded-xl pointer-events-none" />
                 <div className="absolute top-3 left-3 bg-black/50 text-white text-[13px] font-bold px-3 py-1 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-xs">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse" />
-                  <span>약 실물 예시</span>
+                  <span>예시</span>
                 </div>
               </div>
 
@@ -1060,16 +1057,22 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
 
             {/* 스크롤 맨 하단 등록 진행 / 안내 버튼 */}
             <div className="pt-2 pb-8">
-              {(prescriptionPreview ? 1 : 0) + (pillsPreview ? 1 : 0) > 0 ? (
+              {(prescriptionPreview ? 1 : 0) + (pillsPreview ? 1 : 0) === 2 ? (
                 <button
                   type="button"
                   onClick={handleStartAnalysis}
                   className="w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[18px] sm:text-[20px] shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
                 >
                   <Sparkles className="w-5 h-5 text-emerald-200" />
-                  <span>
-                    AI 분석 및 약 등록 진행하기 ({(prescriptionPreview ? 1 : 0) + (pillsPreview ? 1 : 0)}장)
-                  </span>
+                  <span>등록하러 가기</span>
+                </button>
+              ) : (prescriptionPreview ? 1 : 0) + (pillsPreview ? 1 : 0) === 1 ? (
+                <button
+                  type="button"
+                  disabled
+                  className="w-full py-4 bg-slate-300 text-slate-500 rounded-2xl font-black text-[17px] sm:text-[18px] flex items-center justify-center gap-2 cursor-not-allowed shadow-sm"
+                >
+                  <span>사진이 1장 등록되었습니다</span>
                 </button>
               ) : (
                 <button
@@ -1077,7 +1080,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
                   disabled
                   className="w-full py-4 bg-slate-300 text-slate-500 rounded-2xl font-black text-[17px] sm:text-[18px] flex items-center justify-center gap-2 cursor-not-allowed shadow-sm"
                 >
-                  <span>사진을 1장 이상 등록해 주세요</span>
+                  <span>사진을 넣어주세요</span>
                 </button>
               )}
             </div>

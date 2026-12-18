@@ -12,6 +12,7 @@ import { HospitalDetailScreen } from './features/hospital/HospitalDetailScreen';
 import { RegisterMedicineIntroScreen } from './features/medicine/RegisterMedicineIntroScreen';
 import { RegisterMedicineDetailScreen } from './features/medicine/RegisterMedicineDetailScreen';
 import { DrugItem } from './features/medicine/drugApiService';
+import { PipelineExecutionOutput } from './components/PillRegister/GeminiOCRService';
 
 // [개발자 C 전담 영역 - ClinicNotice & PillRegister]
 import { RegisterPillView } from './components/PillRegister/RegisterPillView';
@@ -43,6 +44,9 @@ export const App: React.FC = () => {
   const { role, setRole, senior } = useDajeongStore();
   const [editingMedicine, setEditingMedicine] = useState<MedicineItem | null>(null);
   const [selectedDrugsForRegister, setSelectedDrugsForRegister] = useState<DrugItem[]>([]);
+  const [ocrPipelineOutput, setOcrPipelineOutput] = useState<PipelineExecutionOutput | null>(null);
+  const [paperPhotoForRegister, setPaperPhotoForRegister] = useState<string | null>(null);
+  const [pillPhotoForRegister, setPillPhotoForRegister] = useState<string | null>(null);
 
   // 모바일 카메라 촬영 등 OS 메모리 정리로 인한 브라우저 새로고침 시에도 이전 화면을 그대로 유지하도록 복원
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(() => {
@@ -533,8 +537,11 @@ export const App: React.FC = () => {
             ) : (
               <RegisterMedicineIntroScreen
                 onBackToHome={handleGoHome}
-                onGoToDetailRegister={(drugs) => {
+                onGoToDetailRegister={(drugs, paperUrl, pillUrl, ocrOutput) => {
                   setSelectedDrugsForRegister(drugs);
+                  setPaperPhotoForRegister(paperUrl || null);
+                  setPillPhotoForRegister(pillUrl || null);
+                  setOcrPipelineOutput(ocrOutput || null);
                   setCurrentScreen('register_medicine_detail');
                 }}
               />
@@ -557,6 +564,9 @@ export const App: React.FC = () => {
                 }
               }}
               initialSelectedDrugs={selectedDrugsForRegister}
+              initialOcrResult={ocrPipelineOutput}
+              initialPaperPhotoUrl={paperPhotoForRegister}
+              initialPillPhotoUrl={pillPhotoForRegister}
               onComplete={(slot) => {
                 setEditingMedicine(null);
                 setSelectedSlot(slot || 'MORNING');

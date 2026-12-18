@@ -272,9 +272,8 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
   return (
     <div className="flex flex-col min-h-screen bg-slate-50 font-sans pb-28">
       {/* ───────────────────────────────────────────────────────────── */}
-      {/* 1. 상단 네비게이션 바 (← 홈으로   약 상세 등록)                  */}
-      {/* ───────────────────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 py-3.5 flex items-center justify-between shadow-2xs">
+      {/* 1. 상단 네비게이션 바 [표준 규격: h-[58px] min-h-[58px] max-h-[58px] px-4] */}
+      <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 h-[58px] min-h-[58px] max-h-[58px] flex items-center justify-between shadow-2xs">
         <button
           onClick={onBack}
           type="button"

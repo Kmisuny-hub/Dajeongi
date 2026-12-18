@@ -445,8 +445,8 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
 
   return (
     <div className="h-full flex flex-col bg-slate-50 overflow-hidden relative">
-      {/* 1. 상단 GNB: '← 홈으로' & '병원 상세 정보' (중앙 정렬) - 스크롤 시 화면 상단 완전 고정 */}
-      <header className="flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-2xs relative">
+      {/* 1. 상단 GNB: '← 홈으로' & '병원 상세 정보' (중앙 정렬) [표준 규격: h-[58px] min-h-[58px] max-h-[58px] px-4] */}
+      <header className="flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 h-[58px] min-h-[58px] max-h-[58px] flex items-center justify-between shadow-2xs relative">
         <button
           onClick={onBackToHome}
           className="relative z-10 flex items-center gap-1.5 text-slate-800 hover:text-slate-950 font-semibold text-[18px] sm:text-[20px] transition active:scale-95"

@@ -23,6 +23,14 @@ import {
   fetchDayMaxDosageForDrug,
   DayMaxDosageInfo,
 } from './drugApiService';
+import {
+  Slot,
+  SLOT_ORDER,
+  SLOT_KO,
+  ScheduledCard,
+  PillLine,
+} from '../../components/PillRegister/medPipeline';
+import { PipelineExecutionOutput } from '../../components/PillRegister/GeminiOCRService';
 
 interface RegisterMedicineDetailScreenProps {
   onBackToHome: () => void;
@@ -32,6 +40,7 @@ interface RegisterMedicineDetailScreenProps {
   initialPillPhotoUrl?: string | null;
   initialSelectedDrugs?: DrugItem[];
   editingMedicine?: MedicineItem | null;
+  initialOcrResult?: PipelineExecutionOutput | null;
 }
 
 interface PillItem {
@@ -59,8 +68,18 @@ const CIRCLE_NUMBERS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', 
 
 type MealTiming = '식전 30분' | '식후 즉시' | '식후 30분' | '식사 무관';
 type DoseUnit = '포' | '정';
-type TimingModalTarget = { type: 'card'; cardIndex: number } | 'morning' | 'syrup' | null;
-type DoseModalTarget = { type: 'card'; cardIndex: number } | 'morning' | 'syrup' | null;
+type TimingModalTarget =
+  | { type: 'card'; cardIndex: number }
+  | 'morning'
+  | 'syrup'
+  | { type: 'ocrCard'; slot: Slot; cardIndex: number }
+  | null;
+type DoseModalTarget =
+  | { type: 'card'; cardIndex: number }
+  | 'morning'
+  | 'syrup'
+  | { type: 'ocrCard'; slot: Slot; cardIndex: number }
+  | null;
 
 const SLOT_TIME_ORDER: Record<MedicineTimeSlot, number> = {
   MORNING: 1,
@@ -130,6 +149,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
   initialPillPhotoUrl,
   initialSelectedDrugs,
   editingMedicine,
+  initialOcrResult,
 }) => {
   void initialPaperPhotoUrl;
   const { senior, role, addMedicines, updateMedicine, deleteMedicine } = useDajeongStore();
@@ -150,7 +170,13 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
         ? `${first} 외 ${initialSelectedDrugs.length - 1}개`
         : first;
     }
-    return 'OO 병원';
+    if (initialOcrResult?.rawDoc?.hospitalName) {
+      return initialOcrResult.rawDoc.hospitalName;
+    }
+    if (initialOcrResult?.result?.title) {
+      return initialOcrResult.result.title;
+    }
+    return '';
   });
   const [isTitleManuallyEdited, setIsTitleManuallyEdited] = useState(false);
 
@@ -169,11 +195,108 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
   }, [periodStartDate, periodDays]);
 
   const [intakePeriod, setIntakePeriod] = useState(() => {
-    const start = getTodayDate();
-    const end = new Date(start);
-    end.setDate(end.getDate() + 2);
-    return `${formatDateStr(start)} ~ ${formatDateStr(end)} (3일)`;
+    // 약 이름 검색하기에서 진입한 경우에만 3일 기본값 적용
+    if (isFromDrugSearch) {
+      const start = getTodayDate();
+      const end = new Date(start);
+      end.setDate(end.getDate() + 2);
+      return `${formatDateStr(start)} ~ ${formatDateStr(end)} (3일)`;
+    }
+    // 사진으로 등록하기 진입 시: OCR 추출 결과 반영, 없으면 빈 값
+    if (initialOcrResult?.result?.period) {
+      const p = initialOcrResult.result.period;
+      if (p.start && p.end && p.days) {
+        return `${p.start} ~ ${p.end} (${p.days}일)`;
+      }
+      if (p.start && p.days) {
+        return `${p.start} (${p.days}일간)`;
+      }
+    }
+    return '';
   });
+
+  // [개발자 C 전담 로직] 4대 탭 (아침, 점심, 저녁, 자기 전) 활성 상태
+  const [activeSlotTab, setActiveSlotTab] = useState<Slot>('morning');
+
+  // [개발자 C 전담 로직] 슬롯별 약 카드 목록 상태
+  const [slotCards, setSlotCards] = useState<Record<Slot, ScheduledCard[]>>(() => {
+    if (initialOcrResult?.result?.slots) {
+      const slotsClone: Record<Slot, ScheduledCard[]> = {
+        morning: [...(initialOcrResult.result.slots.morning || [])],
+        lunch: [...(initialOcrResult.result.slots.lunch || [])],
+        dinner: [...(initialOcrResult.result.slots.dinner || [])],
+        bedtime: [...(initialOcrResult.result.slots.bedtime || [])],
+      };
+      SLOT_ORDER.forEach((s) => {
+        slotsClone[s] = slotsClone[s].map((c) => {
+          let img = c.imageUrl;
+          if (!img && initialOcrResult.images instanceof Map) {
+            img = initialOcrResult.images.get(c) || null;
+          }
+          if (!img && initialPillPhotoUrl) {
+            img = initialPillPhotoUrl;
+          }
+          return { ...c, imageUrl: img };
+        });
+      });
+      const hasCards = SLOT_ORDER.some((s) => slotsClone[s].length > 0);
+      if (!hasCards && !isFromDrugSearch && !isEditing) {
+        slotsClone.morning = [
+          {
+            kind: 'pouch',
+            slot: 'morning',
+            title: '약국 조제약',
+            image: null,
+            imageUrl: initialPillPhotoUrl || null,
+            doseText: '1포',
+            timing: '식후 30분',
+            pills: [],
+            pillCountCheck: null,
+            hint: null,
+            hintText: null,
+            needsCheck: false,
+            needsCheckReason: null,
+            slotConfidence: 'handwritten',
+            drugIds: [],
+          },
+        ];
+      }
+      return slotsClone;
+    }
+    return {
+      morning:
+        !isFromDrugSearch && !isEditing
+          ? [
+              {
+                kind: 'pouch',
+                slot: 'morning',
+                title: '약국 조제약',
+                image: null,
+                imageUrl: initialPillPhotoUrl || null,
+                doseText: '1포',
+                timing: '식후 30분',
+                pills: [],
+                pillCountCheck: null,
+                hint: null,
+                hintText: null,
+                needsCheck: false,
+                needsCheckReason: null,
+                slotConfidence: 'handwritten',
+                drugIds: [],
+              },
+            ]
+          : [],
+      lunch: [],
+      dinner: [],
+      bedtime: [],
+    };
+  });
+
+  // OCR 약 카드 알약 추가 타겟
+  const [ocrAddingPillTarget, setOcrAddingPillTarget] = useState<{
+    slot: Slot;
+    cardIndex: number;
+  } | null>(null);
 
   // 복용 시점 (아침, 점심, 저녁, 자기 전 - 중복 선택 및 맞춤 시각 설정)
   const [selectedSlots, setSelectedSlots] = useState<MedicineTimeSlot[]>(() => {
@@ -239,11 +362,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
         etcOtcName: d.etcOtcName || null,
       }));
     }
-    return [
-      { id: '1', name: '소론도정', imageUrl: 'https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/1OoAc19ns4C' },
-      { id: '2', name: '알피레바미피드정' },
-      { id: '3', name: '엔시드8시간이알서방정 650mg' },
-    ];
+    return [];
   });
 
   // 약 ① 복용 옵션
@@ -431,14 +550,22 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
     return Boolean(displayPhotoUrl && (displayPhotoUrl.startsWith('http') || displayPhotoUrl.includes('nedrug')));
   }, [initialPillPhotoUrl, displayPhotoUrl]);
 
-  // morningPills / drugCards 변경 시 각 약의 1일 최대투여량 안전 기준 자동 조회
+  // morningPills / drugCards / slotCards 변경 시 각 약의 1일 최대투여량 안전 기준 자동 조회
   useEffect(() => {
     let isCancelled = false;
     const fetchDosages = async () => {
       const targets =
         isFromDrugSearch && !isEditing
           ? drugCards.map((c) => c.name)
-          : morningPills.map((p) => p.name);
+          : isEditing
+          ? morningPills.map((p) => p.name)
+          : Array.from(
+              new Set(
+                Object.values(slotCards).flatMap((cards) =>
+                  cards.flatMap((c) => (c.pills || []).map((p) => p.name))
+                )
+              )
+            );
       const results: Array<{ drugName: string; info: DayMaxDosageInfo }> = [];
       for (const drugName of targets) {
         try {
@@ -459,7 +586,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
     return () => {
       isCancelled = true;
     };
-  }, [morningPills, drugCards, isFromDrugSearch, isEditing]);
+  }, [morningPills, drugCards, isFromDrugSearch, isEditing, slotCards]);
 
   // 달력 렌더링을 위한 월별 날짜 생성
   const calendarDays = useMemo(() => {
@@ -560,6 +687,31 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
     if (!drugName.trim()) return;
     const name = drugName.trim();
     const doseUnit = getDoseUnitForDrug(name);
+
+    if (ocrAddingPillTarget) {
+      const { slot, cardIndex } = ocrAddingPillTarget;
+      setSlotCards((prev) => {
+        const nextSlot = [...(prev[slot] || [])];
+        const card = nextSlot[cardIndex];
+        if (!card) return prev;
+        const newPillLine: PillLine = {
+          drugId: `pill_add_${Date.now()}`,
+          name,
+          doseText: `1${doseUnit}`,
+        };
+        nextSlot[cardIndex] = {
+          ...card,
+          pills: [...(card.pills || []), newPillLine],
+        };
+        return { ...prev, [slot]: nextSlot };
+      });
+      setOcrAddingPillTarget(null);
+      setDrugSearchQuery('');
+      setDrugSearchResults([]);
+      setShowAddPillModal(false);
+      return;
+    }
+
     const newPill = {
       id: drugItem?.itemSeq || Date.now().toString(),
       name,
@@ -596,6 +748,92 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
     setDrugSearchQuery('');
     setDrugSearchResults([]);
     setShowAddPillModal(false);
+  };
+
+  // 약포지 대표 제목 생성 함수 (예: 소론도정 외 2개)
+  const getPouchDisplayName = (card: ScheduledCard): string => {
+    if (!card.pills || card.pills.length === 0) return card.title || '약국 조제약';
+    if (card.pills.length === 1) return card.pills[0].name;
+    return `${card.pills[0].name} 외 ${card.pills.length - 1}개`;
+  };
+
+  // 슬롯별 약 카드의 알약 삭제 핸들러
+  const handleRemovePillFromSlotCard = (slot: Slot, cardIndex: number, pillIndex: number) => {
+    setSlotCards((prev) => {
+      const nextSlot = [...(prev[slot] || [])];
+      const card = nextSlot[cardIndex];
+      if (!card || !card.pills) return prev;
+      const nextPills = card.pills.filter((_, idx) => idx !== pillIndex);
+      nextSlot[cardIndex] = { ...card, pills: nextPills };
+      return { ...prev, [slot]: nextSlot };
+    });
+  };
+
+  // 슬롯별 약 카드의 알약 명칭 인라인 수정 핸들러
+  const handlePillNameChangeInSlot = (
+    slot: Slot,
+    cardIndex: number,
+    pillIndex: number,
+    newName: string
+  ) => {
+    setSlotCards((prev) => {
+      const nextSlot = [...(prev[slot] || [])];
+      const card = nextSlot[cardIndex];
+      if (!card || !card.pills || !card.pills[pillIndex]) return prev;
+      const nextPills = [...card.pills];
+      nextPills[pillIndex] = { ...nextPills[pillIndex], name: newName };
+      nextSlot[cardIndex] = { ...card, pills: nextPills };
+      return { ...prev, [slot]: nextSlot };
+    });
+  };
+
+  // 슬롯별 약 카드 삭제 핸들러
+  const handleDeleteSlotCard = (slot: Slot, cardIndex: number) => {
+    setSlotCards((prev) => ({
+      ...prev,
+      [slot]: (prev[slot] || []).filter((_, idx) => idx !== cardIndex),
+    }));
+  };
+
+  // 슬롯별 새 약 카드 추가 핸들러
+  const handleAddSlotCard = (slot: Slot) => {
+    const newCard: ScheduledCard = {
+      kind: 'pouch',
+      slot,
+      title: '약국 조제약',
+      image: null,
+      imageUrl: initialPillPhotoUrl || null,
+      doseText: '1포',
+      timing: '식후 30분',
+      pills: [],
+      pillCountCheck: null,
+      hint: null,
+      hintText: null,
+      needsCheck: false,
+      needsCheckReason: null,
+      slotConfidence: 'handwritten',
+      drugIds: [],
+    };
+    setSlotCards((prev) => ({
+      ...prev,
+      [slot]: [...(prev[slot] || []), newCard],
+    }));
+  };
+
+  const handleOpenTimingModalForOcrCard = (cardIdx: number) => {
+    setTimingModalTarget({
+      type: 'ocrCard',
+      slot: activeSlotTab,
+      cardIndex: cardIdx,
+    });
+  };
+
+  const handleOpenDoseModalForOcrCard = (cardIdx: number) => {
+    setDoseModalTarget({
+      type: 'ocrCard',
+      slot: activeSlotTab,
+      cardIndex: cardIdx,
+    });
   };
 
   // 복용 기간 저장 핸들러
@@ -837,6 +1075,66 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
       return;
     }
 
+    // [개발자 C 전담 로직] 사진으로 등록하기 진입 시: 4대 시간대별 slotCards 기반 등록
+    if (!isFromDrugSearch && !isEditing) {
+      const slotMap: Record<Slot, MedicineTimeSlot> = {
+        morning: 'MORNING',
+        lunch: 'LUNCH',
+        dinner: 'DINNER',
+        bedtime: 'BEDTIME',
+      };
+
+      const defaultTimes: Record<MedicineTimeSlot, string> = {
+        MORNING: '08:30',
+        LUNCH: '12:30',
+        DINNER: '18:30',
+        BEDTIME: '21:30',
+      };
+
+      const ocrItemsToRegister: Array<Parameters<typeof addMedicines>[0][0]> = [];
+
+      SLOT_ORDER.forEach((slot) => {
+        const cards = slotCards[slot] || [];
+        const medSlot = slotMap[slot];
+        cards.forEach((c) => {
+          const displayTitle = getPouchDisplayName(c);
+          const pillsList =
+            c.pills && c.pills.length > 0
+              ? c.pills.map((p) => `${p.name} 1정`)
+              : [`${displayTitle} 1포`];
+          const cardImg = c.imageUrl || initialPillPhotoUrl || undefined;
+          const cardPhotoItems: MedicinePhotoItem[] = [];
+          if (cardImg) {
+            cardPhotoItems.push({
+              imageUrl: cardImg,
+              dosageText: `${c.doseText || '1포'} (${displayTitle})`,
+            });
+          }
+
+          ocrItemsToRegister.push({
+            seniorId: senior?.id || 'senior_1',
+            name: displayTitle,
+            hospitalName: medicineTitle.trim() || '',
+            timeSlot: medSlot,
+            scheduledTime: slotTimes[medSlot] || defaultTimes[medSlot],
+            isTaken: false,
+            pills: pillsList,
+            dosageText: `${c.doseText || '1포'} (${displayTitle})`,
+            photoItems: cardPhotoItems,
+            precautions: `${c.timing || '식후 30분'} 복용, 충분한 물과 함께 섭취하세요.`,
+            imageUrl: cardImg,
+            registeredBy: role,
+          });
+        });
+      });
+
+      if (ocrItemsToRegister.length > 0) {
+        addMedicines(ocrItemsToRegister);
+      }
+      setShowSuccessModal(true);
+      return;
+    }
+
     const medName =
       medicineTitle.trim() ||
       (morningPills.length > 1
@@ -848,13 +1146,6 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
       photoItems.push({
         imageUrl: displayPhotoUrl,
         dosageText: `${morningDoseCount}${morningDoseUnit} (${medName})`,
-      });
-    }
-
-    if (!isFromDrugSearch && !isEditing) {
-      photoItems.push({
-        imageUrl: '',
-        dosageText: `${syrupDoseCount}${syrupDoseUnit} (시네츄라시럽)`,
       });
     }
 
@@ -908,7 +1199,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
     const itemsToRegister = selectedSlots.map((slot) => ({
       seniorId: senior.id,
       name: medName,
-      hospitalName: isFromDrugSearch ? '' : medicineTitle.trim() || 'OO 병원',
+      hospitalName: isFromDrugSearch ? '' : medicineTitle.trim(),
       timeSlot: slot,
       scheduledTime:
         slotTimes[slot] ||
@@ -945,6 +1236,20 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
         earliestSlot = getEarliestTimeSlot(
           selectedSlots.length > 0 ? selectedSlots : [editingMedicine.timeSlot]
         );
+      } else if (!isFromDrugSearch) {
+        const slotsWithCards: MedicineTimeSlot[] = [];
+        const slotMap: Record<Slot, MedicineTimeSlot> = {
+          morning: 'MORNING',
+          lunch: 'LUNCH',
+          dinner: 'DINNER',
+          bedtime: 'BEDTIME',
+        };
+        SLOT_ORDER.forEach((s) => {
+          if ((slotCards[s] || []).length > 0) {
+            slotsWithCards.push(slotMap[s]);
+          }
+        });
+        earliestSlot = getEarliestTimeSlot(slotsWithCards);
       } else {
         earliestSlot = getEarliestTimeSlot(selectedSlots);
       }
@@ -956,8 +1261,8 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
 
   return (
     <div className="h-full flex flex-col bg-slate-50 overflow-hidden relative">
-      {/* 1. 상단 GNB: '← 이전으로' & '약 상세 등록' (중앙 정렬) */}
-      <header className="relative flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-2xs">
+      {/* 1. 상단 GNB: '← 이전으로' & '약 상세 등록' (중앙 정렬) [표준 규격: h-[58px] min-h-[58px] max-h-[58px] px-4] */}
+      <header className="relative flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 h-[58px] min-h-[58px] max-h-[58px] flex items-center justify-between shadow-2xs">
         <button
           type="button"
           onClick={onBackToIntro || onBackToHome}
@@ -976,12 +1281,13 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
       <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-28">
         {/* 안내 배너 (신규 등록 시에만 노출, 수정 모드 시에는 이미 등록된 내용이므로 숨김) */}
         {!isEditing && (
-          <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-3.5 flex items-center justify-center gap-2.5 shadow-2xs text-center">
-            <AlertTriangle className="w-5 h-5 text-rose-600 stroke-[2.5] shrink-0" />
-            <div className="text-[16px] font-bold text-rose-600 leading-snug text-center">
-              <p>파란색 글씨는 다정이가 대신 적었어요</p>
-              <p className="mt-0.5">제대로 적었는지 반드시 확인해주세요</p>
-            </div>
+          <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-3.5 text-center shadow-2xs">
+            <p className="text-[16px] font-bold text-rose-600 leading-snug">
+              ⚠ 파란색 글씨는 다정이가 대신 적었어요
+            </p>
+            <p className="text-[16px] font-bold text-rose-600 leading-snug mt-0.5">
+              제대로 적었는지 반드시 확인해주세요
+            </p>
           </div>
         )}
 
@@ -1050,6 +1356,29 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
           </button>
         </div>
 
+        {/* 아침 / 점심 / 저녁 / 자기 전 4대 탭 ([사진으로 등록하기] 진입 시 복용 기간 바로 아래 배치) */}
+        {!isFromDrugSearch && !isEditing && (
+          <div className="grid grid-cols-4 gap-2 pt-1">
+            {SLOT_ORDER.map((slot) => {
+              const isActive = activeSlotTab === slot;
+              return (
+                <button
+                  key={slot}
+                  type="button"
+                  onClick={() => setActiveSlotTab(slot)}
+                  className={`py-3 px-1 rounded-2xl text-[17px] font-black transition active:scale-95 cursor-pointer text-center shadow-2xs ${
+                    isActive
+                      ? 'bg-[#FFD043] border-2 border-[#F5B82E] text-slate-900'
+                      : 'bg-white border-2 border-slate-200 text-slate-800 hover:bg-slate-50'
+                  }`}
+                >
+                  {SLOT_KO[slot]}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* ===================== 약 카드 렌더링 영역 ===================== */}
         {/* 약 검색으로 1개 이상의 약을 등록하는 경우: 각 약별로 카드를 분리하여 표출 */}
         {isFromDrugSearch && !isEditing ? (
@@ -1059,7 +1388,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                 key={card.id}
                 className="bg-white rounded-3xl p-4 sm:p-5 border-2 border-slate-200 shadow-xs space-y-4"
               >
-                {/* 섹션 제목 (약 ① 타이레놀 등) */}
+                {/* 섹션 제목 (약 ① 타이레놀 등) + 우측 닫기 (X) 버튼 */}
                 <div className="flex items-center justify-between">
                   <h2 className="text-[19px] sm:text-[21px] font-black tracking-tight flex items-center gap-2 min-w-0">
                     <span className="text-slate-900 shrink-0">
@@ -1069,15 +1398,15 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                       {card.name.split('(')[0]}
                     </span>
                   </h2>
-                  {drugCards.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteDrugCard(idx)}
-                      className="text-[16px] font-bold text-slate-600 hover:text-rose-600 px-3.5 py-1.5 rounded-2xl hover:bg-rose-50 border-2 border-slate-300 hover:border-rose-400 transition cursor-pointer shrink-0 active:scale-95 shadow-2xs"
-                    >
-                      삭제
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteDrugCard(idx)}
+                    className="p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0 active:scale-95"
+                    title="약 카드 삭제"
+                    aria-label="약 카드 삭제"
+                  >
+                    <X className="w-5 h-5 stroke-[2.5]" />
+                  </button>
                 </div>
 
                 {/* 약 실물 사진 카드 / 식약처 공공데이터 등록 사진 카드 */}
@@ -1232,6 +1561,185 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
               <span>약 추가</span>
             </button>
           </div>
+        ) : !isEditing ? (
+          /* [개발자 C 전담 로직] 사진으로 등록하기: 시간대 탭별 약 카드 목록 */
+          <div className="space-y-4">
+            {(slotCards[activeSlotTab] || []).length === 0 ? (
+              <div className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-dashed border-slate-200 text-center space-y-5">
+                <div className="space-y-1.5">
+                  <p className="text-[17px] font-bold text-slate-400">
+                    {SLOT_KO[activeSlotTab]}에 먹을 약이 없어요
+                  </p>
+                  <p className="text-[15px] font-medium text-slate-400">
+                    없는게 맞는지 확인해주세요
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleAddSlotCard(activeSlotTab)}
+                  className="w-full py-4 rounded-2xl border-2 border-dashed border-amber-300 bg-[#FFFDF5] hover:bg-amber-50/60 text-[#C25E00] font-black text-[17px] flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer shadow-2xs"
+                >
+                  <Plus className="w-5 h-5 stroke-[2.5]" />
+                  <span>약 카드 추가하기</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                {(slotCards[activeSlotTab] || []).map((card, cardIdx) => {
+                  const displayTitle = getPouchDisplayName(card);
+                  const cardImg = card.imageUrl || initialPillPhotoUrl || null;
+                  const isSyrup =
+                    card.kind === 'single' ||
+                    Boolean(card.title && card.title.includes('시럽')) ||
+                    displayTitle.includes('시럽');
+
+                  return (
+                    <section
+                      key={`${card.kind}_${cardIdx}`}
+                      className="bg-white rounded-3xl p-4 sm:p-5 border-2 border-slate-200 shadow-xs space-y-4"
+                    >
+                      {/* 상단: 약 ① 소론도정 외 2개 + 우측 닫기 (X) 버튼 */}
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-[19px] sm:text-[21px] font-black tracking-tight flex items-center gap-2 min-w-0">
+                          <span className="text-slate-900 shrink-0">
+                            약 {CIRCLE_NUMBERS[cardIdx] || `${cardIdx + 1}`}
+                          </span>
+                          <span className="text-sky-600 truncate">
+                            {displayTitle}
+                          </span>
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSlotCard(activeSlotTab, cardIdx)}
+                          className="p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0 active:scale-95"
+                          title="약 카드 삭제"
+                          aria-label="약 카드 삭제"
+                        >
+                          <X className="w-5 h-5 stroke-[2.5]" />
+                        </button>
+                      </div>
+
+                      {/* 실물 사진 카드 */}
+                      <div className="rounded-2xl overflow-hidden border-2 border-slate-200 bg-white shadow-inner flex flex-col items-center justify-center relative">
+                        {cardImg ? (
+                          <div className="w-full max-h-[220px] h-[180px] sm:h-[200px] flex items-center justify-center bg-slate-50 relative p-3">
+                            <img
+                              src={cardImg}
+                              alt="약 실물 사진"
+                              className="max-h-full max-w-full object-contain drop-shadow-md"
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-full h-[120px] flex flex-col items-center justify-center bg-slate-50 text-slate-400 gap-1.5 p-4">
+                            <span className="text-[15px] font-bold text-slate-400">
+                              등록된 사진 없음
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 약봉지 안 알약 목록 (총 N종) - 약포지 형태에만 적용 (시럽제는 알약 목록 및 약 추가 미표출) */}
+                      {!isSyrup && (
+                        <div className="space-y-2.5 pt-1">
+                          <h3 className="text-[16px] sm:text-[17px] font-black text-slate-800">
+                            약봉지 안 알약 목록 (총 {(card.pills || []).length}종)
+                          </h3>
+
+                          <div className="space-y-2">
+                            {(card.pills || []).length === 0 ? (
+                              <div className="py-6 px-4 text-center text-slate-400 font-bold text-[15px] bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200">
+                                등록된 알약이 없습니다. 아래 [약 추가] 버튼으로 알약을 등록해 주세요.
+                              </div>
+                            ) : (
+                              card.pills!.map((pill, pIdx) => (
+                                <div
+                                  key={pill.drugId || pIdx}
+                                  className="flex items-center justify-between gap-2.5 rounded-2xl border-2 border-sky-400 bg-sky-50/40 p-2.5 sm:p-3 transition"
+                                >
+                                  <input
+                                    type="text"
+                                    value={pill.name}
+                                    onChange={(e) =>
+                                      handlePillNameChangeInSlot(
+                                        activeSlotTab,
+                                        cardIdx,
+                                        pIdx,
+                                        e.target.value
+                                      )
+                                    }
+                                    className="flex-1 min-w-0 bg-transparent text-[16px] sm:text-[17px] font-black text-sky-800 focus:outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleRemovePillFromSlotCard(activeSlotTab, cardIdx, pIdx)
+                                    }
+                                    className="shrink-0 px-4 py-2 rounded-2xl border-2 border-slate-300 bg-white hover:bg-rose-50 hover:border-rose-400 hover:text-rose-600 text-slate-700 text-[15px] sm:text-[16px] font-black active:scale-95 transition shadow-2xs cursor-pointer"
+                                  >
+                                    삭제
+                                  </button>
+                                </div>
+                              ))
+                            )}
+                          </div>
+
+                          {/* [+ 약 추가] 버튼 */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOcrAddingPillTarget({ slot: activeSlotTab, cardIndex: cardIdx });
+                              setDrugSearchQuery('');
+                              setDrugSearchResults([]);
+                              setShowAddPillModal(true);
+                            }}
+                            className="w-full py-3.5 rounded-2xl border-2 border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-black text-[17px] flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer shadow-2xs"
+                          >
+                            <Plus className="w-5 h-5 stroke-[2.5]" />
+                            <span>약 추가</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {/* 하단 2열 그리드: [ 식후 30분 ∨ ] [ 1포 ∨ ] */}
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenTimingModalForOcrCard(cardIdx)}
+                          className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 py-3.5 px-2 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
+                        >
+                          <span className="text-[16px] sm:text-[17px] font-black text-sky-600 truncate">
+                            {card.timing || '식후 30분'}
+                          </span>
+                          <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5] shrink-0" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDoseModalForOcrCard(cardIdx)}
+                          className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 py-3.5 px-2 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
+                        >
+                          <span className="text-[17px] sm:text-[18px] font-black text-sky-600">
+                            {card.doseText || '1포'}
+                          </span>
+                          <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5]" />
+                        </button>
+                      </div>
+                    </section>
+                  );
+                })}
+
+                {/* [+ 약 카드 추가하기] 버튼 */}
+                <button
+                  type="button"
+                  onClick={() => handleAddSlotCard(activeSlotTab)}
+                  className="w-full py-4 rounded-2xl border-2 border-dashed border-amber-300 bg-[#FFFDF5] hover:bg-amber-50/60 text-[#C25E00] font-black text-[17px] flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer shadow-2xs"
+                >
+                  <Plus className="w-5 h-5 stroke-[2.5]" />
+                  <span>약 카드 추가하기</span>
+                </button>
+              </>
+            )}
+          </div>
         ) : (
           <>
             {/* ===================== 약 ① 소론도정 외 2개 (처방전/카메라 분석 또는 수정 모드) ===================== */}
@@ -1245,11 +1753,13 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                       isEditing ? 'text-slate-900' : 'text-sky-600'
                     }`}
                   >
-                    {morningPills.length > 1
-                      ? `${morningPills[0]?.name.split('(')[0]} 외 ${
-                          morningPills.length - 1
-                        }개`
-                      : morningPills[0]?.name || '처방약'}
+                    {morningPills.length > 0
+                      ? morningPills.length > 1
+                        ? `${morningPills[0]?.name.split('(')[0]} 외 ${
+                            morningPills.length - 1
+                          }개`
+                        : morningPills[0]?.name
+                      : '등록된 약 없음'}
                   </span>
                 </h2>
               </div>
@@ -1323,84 +1833,90 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
 
                 {/* 알약 목록 (수정 모드: 검정색 글씨 & 회색 테두리, 알약 변경 시 핑크색 강조) */}
                 <div className="space-y-2">
-                  {morningPills.map((pill) => (
-                    <div
-                      key={pill.id}
-                      className={`flex items-center justify-between gap-3 rounded-2xl border-2 p-2.5 sm:p-3 transition ${
-                        isEditing
-                          ? isPillsModified
-                            ? 'bg-rose-50/70 border-rose-400'
-                            : 'bg-white border-slate-300'
-                          : 'bg-sky-50/40 border-sky-400'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                        {pill.imageUrl ? (
-                          <img
-                            src={pill.imageUrl}
-                            alt=""
-                            className={`w-11 h-11 object-contain rounded-xl border bg-white p-0.5 shrink-0 ${
-                              isEditing
-                                ? isPillsModified
-                                  ? 'border-rose-200'
-                                  : 'border-slate-200'
-                                : 'border-sky-200'
-                            }`}
-                          />
-                        ) : (
-                          <div
-                            className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 font-black text-xs ${
-                              isEditing
-                                ? isPillsModified
-                                  ? 'bg-rose-100 text-rose-700'
-                                  : 'bg-slate-100 text-slate-600'
-                                : 'bg-sky-100 text-sky-600'
-                            }`}
-                          >
-                            알약
-                          </div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span
-                              className={`text-[16px] sm:text-[17px] font-black leading-snug break-keep ${
+                  {morningPills.length === 0 ? (
+                    <div className="py-8 px-4 text-center text-slate-400 font-bold text-[15px] bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200">
+                      등록된 알약이 없습니다. 아래 [약 추가] 버튼으로 알약을 등록해 주세요.
+                    </div>
+                  ) : (
+                    morningPills.map((pill) => (
+                      <div
+                        key={pill.id}
+                        className={`flex items-center justify-between gap-3 rounded-2xl border-2 p-2.5 sm:p-3 transition ${
+                          isEditing
+                            ? isPillsModified
+                              ? 'bg-rose-50/70 border-rose-400'
+                              : 'bg-white border-slate-300'
+                            : 'bg-sky-50/40 border-sky-400'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                          {pill.imageUrl ? (
+                            <img
+                              src={pill.imageUrl}
+                              alt=""
+                              className={`w-11 h-11 object-contain rounded-xl border bg-white p-0.5 shrink-0 ${
                                 isEditing
                                   ? isPillsModified
-                                    ? 'text-rose-950'
-                                    : 'text-slate-900'
-                                  : 'text-sky-800'
+                                    ? 'border-rose-200'
+                                    : 'border-slate-200'
+                                  : 'border-sky-200'
+                              }`}
+                            />
+                          ) : (
+                            <div
+                              className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 font-black text-xs ${
+                                isEditing
+                                  ? isPillsModified
+                                    ? 'bg-rose-100 text-rose-700'
+                                    : 'bg-slate-100 text-slate-600'
+                                  : 'bg-sky-100 text-sky-600'
                               }`}
                             >
-                              {pill.name}
-                            </span>
-                            {pill.etcOtcName && (
+                              알약
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span
-                                className={`text-[11px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
-                                  pill.etcOtcName.includes('전문')
-                                    ? 'bg-rose-100 text-rose-700'
-                                    : 'bg-emerald-100 text-emerald-700'
+                                className={`text-[16px] sm:text-[17px] font-black leading-snug break-keep ${
+                                  isEditing
+                                    ? isPillsModified
+                                      ? 'text-rose-950'
+                                      : 'text-slate-900'
+                                    : 'text-sky-800'
                                 }`}
                               >
-                                {pill.etcOtcName}
+                                {pill.name}
                               </span>
+                              {pill.etcOtcName && (
+                                <span
+                                  className={`text-[11px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
+                                    pill.etcOtcName.includes('전문')
+                                      ? 'bg-rose-100 text-rose-700'
+                                      : 'bg-emerald-100 text-emerald-700'
+                                  }`}
+                                >
+                                  {pill.etcOtcName}
+                                </span>
+                              )}
+                            </div>
+                            {pill.entpName && (
+                              <p className="text-[13px] font-medium text-slate-500 truncate mt-0.5">
+                                {pill.entpName}
+                              </p>
                             )}
                           </div>
-                          {pill.entpName && (
-                            <p className="text-[13px] font-medium text-slate-500 truncate mt-0.5">
-                              {pill.entpName}
-                            </p>
-                          )}
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePill(pill.id)}
+                          className="flex-shrink-0 px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl border-2 border-slate-300 bg-white hover:bg-rose-50 hover:border-rose-400 hover:text-rose-600 text-slate-700 text-[16px] sm:text-[17px] font-black active:scale-95 transition min-w-[70px] text-center shadow-2xs cursor-pointer"
+                        >
+                          삭제
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDeletePill(pill.id)}
-                        className="flex-shrink-0 px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl border-2 border-slate-300 bg-white hover:bg-rose-50 hover:border-rose-400 hover:text-rose-600 text-slate-700 text-[16px] sm:text-[17px] font-black active:scale-95 transition min-w-[70px] text-center shadow-2xs cursor-pointer"
-                      >
-                        삭제
-                      </button>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
 
                 {/* 식약처 성분별 1일 최대투여량 안전 알림 */}
@@ -1553,57 +2069,6 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                 </button>
               </div>
             </section>
-
-            {/* ===================== 약 ② 시네츄라시럽 (처방전/카메라 분석일 때만) ===================== */}
-            {!isFromDrugSearch && (
-              <section className="bg-white rounded-3xl p-4 sm:p-5 border-2 border-slate-200 shadow-xs space-y-4">
-                {/* 섹션 제목 ('약 ②'는 검정색, '시네츄라시럽'은 파란색) */}
-                <div className="flex items-center justify-between">
-                  <h2 className="text-[19px] sm:text-[21px] font-black tracking-tight flex items-center gap-2">
-                    <span className="text-slate-900">약 ②</span>
-                    <span className="text-sky-600">시네츄라시럽</span>
-                  </h2>
-                  <span className="text-[15px] font-black text-sky-800 bg-sky-100 px-3 py-1 rounded-xl">
-                    시럽제
-                  </span>
-                </div>
-
-                {/* 시럽 실물 사진 카드 */}
-                <div className="rounded-2xl overflow-hidden border-2 border-slate-200 bg-white shadow-inner flex flex-col items-center justify-center relative">
-                  <div className="w-full h-[120px] flex flex-col items-center justify-center bg-slate-50 text-slate-400 gap-1.5 p-4">
-                    <span className="text-[15px] font-bold text-slate-400">
-                      등록된 사진 없음
-                    </span>
-                  </div>
-                </div>
-
-                {/* 복용 방법 및 투약량 선택 박스 (나란히 2개) */}
-                <div className="grid grid-cols-2 gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setTimingModalTarget('syrup')}
-                    className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 p-3.5 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
-                  >
-                    <span className="text-[18px] sm:text-[19px] font-black text-slate-900">
-                      {syrupTiming}
-                    </span>
-                    <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5]" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDoseModalTarget('syrup')}
-                    className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 p-3.5 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
-                  >
-                    <span className="text-[18px] sm:text-[19px] font-black text-slate-900">
-                      {syrupDoseCount}
-                      {syrupDoseUnit}
-                    </span>
-                    <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5]" />
-                  </button>
-                </div>
-              </section>
-            )}
           </>
         )}
       </div>
@@ -1835,7 +2300,9 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                 (timing) => {
                   const currentSelected =
                     typeof timingModalTarget === 'object' && timingModalTarget !== null
-                      ? drugCards[timingModalTarget.cardIndex]?.timing
+                      ? timingModalTarget.type === 'ocrCard'
+                        ? slotCards[timingModalTarget.slot]?.[timingModalTarget.cardIndex]?.timing || '식후 30분'
+                        : drugCards[timingModalTarget.cardIndex]?.timing
                       : timingModalTarget === 'morning'
                       ? morningTiming
                       : syrupTiming;
@@ -1846,10 +2313,21 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                       type="button"
                       onClick={() => {
                         if (typeof timingModalTarget === 'object' && timingModalTarget !== null) {
-                          const idx = timingModalTarget.cardIndex;
-                          setDrugCards((prev) =>
-                            prev.map((c, i) => (i === idx ? { ...c, timing } : c))
-                          );
+                          if (timingModalTarget.type === 'ocrCard') {
+                            const { slot, cardIndex } = timingModalTarget;
+                            setSlotCards((prev) => {
+                              const nextSlot = [...(prev[slot] || [])];
+                              if (nextSlot[cardIndex]) {
+                                nextSlot[cardIndex] = { ...nextSlot[cardIndex], timing };
+                              }
+                              return { ...prev, [slot]: nextSlot };
+                            });
+                          } else {
+                            const idx = timingModalTarget.cardIndex;
+                            setDrugCards((prev) =>
+                              prev.map((c, i) => (i === idx ? { ...c, timing } : c))
+                            );
+                          }
                         } else if (timingModalTarget === 'morning') {
                           setMorningTiming(timing);
                         } else {
@@ -1904,7 +2382,11 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                 {(['포', '정'] as DoseUnit[]).map((unit) => {
                   const currentUnit =
                     typeof doseModalTarget === 'object' && doseModalTarget !== null
-                      ? drugCards[doseModalTarget.cardIndex]?.doseUnit
+                      ? doseModalTarget.type === 'ocrCard'
+                        ? (slotCards[doseModalTarget.slot]?.[doseModalTarget.cardIndex]?.doseText || '1포').includes('정')
+                          ? '정'
+                          : '포'
+                        : drugCards[doseModalTarget.cardIndex]?.doseUnit
                       : doseModalTarget === 'morning'
                       ? morningDoseUnit
                       : syrupDoseUnit;
@@ -1915,10 +2397,23 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                       type="button"
                       onClick={() => {
                         if (typeof doseModalTarget === 'object' && doseModalTarget !== null) {
-                          const idx = doseModalTarget.cardIndex;
-                          setDrugCards((prev) =>
-                            prev.map((c, i) => (i === idx ? { ...c, doseUnit: unit } : c))
-                          );
+                          if (doseModalTarget.type === 'ocrCard') {
+                            const { slot, cardIndex } = doseModalTarget;
+                            setSlotCards((prev) => {
+                              const nextSlot = [...(prev[slot] || [])];
+                              if (nextSlot[cardIndex]) {
+                                const currentText = nextSlot[cardIndex].doseText || '1포';
+                                const num = currentText.match(/\d+/)?.[0] || '1';
+                                nextSlot[cardIndex] = { ...nextSlot[cardIndex], doseText: `${num}${unit}` };
+                              }
+                              return { ...prev, [slot]: nextSlot };
+                            });
+                          } else {
+                            const idx = doseModalTarget.cardIndex;
+                            setDrugCards((prev) =>
+                              prev.map((c, i) => (i === idx ? { ...c, doseUnit: unit } : c))
+                            );
+                          }
                         } else if (doseModalTarget === 'morning') {
                           setMorningDoseUnit(unit);
                         } else {
@@ -1948,12 +2443,26 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                   type="button"
                   onClick={() => {
                     if (typeof doseModalTarget === 'object' && doseModalTarget !== null) {
-                      const idx = doseModalTarget.cardIndex;
-                      setDrugCards((prev) =>
-                        prev.map((c, i) =>
-                          i === idx ? { ...c, doseCount: Math.max(1, c.doseCount - 1) } : c
-                        )
-                      );
+                      if (doseModalTarget.type === 'ocrCard') {
+                        const { slot, cardIndex } = doseModalTarget;
+                        setSlotCards((prev) => {
+                          const nextSlot = [...(prev[slot] || [])];
+                          if (nextSlot[cardIndex]) {
+                            const currentText = nextSlot[cardIndex].doseText || '1포';
+                            const num = Math.max(1, (parseInt(currentText.match(/\d+/)?.[0] || '1', 10)) - 1);
+                            const unit = currentText.includes('정') ? '정' : '포';
+                            nextSlot[cardIndex] = { ...nextSlot[cardIndex], doseText: `${num}${unit}` };
+                          }
+                          return { ...prev, [slot]: nextSlot };
+                        });
+                      } else {
+                        const idx = doseModalTarget.cardIndex;
+                        setDrugCards((prev) =>
+                          prev.map((c, i) =>
+                            i === idx ? { ...c, doseCount: Math.max(1, c.doseCount - 1) } : c
+                          )
+                        );
+                      }
                     } else if (doseModalTarget === 'morning') {
                       setMorningDoseCount((c) => Math.max(1, c - 1));
                     } else {
@@ -1966,13 +2475,19 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                 </button>
                 <div className="flex-1 text-center font-black text-[24px] text-sky-600">
                   {typeof doseModalTarget === 'object' && doseModalTarget !== null
-                    ? drugCards[doseModalTarget.cardIndex]?.doseCount
+                    ? doseModalTarget.type === 'ocrCard'
+                      ? (slotCards[doseModalTarget.slot]?.[doseModalTarget.cardIndex]?.doseText || '1포').match(/\d+/)?.[0] || '1'
+                      : drugCards[doseModalTarget.cardIndex]?.doseCount
                     : doseModalTarget === 'morning'
                     ? morningDoseCount
                     : syrupDoseCount}
                   <span className="text-[19px] text-slate-700 ml-1">
                     {typeof doseModalTarget === 'object' && doseModalTarget !== null
-                      ? drugCards[doseModalTarget.cardIndex]?.doseUnit
+                      ? doseModalTarget.type === 'ocrCard'
+                        ? (slotCards[doseModalTarget.slot]?.[doseModalTarget.cardIndex]?.doseText || '1포').includes('정')
+                          ? '정'
+                          : '포'
+                        : drugCards[doseModalTarget.cardIndex]?.doseUnit
                       : doseModalTarget === 'morning'
                       ? morningDoseUnit
                       : syrupDoseUnit}
@@ -1982,10 +2497,24 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                   type="button"
                   onClick={() => {
                     if (typeof doseModalTarget === 'object' && doseModalTarget !== null) {
-                      const idx = doseModalTarget.cardIndex;
-                      setDrugCards((prev) =>
-                        prev.map((c, i) => (i === idx ? { ...c, doseCount: c.doseCount + 1 } : c))
-                      );
+                      if (doseModalTarget.type === 'ocrCard') {
+                        const { slot, cardIndex } = doseModalTarget;
+                        setSlotCards((prev) => {
+                          const nextSlot = [...(prev[slot] || [])];
+                          if (nextSlot[cardIndex]) {
+                            const currentText = nextSlot[cardIndex].doseText || '1포';
+                            const num = (parseInt(currentText.match(/\d+/)?.[0] || '1', 10)) + 1;
+                            const unit = currentText.includes('정') ? '정' : '포';
+                            nextSlot[cardIndex] = { ...nextSlot[cardIndex], doseText: `${num}${unit}` };
+                          }
+                          return { ...prev, [slot]: nextSlot };
+                        });
+                      } else {
+                        const idx = doseModalTarget.cardIndex;
+                        setDrugCards((prev) =>
+                          prev.map((c, i) => (i === idx ? { ...c, doseCount: c.doseCount + 1 } : c))
+                        );
+                      }
                     } else if (doseModalTarget === 'morning') {
                       setMorningDoseCount((c) => c + 1);
                     } else {
