@@ -6,6 +6,7 @@ import {
 } from '../../store/dajeongStore';
 import { TodayMedicineDashboard } from './TodayMedicineDashboard';
 import { WeeklyHospitalDashboard } from './WeeklyHospitalDashboard';
+import { SafeReportCard } from '../../components/SafeReport';
 import { UserPlus, X, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react';
 import { subscribeSeniorBatteryStatus, SeniorBatteryStatus } from '../../services/batteryService';
 
@@ -300,6 +301,11 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
               onOpenHospitalDetail={onOpenHospitalDetail}
               isSeniorView={false}
             />
+          </section>
+
+          {/* 안심리포트 대시보드 (복약 캘린더 히트맵) */}
+          <section>
+            <SafeReportCard useMock />
           </section>
         </>
       )}
