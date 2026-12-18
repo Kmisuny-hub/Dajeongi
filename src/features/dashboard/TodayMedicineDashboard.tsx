@@ -7,7 +7,9 @@ export interface SeniorDashboardInfo {
   name: string;
   age?: number;
   batteryLevel: number;
-  lastActiveTime: string;
+  isCharging?: boolean;
+  lastActiveTime?: string;
+  lastCheckedTime?: string;
 }
 
 interface TodayMedicineDashboardProps {
@@ -98,7 +100,7 @@ export const TodayMedicineDashboard: React.FC<TodayMedicineDashboardProps> = ({
                 ? '👴'
                 : '👵'}
             </div>
-            <div>
+            <div className="flex-1">
               <div className="flex items-center gap-1.5">
                 <h4 className="text-[22px] sm:text-[24px] font-black text-slate-900 leading-tight">
                   {seniorInfo.name}
@@ -108,10 +110,46 @@ export const TodayMedicineDashboard: React.FC<TodayMedicineDashboardProps> = ({
                     ({seniorInfo.age}세)
                   </span>
                 )}
+                {seniorInfo.batteryLevel < 20 && (
+                  <span className="ml-1 px-2 py-0.5 rounded-full text-xs font-black bg-rose-100 text-rose-700 animate-pulse">
+                    배터리 부족
+                  </span>
+                )}
               </div>
-              <p className="text-[14px] sm:text-[15px] font-bold text-slate-600 mt-1">
-                베터리 {seniorInfo.batteryLevel}% · {seniorInfo.lastActiveTime}
-              </p>
+              {/* TO BE: 배터리 85%     마지막 활동 : 20분전 (번개 아이콘 삭제 적용) */}
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-1.5 text-[16px] sm:text-[18px] font-black">
+                <div className="flex items-center gap-1">
+                  <span className="text-slate-600 font-bold">배터리</span>
+                  <span
+                    className={`${
+                      seniorInfo.batteryLevel < 20
+                        ? 'text-rose-600 font-black'
+                        : 'text-slate-900 font-black'
+                    }`}
+                  >
+                    {seniorInfo.batteryLevel}%
+                  </span>
+                </div>
+                <div className="text-slate-800 font-black">
+                  마지막 활동 :{' '}
+                  <span className="text-slate-900 font-black">
+                    {(() => {
+                      let t =
+                        seniorInfo.lastCheckedTime ||
+                        seniorInfo.lastActiveTime ||
+                        '20분전';
+                      t = t
+                        .replace(/마지막\s*(확인|활동)\s*:?\s*/g, '')
+                        .replace(/확인/g, '')
+                        .replace(/활동/g, '')
+                        .replace(/\s+전/g, '전')
+                        .trim();
+                      if (!t) t = '20분전';
+                      return t;
+                    })()}
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         )}

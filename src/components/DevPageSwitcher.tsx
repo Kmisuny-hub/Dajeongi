@@ -5,6 +5,8 @@ import {
   ShieldCheck,
   ShieldAlert,
 } from 'lucide-react';
+import { useDajeongStore } from '../store/dajeongStore';
+import { sendSeniorBatteryStatus } from '../services/batteryService';
 
 export interface DevPageSwitcherProps {
   currentRole?: 'SENIOR' | 'GUARDIAN';
@@ -14,7 +16,7 @@ export interface DevPageSwitcherProps {
   onTriggerAlarmWithTimer: (timers: { first: number; second: number; third: number }) => void;
   onClearAllTimers: () => void;
   isAlarmOpen?: boolean;
-  onTriggerPushBanner?: () => void;
+  onTriggerPushBanner?: (title?: string, body?: string) => void;
   alarmMode?: 'queue' | 'single';
   onOpenAlarmModal?: (mode: 'queue' | 'single') => void;
 }
@@ -120,6 +122,8 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
   const [pushPermission, setPushPermission] = useState<NotificationPermission>('default');
   const panelRef = useRef<HTMLDivElement>(null);
 
+  const { senior } = useDajeongStore();
+
   // 푸시 알림 권한 상태 초기화
   useEffect(() => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
@@ -184,7 +188,7 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
   };
 
   // 시스템 네이티브 푸시 발송
-  const sendNativePush = (title: string, body: string) => {
+  const sendNativePush = (title: string, body: string, targetScreen: 'home' | 'alarm' = 'alarm') => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
       alert('이 브라우저는 웹 알림을 지원하지 않아요.');
       return;
@@ -194,10 +198,19 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
       return;
     }
     try {
-      new Notification(title, {
+      const n = new Notification(title, {
         body,
         icon: '/static/images/dajeongi_character.png',
       });
+      n.onclick = () => {
+        window.focus();
+        window.dispatchEvent(
+          new CustomEvent('dajeong_push_click', {
+            detail: { target: targetScreen },
+          })
+        );
+        n.close();
+      };
     } catch (e) {
       console.error('푸시 알림 발송 오류:', e);
     }
@@ -212,6 +225,39 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
     setTimeout(() => {
       setIsPushPending(false);
     }, 3200);
+  };
+
+  // 배터리 잔량 20% 미만일 때 자녀 대상 푸시 발송 트리거
+  const handleTriggerLowBatteryPush = () => {
+    const seniorName = senior?.name || '어르신';
+    const targetSeniorId = senior?.id || 'senior_01';
+    const lowLevel = 18;
+
+    // 배터리 상태 18%로 업데이트 및 리스너 전파
+    sendSeniorBatteryStatus(targetSeniorId, lowLevel, false);
+
+    // [로직 적용] 배터리 20% 미만 시 발송되는 푸시는 자녀(보호자)에게만 발송되며, 시니어에게는 발송되지 않음
+    if (currentRole === 'SENIOR') {
+      alert(
+        '배터리 20% 미만 푸시는 자녀(보호자)에게만 발송되며, 시니어 화면에는 발송되지 않습니다.\n(배터리 18% 상태 동기화 완료)'
+      );
+      return;
+    }
+
+    const title = '🚨 [다정이] 부모님 배터리 부족 알림';
+    const body = `[${seniorName}] 어르신의 휴대폰 배터리가 ${lowLevel}%입니다. 충전을 확인해 주세요!`;
+
+    // 시스템 네이티브 푸시 발송 (클릭 시 홈화면 이동 타겟 지정)
+    sendNativePush(title, body, 'home');
+
+    // 가상 인앱 푸시 배너 발송 (iOS / 브라우저 공통 테스트)
+    if (onTriggerPushBanner) {
+      setIsPushPending(true);
+      onTriggerPushBanner(title, body);
+      setTimeout(() => {
+        setIsPushPending(false);
+      }, 3200);
+    }
   };
 
   return (
@@ -275,24 +321,24 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
               <span className="text-[9px] opacity-70 font-mono ml-1 flex-shrink-0">HOME</span>
             </button>
 
-            {/* 2. 인증 및 회원가입 (SIGNUP) */}
+            {/* 2. 온보딩 스플래시 (SPLASH) */}
             <button
               type="button"
               onClick={() => {
-                onNavigate('SIGNUP');
+                onNavigate('SPLASH');
                 setIsOpen(false);
               }}
               className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-left text-[11px] font-bold transition cursor-pointer ${
-                currentView === 'SIGNUP'
+                currentView === 'SPLASH'
                   ? 'bg-orange-500 text-white shadow-sm'
                   : 'bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-800'
               }`}
             >
               <div className="flex items-center gap-1.5 truncate">
-                <span className="text-sm leading-none">📝</span>
-                <span className="truncate">인증 및 회원가입 (SIGNUP)</span>
+                <span className="text-sm leading-none">✨</span>
+                <span className="truncate">온보딩 스플래시 (SPLASH)</span>
               </div>
-              <span className="text-[9px] opacity-70 font-mono ml-1 flex-shrink-0">SIGNUP</span>
+              <span className="text-[9px] opacity-70 font-mono ml-1 flex-shrink-0">SPLASH</span>
             </button>
 
             {/* 3. 로그인 및 시작 (LOGIN) */}
@@ -310,9 +356,29 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
             >
               <div className="flex items-center gap-1.5 truncate">
                 <span className="text-sm leading-none">🔑</span>
-                <span className="truncate">로그인 및 시작 (LOGIN)</span>
+                <span className="truncate">무암호 로그인 (LOGIN)</span>
               </div>
               <span className="text-[9px] opacity-70 font-mono ml-1 flex-shrink-0">LOGIN</span>
+            </button>
+
+            {/* 4. 인증 및 회원가입 (SIGNUP) */}
+            <button
+              type="button"
+              onClick={() => {
+                onNavigate('SIGNUP');
+                setIsOpen(false);
+              }}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-left text-[11px] font-bold transition cursor-pointer ${
+                currentView === 'SIGNUP'
+                  ? 'bg-orange-500 text-white shadow-sm'
+                  : 'bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-800'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 truncate">
+                <span className="text-sm leading-none">📝</span>
+                <span className="truncate">인증 및 회원가입 (SIGNUP)</span>
+              </div>
+              <span className="text-[9px] opacity-70 font-mono ml-1 flex-shrink-0">SIGNUP</span>
             </button>
 
             {/* 4. 병원 안내문 등록 (REGISTER_HOSPITAL) */}
@@ -493,16 +559,16 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
           {/* 2. 하단 시스템 푸시 알림 가상 존 */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between px-0.5">
-              <span className="text-[10px] font-bold text-slate-400">시스템 푸시 발송 존</span>
-              <div className="flex items-center gap-1 text-[9px]">
+              <span className="text-xs font-bold text-slate-300">시스템 푸시 발송 존</span>
+              <div className="flex items-center gap-1 text-[11px]">
                 {pushPermission === 'granted' ? (
                   <span className="flex items-center gap-0.5 text-emerald-400 font-bold">
-                    <ShieldCheck className="w-3 h-3" />
+                    <ShieldCheck className="w-3.5 h-3.5" />
                     허용됨
                   </span>
                 ) : (
                   <span className="flex items-center gap-0.5 text-slate-400">
-                    <ShieldAlert className="w-3 h-3" />
+                    <ShieldAlert className="w-3.5 h-3.5" />
                     {pushPermission === 'denied' ? '차단됨' : '미설정'}
                   </span>
                 )}
@@ -514,7 +580,7 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
               <button
                 type="button"
                 onClick={handleRequestPushPermission}
-                className="w-full flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[10.5px] border border-slate-700 transition cursor-pointer"
+                className="w-full flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700 transition cursor-pointer"
               >
                 <span>🔔 푸시 권한 요청</span>
               </button>
@@ -529,9 +595,9 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
                   '약 드실 시간이에요!'
                 )
               }
-              className="w-full flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-orange-400 font-bold text-[10.5px] border border-slate-800 transition cursor-pointer active:scale-98"
+              className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-orange-400 font-bold text-xs border border-slate-800 transition cursor-pointer active:scale-98"
             >
-              <Send className="w-2.5 h-2.5" />
+              <Send className="w-3 h-3" />
               <span>최초 복약 푸시 발송 (정시)</span>
             </button>
 
@@ -544,10 +610,20 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
                   '약 드셨나 기다리고 있어요~'
                 )
               }
-              className="w-full flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-[10.5px] border border-slate-800 transition cursor-pointer active:scale-98"
+              className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-xs border border-slate-800 transition cursor-pointer active:scale-98"
             >
-              <Send className="w-2.5 h-2.5" />
+              <Send className="w-3 h-3" />
               <span>1회 리알람 푸시 발송</span>
+            </button>
+
+            {/* 배터리 잔량 20% 미만 시 푸시 발송 버튼 */}
+            <button
+              type="button"
+              onClick={handleTriggerLowBatteryPush}
+              className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 font-bold text-xs border border-rose-800/70 transition cursor-pointer active:scale-98"
+            >
+              <span className="text-sm">🪫</span>
+              <span>배터리 20% 미만 푸시 발송 (18%)</span>
             </button>
 
             {/* iOS 사파리 대응 가상 인앱 푸시 배너 테스트 (3초 뒤 출현) */}
@@ -555,19 +631,19 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
               type="button"
               onClick={handleTriggerPushTest}
               disabled={isPushPending}
-              className={`w-full flex items-center justify-between py-1.5 px-2.5 rounded-xl font-bold text-[10.5px] border transition cursor-pointer active:scale-98 ${
+              className={`w-full flex items-center justify-between py-2 px-2.5 rounded-xl font-bold text-xs border transition cursor-pointer active:scale-98 ${
                 isPushPending
                   ? 'bg-amber-950/80 border-amber-700/80 text-amber-300'
                   : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-800 hover:border-slate-700'
               }`}
             >
               <div className="flex items-center gap-1.5 truncate">
-                <span className="text-sm leading-none">📱</span>
+                <span className="text-base leading-none">📱</span>
                 <span className="truncate">
                   {isPushPending ? '3초 뒤 푸시가 도착해요' : '가상 푸시 도착 테스트'}
                 </span>
               </div>
-              <span className="text-[9px] bg-black/30 px-1.5 py-0.5 rounded font-mono ml-1 flex-shrink-0 text-slate-300">
+              <span className="text-[11px] bg-black/30 px-1.5 py-0.5 rounded font-mono ml-1 flex-shrink-0 text-slate-300">
                 {isPushPending ? '대기중' : '3초 뒤'}
               </span>
             </button>

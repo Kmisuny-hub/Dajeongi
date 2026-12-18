@@ -21,7 +21,7 @@ export const InAppPushBanner: React.FC<InAppPushBannerProps> = ({
   onBannerClick,
   title = '[복약 알림] 어머님 복용 알림 시간',
   body = '약 드실 시간이에요! 터치하여 확인해 주세요.',
-  autoCloseMs = 5000,
+  autoCloseMs = 3000,
 }) => {
   const timerRef = useRef<number | null>(null);
 
@@ -87,18 +87,18 @@ export const InAppPushBanner: React.FC<InAppPushBannerProps> = ({
       {/* 상단 앱 정보 및 시간 */}
       <div className="flex items-center justify-between pb-1.5">
         <div className="flex items-center gap-1.5">
-          <span className="flex items-center justify-center w-5 h-5 rounded-md bg-orange-500 text-white text-xs">
+          <span className="flex items-center justify-center w-6 h-6 rounded-md bg-orange-500 text-white text-sm">
             💊
           </span>
-          <span className="text-xs font-bold text-slate-200 tracking-tight">다정이</span>
+          <span className="text-sm font-bold text-slate-200 tracking-tight">다정이</span>
         </div>
-        <span className="text-[11px] text-slate-400 font-medium">지금</span>
+        <span className="text-xs text-slate-400 font-medium">지금</span>
       </div>
 
       {/* 푸시 본문 */}
-      <div className="space-y-0.5">
-        <h4 className="text-[13px] font-black text-white leading-snug">{title}</h4>
-        <p className="text-xs text-slate-300 leading-normal">{body}</p>
+      <div className="space-y-1">
+        <h4 className="text-[15px] font-black text-white leading-snug">{title}</h4>
+        <p className="text-sm text-slate-300 leading-normal">{body}</p>
       </div>
 
       {/* 하단 제스처 인디케이터 바 */}

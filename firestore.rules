@@ -1,0 +1,70 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // [보안 규칙 헬퍼 함수]
+    // =========================================================================
+    
+    // 로그인된 사용자인지 확인
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // 시니어 본인인지 확인
+    function isSeniorSelf(seniorId) {
+      return isAuthenticated() && request.auth.uid == seniorId;
+    }
+
+    // 해당 시니어에게 매핑/연결된 보호자인지 확인
+    // 1. seniors/{seniorId}/guardians 서브컬렉션에 보호자 uid 문서가 존재하거나
+    // 2. seniors/{seniorId} 문서의 guardianList 배열에 보호자 uid가 등록되어 있거나
+    // 3. users/{guardianUid}/seniors 매핑에 등록되어 있는 경우
+    function isConnectedGuardian(seniorId) {
+      return isAuthenticated() && (
+        exists(/databases/$(database)/documents/seniors/$(seniorId)/guardians/$(request.auth.uid)) ||
+        (
+          exists(/databases/$(database)/documents/seniors/$(seniorId)) &&
+          get(/databases/$(database)/documents/seniors/$(seniorId)).data.guardianList.hasAny([{'id': request.auth.uid}])
+        ) ||
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)/seniors/$(seniorId))
+      );
+    }
+
+    // =========================================================================
+    // [시니어 status 문서 접근 제어 규칙]
+    // - 요구사항: 연결된 보호자만 해당 시니어의 status를 읽을 수 있게 제한
+    // - 시니어 본인은 자신의 status 읽기/쓰기 가능
+    // - 연결된 보호자는 status 읽기만 가능
+    // =========================================================================
+    match /seniors/{seniorId}/status/{statusId} {
+      // 연결된 보호자 또는 시니어 본인만 읽기 가능
+      allow read: if isSeniorSelf(seniorId) || isConnectedGuardian(seniorId);
+
+      // 시니어 디바이스 본인만 배터리/상태 정보를 쓰기(생성/수정) 가능
+      allow create, update: if isSeniorSelf(seniorId);
+
+      // status 삭제는 불허
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // [시니어 프로필 문서 기본 규칙]
+    // =========================================================================
+    match /seniors/{seniorId} {
+      allow read: if isSeniorSelf(seniorId) || isConnectedGuardian(seniorId);
+      allow write: if isSeniorSelf(seniorId) || isConnectedGuardian(seniorId);
+
+      // 보호자 매핑 목록 서브컬렉션
+      match /guardians/{guardianId} {
+        allow read: if isSeniorSelf(seniorId) || isAuthenticated();
+        allow write: if isSeniorSelf(seniorId) || request.auth.uid == guardianId;
+      }
+    }
+
+    // 사용자 정보 문서
+    match /users/{userId} {
+      allow read, write: if isAuthenticated() && request.auth.uid == userId;
+    }
+  }
+}

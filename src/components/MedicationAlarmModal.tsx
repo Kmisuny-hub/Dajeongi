@@ -186,7 +186,7 @@ const CHARACTER_IMAGE_URL = '/static/images/dajeongi_character.png';
 export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
   isOpen,
   onClose,
-  userName = '박할매',
+  userName,
   step: externalStep = 0,
   onStepChange,
   boxes,
@@ -326,7 +326,7 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
     ? userName.endsWith('님')
       ? userName
       : `${userName}님`
-    : '박할매님';
+    : '어르신';
 
   const getStepMessage = () => {
     switch (currentStep) {

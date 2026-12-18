@@ -17,10 +17,10 @@ import { normalizeNoticeImage } from './imageProcessor';
  * Gemini 모델 후보 (최신 flash 모델 우선)
  */
 const MODEL_CANDIDATES = [
-  'gemini-2.5-flash',
-  'gemini-1.5-flash',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
   'gemini-flash-latest',
-  'gemini-2.0-flash',
+  'gemini-pro-latest',
 ];
 
 /**
@@ -28,7 +28,13 @@ const MODEL_CANDIDATES = [
  */
 function getApiKey(): string {
   const env = (import.meta as unknown as { env: Record<string, string> }).env || {};
-  return (env.VITE_GEMINI_API_KEY || env.GEMINI_API_KEY || '').trim();
+  let key = (env.VITE_GEMINI_API_KEY || env.GEMINI_API_KEY || '').trim();
+  // @ts-ignore
+  if (!key && typeof __GEMINI_API_KEY__ !== 'undefined' && __GEMINI_API_KEY__) {
+    // @ts-ignore
+    key = __GEMINI_API_KEY__;
+  }
+  return key;
 }
 
 /**

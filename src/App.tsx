@@ -21,9 +21,11 @@ import { ClinicNoticeView } from './components/ClinicNotice/ClinicNoticeView';
 import { Settings, SETTINGS_ROUTE } from './features/settings/Settings';
 import { Signup } from './features/auth/Signup';
 import { Splash } from './features/auth/Splash';
+import { Login } from './features/auth/Login';
 import { DevPageSwitcher } from './components/DevPageSwitcher';
 import { MedicationAlarmModal } from './components/MedicationAlarmModal';
 import { InAppPushBanner } from './components/InAppPushBanner';
+import { initSeniorBatteryMonitor } from './services/batteryService';
 
 export type AppScreen =
   | 'home'
@@ -34,10 +36,11 @@ export type AppScreen =
   | 'register_hospital'
   | 'settings'
   | 'splash'
-  | 'signup';
+  | 'signup'
+  | 'login';
 
 export const App: React.FC = () => {
-  const { role, setRole } = useDajeongStore();
+  const { role, setRole, senior } = useDajeongStore();
   const [editingMedicine, setEditingMedicine] = useState<MedicineItem | null>(null);
   const [selectedDrugsForRegister, setSelectedDrugsForRegister] = useState<DrugItem[]>([]);
 
@@ -48,6 +51,9 @@ export const App: React.FC = () => {
       const pathname = window.location.pathname;
       if (pathname.includes('/signup') || searchParams.has('code')) {
         return 'signup';
+      }
+      if (pathname.includes('/login')) {
+        return 'login';
       }
       if (pathname.includes('/splash')) {
         return 'splash';
@@ -66,6 +72,7 @@ export const App: React.FC = () => {
             'settings',
             'splash',
             'signup',
+            'login',
           ].includes(saved)
         ) {
           return saved as AppScreen;
@@ -76,6 +83,14 @@ export const App: React.FC = () => {
     }
     return 'home';
   });
+
+  // 시니어 디바이스 배터리 실시간 감지 및 전송 모니터 (포어그라운드 배터리 변화 및 15분 주기 전송)
+  useEffect(() => {
+    if (role === 'SENIOR' && senior?.id) {
+      const cleanup = initSeniorBatteryMonitor(senior.id);
+      return cleanup;
+    }
+  }, [role, senior?.id]);
 
   const [selectedSlot, setSelectedSlot] = useState<MedicineTimeSlot>(() => {
     try {
@@ -103,23 +118,122 @@ export const App: React.FC = () => {
   const [isPushBannerOpen, setIsPushBannerOpen] = useState(false);
   const pushBannerTimerRef = useRef<number | null>(null);
 
-  // 3초 뒤 상단 가상 인앱 푸시 배너 출현 스케줄링
-  const handleTriggerPushBanner = () => {
+  // 현재 사용자 역할(role) 최신값 참조용 ref (이벤트 리스너 클로저 대응)
+  const roleRef = useRef(role);
+  useEffect(() => {
+    roleRef.current = role;
+  }, [role]);
+
+  // 배터리 관련 푸시 알림인지 판별하는 헬퍼 함수
+  const isBatteryPushNotification = (title?: string, body?: string) => {
+    const t = title || '';
+    const b = body || '';
+    return (
+      t.includes('배터리') ||
+      b.includes('배터리') ||
+      t.includes('저전력') ||
+      b.includes('충전')
+    );
+  };
+
+  const [pushBannerData, setPushBannerData] = useState<{ title: string; body: string }>({
+    title: '[복약 알림] 어머님 복용 알림 시간',
+    body: '약 드실 시간이에요! 터치하여 확인해 주세요.',
+  });
+
+  // 3초 뒤 상단 가상 인앱 푸시 배너 출현 스케줄링 (커스텀 제목 및 내용 지원)
+  const handleTriggerPushBanner = (title?: string, body?: string) => {
+    // 배터리 20% 미만 푸시는 자녀(보호자)에게만 발송되며, 시니어에게는 발송되지 않음
+    if (isBatteryPushNotification(title, body) && roleRef.current === 'SENIOR') {
+      console.log('[Push] 배터리 부족 알림은 자녀(보호자)에게만 발송되며 시니어에게는 발송되지 않습니다.');
+      return;
+    }
+
+    if (title && body) {
+      setPushBannerData({ title, body });
+    } else {
+      setPushBannerData({
+        title: '[복약 알림] 어머님 복용 알림 시간',
+        body: '약 드실 시간이에요! 터치하여 확인해 주세요.',
+      });
+    }
+
     if (pushBannerTimerRef.current) {
       window.clearTimeout(pushBannerTimerRef.current);
     }
     pushBannerTimerRef.current = window.setTimeout(() => {
       setIsPushBannerOpen(true);
-    }, 3000);
+    }, 2000);
   };
 
-  // 상단 가상 푸시 배너 클릭 시: 배너 닫기 및 전체화면 복약 알람 모달 즉시 오픈
+  // 상단 가상 푸시 배너 클릭 시:
+  // 1. 배터리 저전력 푸시 -> 누르고 들어오면 홈화면으로 이동
+  // 2. 복약 알림 -> 누르고 들어오면 현재와 같은 알람 화면 유지
   const handlePushBannerClick = () => {
     setIsPushBannerOpen(false);
     clearAllTimers();
-    setAlarmStep(0);
-    setIsAlarmOpen(true);
+
+    const currentTitle = pushBannerData.title || '';
+    const currentBody = pushBannerData.body || '';
+    const isBatteryPush =
+      currentTitle.includes('배터리') ||
+      currentBody.includes('배터리') ||
+      currentTitle.includes('저전력') ||
+      currentBody.includes('충전');
+
+    if (isBatteryPush) {
+      // 배터리 저전력 푸시: 홈화면으로 이동
+      handleGoHome();
+    } else {
+      // 복약 알림 푸시: 현재와 같은 전체화면 알람 모달 오픈
+      setAlarmStep(0);
+      setIsAlarmOpen(true);
+    }
   };
+
+  // 브라우저 시스템 네이티브 푸시(Notification) 클릭 이벤트 리스너 연동
+  useEffect(() => {
+    const handleNativePushClick = (e: Event) => {
+      const customEvent = e as CustomEvent<{ target: string }>;
+      const target = customEvent.detail?.target;
+      if (target === 'home') {
+        setIsAlarmOpen(false);
+        handleGoHome();
+      } else if (target === 'alarm') {
+        setAlarmStep(0);
+        setIsAlarmOpen(true);
+      }
+    };
+
+    window.addEventListener('dajeong_push_click', handleNativePushClick);
+
+    // 인앱 가상 푸시 배너 즉시 발송 이벤트 리스너 연동
+    const handleTriggerCustomPush = (e: Event) => {
+      const customEvent = e as CustomEvent<{ title?: string; body?: string }>;
+      if (customEvent.detail) {
+        const title = customEvent.detail.title || '';
+        const body = customEvent.detail.body || '';
+
+        // 배터리 20% 미만 푸시는 자녀(보호자)에게만 발송되며, 시니어에게는 발송되지 않음
+        if (isBatteryPushNotification(title, body) && roleRef.current === 'SENIOR') {
+          console.log('[Push] 배터리 부족 알림은 자녀(보호자)에게만 발송되며 시니어에게는 발송되지 않습니다.');
+          return;
+        }
+
+        setPushBannerData({
+          title,
+          body,
+        });
+        setIsPushBannerOpen(true);
+      }
+    };
+    window.addEventListener('dajeong_trigger_inapp_push', handleTriggerCustomPush);
+
+    return () => {
+      window.removeEventListener('dajeong_push_click', handleNativePushClick);
+      window.removeEventListener('dajeong_trigger_inapp_push', handleTriggerCustomPush);
+    };
+  }, []);
 
   // 10초(정시) -> 20초(1차 리알람) -> 30초(2차 리알람) 시뮬레이터 가상 스케줄링
   const handleTriggerAlarm = (timers: { first: number; second: number; third: number }) => {
@@ -227,8 +341,10 @@ export const App: React.FC = () => {
       ? 'HOME'
       : currentScreen === 'signup'
       ? 'SIGNUP'
-      : currentScreen === 'splash'
+      : currentScreen === 'login'
       ? 'LOGIN'
+      : currentScreen === 'splash'
+      ? 'SPLASH'
       : currentScreen === 'register_hospital'
       ? 'REGISTER_HOSPITAL'
       : currentScreen === 'register_medicine' || currentScreen === 'register_medicine_detail'
@@ -246,6 +362,9 @@ export const App: React.FC = () => {
         setCurrentScreen('signup');
         break;
       case 'LOGIN':
+        setCurrentScreen('login');
+        break;
+      case 'SPLASH':
         setCurrentScreen('splash');
         break;
       case 'REGISTER_HOSPITAL':
@@ -276,7 +395,8 @@ export const App: React.FC = () => {
     }
   };
 
-  const isAuthScreen = currentScreen === 'splash' || currentScreen === 'signup';
+  const isAuthScreen =
+    currentScreen === 'splash' || currentScreen === 'signup' || currentScreen === 'login';
 
   return (
     <div style={{ position: 'relative' }} className="w-full min-h-screen">
@@ -285,8 +405,8 @@ export const App: React.FC = () => {
         isOpen={isPushBannerOpen}
         onClose={() => setIsPushBannerOpen(false)}
         onBannerClick={handlePushBannerClick}
-        title="[복약 알림] 어머님 복용 알림 시간"
-        body="약 드실 시간이에요! 터치하여 확인해 주세요."
+        title={pushBannerData.title}
+        body={pushBannerData.body}
       />
 
       {/* 개발 전용 알람 컨트롤러 및 독립 모달 */}
@@ -310,7 +430,7 @@ export const App: React.FC = () => {
         isOpen={isAlarmOpen}
         onClose={clearAllTimers}
         onCompleteQueue={clearAllTimers}
-        userName={userName || '박할매'}
+        userName={senior?.name || userName || '어르신'}
         step={alarmStep}
         onStepChange={(s) => setAlarmStep(s)}
         mode={alarmMode}
@@ -466,6 +586,8 @@ export const App: React.FC = () => {
               currentRole={role}
               onRoleChange={(newRole: UserRole) => setRole(newRole)}
               onGoBack={handleGoHome}
+              onLogout={() => setCurrentScreen('login')}
+              onWithdraw={() => setCurrentScreen('splash')}
               onNavigateTab={(tab: string) => {
                 if (tab === 'home' || tab === 'dashboard') handleGoHome();
                 else if (tab === 'medicine') {
@@ -499,10 +621,22 @@ export const App: React.FC = () => {
               }
               setCurrentScreen('signup');
             }}
+            onGoLogin={() => setCurrentScreen('login')}
           />
         )}
 
-        {/* 8. 회원가입 화면 (개발자 B) */}
+        {/* 8. 로그인 화면 (개발자 B) */}
+        {currentScreen === 'login' && (
+          <div className="flex-1 overflow-y-auto no-scrollbar">
+            <Login
+              onBack={() => setCurrentScreen('splash')}
+              onSuccess={() => handleGoHome()}
+              onGoSignup={() => setCurrentScreen('signup')}
+            />
+          </div>
+        )}
+
+        {/* 9. 회원가입 화면 (개발자 B) */}
         {currentScreen === 'signup' && (
           <div className="flex-1 overflow-y-auto no-scrollbar">
             <Signup
@@ -511,7 +645,7 @@ export const App: React.FC = () => {
                 if (typeof window !== 'undefined') {
                   window.history.replaceState({}, '', '/');
                 }
-                handleGoHome();
+                setCurrentScreen('login');
               }}
               onSuccess={() => {
                 handleGoHome();
