@@ -9,6 +9,9 @@ import { SeniorDashboard } from './features/dashboard/SeniorDashboard';
 import { GuardianDashboard } from './features/dashboard/GuardianDashboard';
 import { MedicineDetailScreen } from './features/medicine/MedicineDetailScreen';
 import { HospitalDetailScreen } from './features/hospital/HospitalDetailScreen';
+import { RegisterMedicineIntroScreen } from './features/medicine/RegisterMedicineIntroScreen';
+import { RegisterMedicineDetailScreen } from './features/medicine/RegisterMedicineDetailScreen';
+import { DrugItem } from './features/medicine/drugApiService';
 
 // [개발자 C 전담 영역 - ClinicNotice & PillRegister]
 import { RegisterPillView } from './components/PillRegister/RegisterPillView';
@@ -36,6 +39,7 @@ export type AppScreen =
 export const App: React.FC = () => {
   const { role, setRole } = useDajeongStore();
   const [editingMedicine, setEditingMedicine] = useState<MedicineItem | null>(null);
+  const [selectedDrugsForRegister, setSelectedDrugsForRegister] = useState<DrugItem[]>([]);
 
   // 모바일 카메라 촬영 등 OS 메모리 정리로 인한 브라우저 새로고침 시에도 이전 화면을 그대로 유지하도록 복원
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(() => {
@@ -197,7 +201,7 @@ export const App: React.FC = () => {
   // 약 수정·삭제 클릭 시 상세등록 화면으로 이동 (편집 모드)
   const handleEditMedicine = (med: MedicineItem) => {
     setEditingMedicine(med);
-    setCurrentScreen('register_medicine');
+    setCurrentScreen('register_medicine_detail');
   };
 
   // 병원 등록하기 액션 (C담당자 병원 안내문 등록 화면으로 이동)
@@ -390,18 +394,52 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* 4. 약 봉투 등록 전체 파이프라인 화면 (개발자 C) */}
-        {(currentScreen === 'register_medicine' || currentScreen === 'register_medicine_detail') && (
+        {/* 4. 약 등록 화면 (개발자 A: 약 검색 & 초입 화면) */}
+        {currentScreen === 'register_medicine' && (
           <div className="flex-1 overflow-y-auto no-scrollbar">
-            <RegisterPillView
-              initialMedicine={editingMedicine}
-              onBack={() => {
+            {editingMedicine ? (
+              <RegisterPillView
+                initialMedicine={editingMedicine}
+                onBack={() => {
+                  setEditingMedicine(null);
+                  setCurrentScreen('medicine_detail');
+                }}
+                onSuccess={() => {
+                  setEditingMedicine(null);
+                  setSelectedSlot('MORNING');
+                  setCurrentScreen('medicine_detail');
+                }}
+              />
+            ) : (
+              <RegisterMedicineIntroScreen
+                onBackToHome={handleGoHome}
+                onGoToDetailRegister={(drugs) => {
+                  setSelectedDrugsForRegister(drugs);
+                  setCurrentScreen('register_medicine_detail');
+                }}
+              />
+            )}
+          </div>
+        )}
+
+        {/* 4-1. 약 상세 등록 화면 (개발자 A) */}
+        {currentScreen === 'register_medicine_detail' && (
+          <div className="flex-1 overflow-y-auto no-scrollbar">
+            <RegisterMedicineDetailScreen
+              editingMedicine={editingMedicine}
+              onBackToHome={handleGoHome}
+              onBackToIntro={() => {
                 setEditingMedicine(null);
-                setCurrentScreen('medicine_detail');
+                if (editingMedicine) {
+                  setCurrentScreen('medicine_detail');
+                } else {
+                  setCurrentScreen('register_medicine');
+                }
               }}
-              onSuccess={() => {
+              initialSelectedDrugs={selectedDrugsForRegister}
+              onComplete={(slot) => {
                 setEditingMedicine(null);
-                setSelectedSlot('MORNING');
+                setSelectedSlot(slot || 'MORNING');
                 setCurrentScreen('medicine_detail');
               }}
             />

@@ -39,7 +39,7 @@ const injectMockMedicines = () => {
         { name: '노바스크정 5mg', effect: '혈압 강하제' },
         { name: '아스코르브산 500mg', effect: '비타민C' },
       ],
-      imageUrl: '/images/medicines/morning_pills.png',
+      imageUrl: undefined,
       createdAt: new Date().toISOString(),
     },
     {
@@ -54,7 +54,7 @@ const injectMockMedicines = () => {
       department: '정형외과',
       memo: '점심 식사 직후 복용',
       pills: [{ name: '쎄레브렉스캡슐 200mg', effect: '소염진통제' }],
-      imageUrl: '/images/medicines/morning_pills.png',
+      imageUrl: undefined,
       createdAt: new Date().toISOString(),
     },
     {
@@ -72,7 +72,7 @@ const injectMockMedicines = () => {
         { name: '다이아벡스정 500mg', effect: '혈당 강하제' },
         { name: '가스터정 20mg', effect: '위장약' },
       ],
-      imageUrl: '/images/medicines/morning_pills.png',
+      imageUrl: undefined,
       createdAt: new Date().toISOString(),
     },
     {
@@ -87,7 +87,7 @@ const injectMockMedicines = () => {
       department: '내과',
       memo: '취침 전 물과 함께 복용',
       pills: [{ name: '리피토정 20mg', effect: '고지혈증 치료제' }],
-      imageUrl: '/images/medicines/morning_pills.png',
+      imageUrl: undefined,
       createdAt: new Date().toISOString(),
     },
   ];
@@ -196,7 +196,7 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
     try {
       new Notification(title, {
         body,
-        icon: '/images/medicines/morning_pills.png',
+        icon: '/static/images/dajeongi_character.png',
       });
     } catch (e) {
       console.error('푸시 알림 발송 오류:', e);

@@ -1463,7 +1463,9 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="약 이름 검색하기 (예: 타이레놀)"
-              className="w-full bg-white border-2 border-slate-300 focus:border-sky-500 rounded-2xl pl-12 pr-12 py-3.5 text-[18px] sm:text-[19px] font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-medium shadow-2xs outline-none transition"
+              className={`w-full bg-white border-2 ${
+                searchQuery.trim() ? 'border-sky-400 ring-2 ring-sky-100' : 'border-slate-300'
+              } focus:border-sky-400 rounded-2xl pl-12 pr-12 py-3.5 text-[18px] sm:text-[19px] font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-medium shadow-2xs outline-none transition`}
             />
 
             {/* 우측 아이콘: 로딩 스피너 또는 입력 내용 지우기(X) 버튼 */}
@@ -1592,9 +1594,22 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
 
                       {/* 중앙: 약 이름, 제약사, 효능 요약 */}
                       <div className="flex-1 min-w-0 pr-1">
-                        <h4 className="text-[17px] sm:text-[18px] font-black text-slate-900 tracking-tight leading-snug break-keep line-clamp-2">
-                          {drug.itemName}
-                        </h4>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {drug.etcOtcName && (
+                            <span
+                              className={`text-[11px] font-black px-1.5 py-0.5 rounded-md ${
+                                drug.etcOtcName.includes('전문')
+                                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              }`}
+                            >
+                              {drug.etcOtcName}
+                            </span>
+                          )}
+                          <h4 className="text-[17px] sm:text-[18px] font-black text-slate-900 tracking-tight leading-snug break-keep line-clamp-2">
+                            {drug.itemName}
+                          </h4>
+                        </div>
 
                         {drug.entpName && (
                           <p className="text-[13px] sm:text-[14px] font-bold text-slate-500 mt-0.5">
