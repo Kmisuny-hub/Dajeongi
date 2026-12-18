@@ -4,6 +4,7 @@ import {
   calculateKoreanAge,
   getRegisteredSeniorsPool,
 } from '../../store/dajeongStore';
+import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { TodayMedicineDashboard } from './TodayMedicineDashboard';
 import { WeeklyHospitalDashboard } from './WeeklyHospitalDashboard';
 import { SafeReportCard } from '../../components/SafeReport';
@@ -43,6 +44,15 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
     hospitals,
     connectSeniorByPairCode,
   } = useDajeongStore();
+
+  const { activeSeniorId, setActiveSeniorId } = useActiveSenior();
+
+  // 브라우저 탭 간 또는 다른 화면에서 바뀐 activeSeniorId 동기화
+  useEffect(() => {
+    if (activeSeniorId && senior?.id !== activeSeniorId) {
+      switchSenior(activeSeniorId);
+    }
+  }, [activeSeniorId, senior?.id]);
 
   // 초대코드 연동 모달 상태
   const [isPairingModalOpen, setIsPairingModalOpen] = useState(false);
@@ -187,7 +197,10 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
               return (
                 <button
                   key={s.id}
-                  onClick={() => switchSenior(s.id)}
+                  onClick={() => {
+                    switchSenior(s.id);
+                    setActiveSeniorId(s.id);
+                  }}
                   className={`px-4 py-2 rounded-2xl text-xs font-black flex items-center gap-1.5 transition active:scale-95 flex-shrink-0 ${
                     isSelected
                       ? 'bg-slate-900 text-white shadow-md'
@@ -275,7 +288,16 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
               ========================================================================= */}
           <section>
             <TodayMedicineDashboard
-              medicines={medicines}
+              medicines={
+                mappedSenior
+                  ? medicines.filter(
+                      (m) =>
+                        !m.seniorId ||
+                        m.seniorId === mappedSenior.id ||
+                        m.seniorId.replace('_', '-') === mappedSenior.id.replace('_', '-')
+                    )
+                  : medicines
+              }
               onOpenRegister={onOpenRegisterMedicine}
               onOpenDetail={onOpenMedicineDetail}
               onSlotClick={onOpenMedicineSlotDetail}

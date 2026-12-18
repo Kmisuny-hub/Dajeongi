@@ -287,7 +287,10 @@ export const Login: React.FC<LoginProps> = ({
   };
 
   return (
-    <div className="min-h-full bg-slate-50 flex flex-col justify-between animate-fade-in relative pb-8">
+    <form
+      onSubmit={handleNormalLogin}
+      className="login-container bg-slate-50 animate-fade-in"
+    >
       {/* 플로팅 토스트 메시지 */}
       {toastMessage && (
         <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 w-max max-w-[90%] px-5 py-3 rounded-2xl bg-slate-900/90 text-white text-xs font-bold shadow-xl backdrop-blur-sm animate-fade-in flex items-center justify-center gap-2">
@@ -296,18 +299,18 @@ export const Login: React.FC<LoginProps> = ({
       )}
 
       {/* 상단 헤더 */}
-      <div className="p-4 bg-white border-b border-slate-200 sticky top-0 z-20 flex items-center justify-between">
+      <div className="w-full pb-2 flex items-center justify-between shrink-0">
         <button
           type="button"
           onClick={() => {
             if (onBack) {
               onBack();
             } else {
-              alert('스플래시 화면으로 이동합니다');
+              console.log('스플래시 화면으로 이동');
             }
           }}
-          className="p-2 -ml-2 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95 transition"
-          aria-label="이전"
+          className="min-w-[48px] min-h-[48px] flex items-center justify-center -ml-2 rounded-full hover:bg-slate-100 text-slate-700 active:scale-95 transition cursor-pointer"
+          aria-label="이전 화면으로 이동"
         >
           <ArrowLeft className="w-6 h-6" />
         </button>
@@ -316,37 +319,37 @@ export const Login: React.FC<LoginProps> = ({
         <div className="w-8" />
       </div>
 
-      {/* 메인 콘텐츠 */}
-      <div className="flex-1 p-5 space-y-6">
-        {/* 상단 다정이 캐릭터 & 환영 타이틀 */}
-        <div className="text-center pt-2 flex flex-col items-center">
-          <div className="relative mb-3">
-            <div className="w-24 h-24 rounded-full bg-orange-100 border-2 border-orange-200 shadow-sm flex items-center justify-center overflow-hidden">
-              <img
-                src="/static/images/characters/boy_wave.png"
-                alt="손흔드는 다정이"
-                className="w-full h-full object-contain"
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).src = '/static/images/dajeongi_character.png';
-                }}
-              />
+      {/* 상단/중앙 브랜드 & 캐릭터 & 입력 폼 영역 */}
+      <div className="login-content py-2">
+        <div className="w-full max-w-sm flex flex-col items-center">
+          {/* 상단 다정이 캐릭터 & 환영 타이틀 */}
+          <div className="text-center mb-4 flex flex-col items-center">
+            <div className="relative mb-2">
+              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-orange-100 border-2 border-orange-200 shadow-sm flex items-center justify-center overflow-hidden">
+                <img
+                  src="/static/images/characters/boy_wave.png"
+                  alt="손흔드는 다정이"
+                  className="w-full h-full object-contain"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = '/static/images/dajeongi_character.png';
+                  }}
+                />
+              </div>
+              <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-orange-500 text-white flex items-center justify-center text-xs shadow-sm">
+                ✨
+              </div>
             </div>
-            <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-orange-500 text-white flex items-center justify-center text-xs shadow-sm">
-              ✨
-            </div>
+
+            <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight leading-tight">
+              다시 만나서 반가워요!
+            </h3>
+            <p className="text-xs font-bold text-slate-500 mt-1">
+              비밀번호 없이 <span className="text-orange-600 font-black">생년월일과 전화번호</span>로 간편하게 로그인하세요.
+            </p>
           </div>
 
-          <h3 className="text-2xl font-black text-slate-900 tracking-tight leading-tight">
-            다시 만나서 반가워요!
-          </h3>
-          <p className="text-xs font-bold text-slate-500 mt-1">
-            비밀번호 없이 <span className="text-orange-600 font-black">생년월일과 전화번호</span>로 간편하게 로그인하세요.
-          </p>
-        </div>
-
-        {/* 무암호 로그인 폼 */}
-        <form onSubmit={handleNormalLogin} className="space-y-4">
-          <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm space-y-4">
+          {/* 무암호 로그인 입력 카드 */}
+          <div className="w-full bg-white rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-3.5 text-left">
             {/* 1. 생년월일 (8자리) 필드 */}
             <div>
               <label className="block text-xs font-black text-slate-800 mb-1.5">
@@ -399,65 +402,65 @@ export const Login: React.FC<LoginProps> = ({
 
             {/* 미가입 회원 경고 인라인 배너 */}
             {loginError && (
-              <div className="p-3.5 bg-rose-50 border border-rose-200/80 rounded-2xl flex items-start gap-2.5 animate-shake">
+              <div className="p-3 bg-rose-50 border border-rose-200/80 rounded-2xl flex items-start gap-2.5 animate-shake">
                 <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
                 <div className="flex-1 text-xs">
                   <p className="font-black text-rose-700">{loginError}</p>
-                  <p className="text-rose-500 font-bold mt-1 text-[11px]">
+                  <p className="text-rose-500 font-bold mt-0.5 text-[11px]">
                     아직 가입하지 않으셨다면 회원가입을 먼저 진행해 주세요.
                   </p>
                 </div>
               </div>
             )}
           </div>
+        </div>
+      </div>
 
-          {/* 유의사항 텍스트 프론트 필수 노출 */}
-          <div className="pt-1 px-2 text-center">
-            <p className="text-[12px] font-bold text-slate-500 leading-relaxed">
-              로그인하면 <span className="underline underline-offset-2 text-slate-700">이용약관</span>과{' '}
-              <span className="underline underline-offset-2 text-slate-700">개인정보처리방침</span>에 동의하게 됩니다.
-            </p>
-          </div>
+      {/* 하단 카카오 로그인 버튼 및 둘러보기 영역 */}
+      <div className="login-bottom-action shrink-0 pt-2">
+        {/* 유의사항 텍스트 */}
+        <div className="text-center pb-1">
+          <p className="text-[11.5px] font-bold text-slate-400 leading-relaxed">
+            로그인하면 <span className="underline underline-offset-2 text-slate-600">이용약관</span>과{' '}
+            <span className="underline underline-offset-2 text-slate-600">개인정보처리방침</span>에 동의하게 됩니다.
+          </p>
+        </div>
 
-          {/* 버튼 영역 */}
-          <div className="space-y-3 pt-2">
-            {/* 일반 로그인 버튼 */}
-            <button
-              type="submit"
-              disabled={isSubmitDisabled}
-              className={`w-full h-14 rounded-2xl text-base font-black shadow-md transition flex items-center justify-center gap-2 ${
-                isSubmitDisabled
-                  ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
-                  : 'bg-orange-500 hover:bg-orange-600 active:scale-98 text-white'
-              }`}
-            >
-              <span>일반 로그인</span>
-            </button>
+        {/* 일반 로그인 버튼 */}
+        <button
+          type="submit"
+          disabled={isSubmitDisabled}
+          className={`w-full h-14 rounded-2xl text-base font-black shadow-md transition flex items-center justify-center gap-2 ${
+            isSubmitDisabled
+              ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
+              : 'bg-orange-500 hover:bg-orange-600 active:scale-98 text-white'
+          }`}
+        >
+          <span>일반 로그인</span>
+        </button>
 
-            {/* 구분선 */}
-            <div className="flex items-center gap-3 my-2">
-              <div className="flex-1 h-px bg-slate-200" />
-              <span className="text-[11px] font-bold text-slate-400">또는</span>
-              <div className="flex-1 h-px bg-slate-200" />
-            </div>
+        {/* 구분선 */}
+        <div className="flex items-center gap-3 my-0.5">
+          <div className="flex-1 h-px bg-slate-200" />
+          <span className="text-[11px] font-bold text-slate-400">또는</span>
+          <div className="flex-1 h-px bg-slate-200" />
+        </div>
 
-            {/* 카카오톡 간편 로그인 버튼 */}
-            <button
-              type="button"
-              onClick={handleKakaoLogin}
-              disabled={isSdkLoading}
-              className={`w-full h-14 bg-[#FEE500] hover:bg-[#FDD835] active:scale-98 text-[#191919] text-base font-black rounded-2xl shadow-sm transition flex items-center justify-center gap-2.5 ${
-                isSdkLoading ? 'opacity-80 cursor-wait' : ''
-              }`}
-            >
-              <MessageCircle className="w-5 h-5 fill-[#191919] text-[#191919]" />
-              <span>카카오톡 로그인</span>
-            </button>
-          </div>
-        </form>
+        {/* 카카오톡 간편 로그인 버튼 */}
+        <button
+          type="button"
+          onClick={handleKakaoLogin}
+          disabled={isSdkLoading}
+          className={`w-full h-14 bg-[#FEE500] hover:bg-[#FDD835] active:scale-98 text-[#191919] text-base font-black rounded-2xl shadow-sm transition flex items-center justify-center gap-2.5 ${
+            isSdkLoading ? 'opacity-80 cursor-wait' : ''
+          }`}
+        >
+          <MessageCircle className="w-5 h-5 fill-[#191919] text-[#191919]" />
+          <span>카카오톡 로그인</span>
+        </button>
 
         {/* 회원가입 링크 */}
-        <div className="text-center pt-2">
+        <div className="text-center pt-1 pb-1">
           <span className="text-xs font-bold text-slate-500">아직 다정이 회원이 아니신가요? </span>
           <button
             type="button"
@@ -473,7 +476,7 @@ export const Login: React.FC<LoginProps> = ({
               if (onGoSignup) {
                 onGoSignup();
               } else {
-                alert('회원가입 화면으로 이동합니다');
+                console.log('회원가입 화면으로 이동');
               }
             }}
             className="text-xs font-black text-orange-600 hover:text-orange-700 underline underline-offset-4 transition active:opacity-70 ml-1"
@@ -539,6 +542,6 @@ export const Login: React.FC<LoginProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </form>
   );
 };

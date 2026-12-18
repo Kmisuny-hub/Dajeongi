@@ -263,6 +263,35 @@ export const App: React.FC = () => {
     setAlarmStep(0);
   };
 
+  // 복약 알림 모달 완료 시 전체 복약 상태 일괄 동기화 (신호등 초록불 및 리포트 즉각 반영)
+  const handleCompleteAlarm = () => {
+    try {
+      const raw = localStorage.getItem('dajeong_medicines_v9');
+      if (raw) {
+        const meds: MedicineItem[] = JSON.parse(raw);
+        const now = new Date();
+        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const dateStr = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+        const updated = meds.map((m) => {
+          if (m.timeSlot === 'MORNING') {
+            return {
+              ...m,
+              isTaken: true,
+              takenAt: timeStr,
+              history: [{ date: dateStr, time: timeStr, isTaken: true }, ...(m.history || [])],
+            };
+          }
+          return m;
+        });
+        localStorage.setItem('dajeong_medicines_v9', JSON.stringify(updated));
+        window.dispatchEvent(new CustomEvent('dajeongi_store_update'));
+      }
+    } catch (e) {
+      console.error('handleCompleteAlarm error:', e);
+    }
+    clearAllTimers();
+  };
+
   // currentScreen 변경 시 sessionStorage 실시간 동기화
   useEffect(() => {
     try {
@@ -402,8 +431,15 @@ export const App: React.FC = () => {
   const isAuthScreen =
     currentScreen === 'splash' || currentScreen === 'signup' || currentScreen === 'login';
 
+  // 홈, 약, 병원, 계정/설정 4대 메인 탭 화면 판별 (하단 GNB 고정 노출 대상)
+  const isMainTabScreen =
+    currentScreen === 'home' ||
+    currentScreen === 'medicine_detail' ||
+    currentScreen === 'hospital_detail' ||
+    currentScreen === 'settings';
+
   return (
-    <div style={{ position: 'relative' }} className="w-full min-h-screen">
+    <div style={{ position: 'relative' }} className="w-full h-full overflow-hidden flex flex-col md:min-h-screen md:h-auto">
       {/* iOS 사파리 대응 가상 인앱 푸시 배너 */}
       <InAppPushBanner
         isOpen={isPushBannerOpen}
@@ -433,7 +469,7 @@ export const App: React.FC = () => {
       <MedicationAlarmModal
         isOpen={isAlarmOpen}
         onClose={clearAllTimers}
-        onCompleteQueue={clearAllTimers}
+        onCompleteQueue={handleCompleteAlarm}
         userName={senior?.name || userName || '어르신'}
         step={alarmStep}
         onStepChange={(s) => setAlarmStep(s)}
@@ -443,7 +479,7 @@ export const App: React.FC = () => {
 
       <Layout
         showTopBar={!isAuthScreen}
-        showBottomNav={!isAuthScreen}
+        showBottomNav={isMainTabScreen}
       currentTab={
         currentScreen === 'home'
           ? 'home'
@@ -591,7 +627,7 @@ export const App: React.FC = () => {
 
         {/* 6. 설정 및 계정 관리 화면 (공통 / B) */}
         {currentScreen === 'settings' && (
-          <div className="flex-1 overflow-y-auto no-scrollbar">
+          <div className="flex-1 min-h-0 h-full overflow-hidden flex flex-col">
             <Settings
               currentRole={role}
               onRoleChange={(newRole: UserRole) => setRole(newRole)}
@@ -637,7 +673,7 @@ export const App: React.FC = () => {
 
         {/* 8. 로그인 화면 (개발자 B) */}
         {currentScreen === 'login' && (
-          <div className="flex-1 overflow-y-auto no-scrollbar">
+          <div className="flex-1 min-h-0 h-full overflow-hidden">
             <Login
               onBack={() => setCurrentScreen('splash')}
               onSuccess={() => handleGoHome()}

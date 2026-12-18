@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { MedicineItem, MedicineTimeSlot } from '../../types';
 import { useDajeongStore } from '../../store/dajeongStore';
-import { ArrowLeft, Check, ChevronRight, RotateCcw, AlertCircle } from 'lucide-react';
+import { useActiveSenior } from '../../context/ActiveSeniorContext';
+import { Check, ChevronRight, RotateCcw, AlertCircle } from 'lucide-react';
+import { TopGnb } from '../../components/common/TopGnb';
 
 interface MedicineDetailScreenProps {
   initialSlot?: MedicineTimeSlot;
@@ -105,8 +107,18 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
     return (fh || 0) * 60 + (fm || 0);
   };
 
-  // 현재 시니어의 약만 필터링
-  const seniorMedicines = senior ? medicines.filter((m) => !m.seniorId || m.seniorId === senior.id) : medicines;
+  const { targetSeniorId } = useActiveSenior();
+  const effectiveSeniorId = targetSeniorId || senior?.id;
+
+  // 현재 시니어의 약만 필터링 (activeSeniorId 및 targetSeniorId 동기화)
+  const seniorMedicines = effectiveSeniorId
+    ? medicines.filter(
+        (m) =>
+          !m.seniorId ||
+          m.seniorId === effectiveSeniorId ||
+          m.seniorId.replace('_', '-') === effectiveSeniorId.replace('_', '-')
+      )
+    : medicines;
 
   // 현재 시간대 슬롯의 약 목록 (시간이 먼저인 순으로 오름차순 정렬)
   const currentSlotMedicines = useMemo(() => {
@@ -176,22 +188,12 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
 
   return (
     <div className="h-full flex flex-col bg-slate-50 overflow-hidden relative">
-      {/* 1. 상단 GNB: '← 홈으로' & '약 상세 정보' (중앙 정렬) [표준 규격: h-[58px] min-h-[58px] max-h-[58px] px-4] */}
-      <header className="flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 h-[58px] min-h-[58px] max-h-[58px] flex items-center justify-between shadow-2xs relative">
-        <button
-          onClick={onBackToHome}
-          className="relative z-10 flex items-center gap-1.5 text-slate-800 hover:text-slate-950 font-semibold text-[18px] sm:text-[20px] transition active:scale-95"
-        >
-          <ArrowLeft className="w-6 h-6 stroke-[2.2]" />
-          <span>홈으로</span>
-        </button>
-
-        <h1 className="absolute left-1/2 -translate-x-1/2 text-[21px] sm:text-[23px] font-black text-slate-900 tracking-tight text-center pointer-events-none">
-          약 상세 정보
-        </h1>
-
-        <div className="w-16" /> {/* 좌우 밸런스용 빈 공간 */}
-      </header>
+      {/* 1. 상단 GNB: '약 상세 정보' (중앙 정렬 및 컴팩트 뒤로가기) */}
+      <TopGnb
+        title="약 상세 정보"
+        showBack={true}
+        onBack={onBackToHome}
+      />
 
       {/* 안내 알림 배너 (복약 시간 미도래 시 클릭 차단 안내) */}
       {alertMessage && (

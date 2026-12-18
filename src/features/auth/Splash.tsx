@@ -201,7 +201,7 @@ export const Splash: React.FC<SplashProps> = ({
 
   return (
     <div
-      className="relative h-full min-h-[720px] bg-white flex flex-col justify-between p-5 py-6 select-none transition-colors duration-500 overflow-hidden"
+      className="splash-container bg-white select-none transition-colors duration-500"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -250,7 +250,7 @@ export const Splash: React.FC<SplashProps> = ({
       {/* =========================================================
           [2. 중앙 히어로 비주얼: 얼굴 중심으로 크게 줌인된 다정이 캐릭터]
           ========================================================= */}
-      <div className="flex-1 flex flex-col items-center justify-center text-center my-3 z-10">
+      <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center my-2 sm:my-3 z-10">
         {/* 상단 트렌디 마이크로 뱃지 */}
         <div className="mb-3 animate-fade-in">
           <span
@@ -393,7 +393,7 @@ export const Splash: React.FC<SplashProps> = ({
                   if (onGoLogin) {
                     onGoLogin();
                   } else {
-                    alert('로그인 화면으로 이동합니다');
+                    console.log('로그인 화면으로 이동');
                   }
                 }}
                 className="text-xs font-black text-orange-600 hover:text-orange-700 underline underline-offset-4 transition active:opacity-70 ml-1"

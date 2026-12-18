@@ -40,7 +40,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   ];
 
   return (
-    <nav className="flex-shrink-0 w-full z-20 bg-white border-t border-slate-200 px-3 h-[76px] min-h-[76px] max-h-[76px] flex items-center justify-around shadow-lg">
+    <nav className="flex-shrink-0 w-full z-20 bg-white border-t border-slate-200 px-3 h-[calc(76px+env(safe-area-inset-bottom,0px))] pb-[env(safe-area-inset-bottom,0px)] flex items-center justify-around shadow-lg">
       {navItems.map((item) => {
         const IconComponent = item.icon;
         const isActive =

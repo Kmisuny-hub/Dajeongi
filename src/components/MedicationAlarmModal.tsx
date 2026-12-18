@@ -287,6 +287,33 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
 
   // "이 약 먹었어요" / "아침 약 모두 먹었어요" 클릭 핸들러
   const handleNextMedicine = () => {
+    // 단일 데이터 흐름 연결: 복약 체크 즉시 스토어와 동기화 (신호등, 안심리포트, 복약 이력 실시간 반영)
+    try {
+      const raw = localStorage.getItem('dajeong_medicines_v9');
+      if (raw) {
+        const meds = JSON.parse(raw);
+        const now = new Date();
+        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const dateStr = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+        let updated = false;
+        for (const m of meds) {
+          if (m.timeSlot === 'MORNING' && !m.isTaken) {
+            m.isTaken = true;
+            m.takenAt = timeStr;
+            m.history = [{ date: dateStr, time: timeStr, isTaken: true }, ...(m.history || [])];
+            updated = true;
+            break;
+          }
+        }
+        if (updated) {
+          localStorage.setItem('dajeong_medicines_v9', JSON.stringify(meds));
+          window.dispatchEvent(new CustomEvent('dajeongi_store_update'));
+        }
+      }
+    } catch (e) {
+      console.error('MedicationAlarmModal takePill sync error:', e);
+    }
+
     if (hasNextSubInBox) {
       // 같은 세트 내 다음 서브 약(예: 시럽)으로 이동
       setCurrentSubIndex((prev) => prev + 1);
@@ -374,7 +401,7 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
         <button
           type="button"
           onClick={handleDismiss}
-          className="text-slate-400 hover:text-white p-2 rounded-full hover:bg-slate-800 transition cursor-pointer"
+          className="text-slate-400 hover:text-white min-w-[48px] min-h-[48px] flex items-center justify-center p-2 rounded-full hover:bg-slate-800 active:scale-95 transition cursor-pointer"
           aria-label="닫기"
           title="알림 닫기"
         >
