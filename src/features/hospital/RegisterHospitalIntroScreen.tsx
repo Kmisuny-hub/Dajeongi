@@ -395,8 +395,8 @@ export const RegisterHospitalIntroScreen: React.FC<RegisterHospitalIntroScreenPr
           onChange={handleSlotPhotoFile}
         />
 
-        {/* 상단 GNB: '← 이전으로' & '사진 등록 안내' (스크롤 고정) */}
-        <header className="flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-2xs relative">
+        {/* 상단 GNB: '← 이전으로' & '사진 등록 안내' [표준 규격: h-[58px] min-h-[58px] max-h-[58px] px-4] */}
+        <header className="flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 h-[58px] min-h-[58px] max-h-[58px] flex items-center justify-between shadow-2xs relative">
           <button
             type="button"
             onClick={() => {
@@ -675,8 +675,8 @@ export const RegisterHospitalIntroScreen: React.FC<RegisterHospitalIntroScreenPr
 
     return (
       <div className="h-full flex flex-col bg-slate-50 overflow-hidden relative">
-        {/* 상단 GNB: '← 이전으로' & '사진 확인' */}
-        <header className="flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-2xs relative">
+        {/* 상단 GNB: '← 이전으로' & '사진 확인' [표준 규격: h-[58px] min-h-[58px] max-h-[58px] px-4] */}
+        <header className="flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 h-[58px] min-h-[58px] max-h-[58px] flex items-center justify-between shadow-2xs relative">
           <button
             type="button"
             onClick={() => {
@@ -905,8 +905,8 @@ export const RegisterHospitalIntroScreen: React.FC<RegisterHospitalIntroScreenPr
         onChange={handleGallerySelect}
       />
 
-      {/* 1. 상단 GNB: '← 홈으로' & '병원 등록하기' (중앙 정렬) */}
-      <header className="flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-2xs relative">
+      {/* 1. 상단 GNB: '← 홈으로' & '병원 등록하기' (중앙 정렬) [표준 규격: h-[58px] min-h-[58px] max-h-[58px] px-4] */}
+      <header className="flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 h-[58px] min-h-[58px] max-h-[58px] flex items-center justify-between shadow-2xs relative">
         <button
           onClick={() => {
             try {

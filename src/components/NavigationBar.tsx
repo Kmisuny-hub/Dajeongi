@@ -23,10 +23,10 @@ const AccountUserIcon: React.FC<{ className?: string }> = ({ className = 'w-7 h-
 );
 
 /**
- * [개발자 A 전담 영역] 시니어 / 보호자 홈 공통 하단 GNB
+ * 시니어 / 보호자 홈 공통 하단 GNB
+ * - 하단 GNB 표준 규격: h-[76px] min-h-[76px] max-h-[76px] px-3
  * - 순서: 홈 | 약 | 병원 | 계정/설정
  * - flex-shrink-0 w-full z-20 으로 화면 최하단에 자연스럽게 고정
- * - pb-[max(0.5rem,env(safe-area-inset-bottom))] 적용으로 모바일 툴바 및 홈바 겹침 방지
  */
 export const NavigationBar: React.FC<NavigationBarProps> = ({
   currentTab = 'home',
@@ -40,7 +40,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   ];
 
   return (
-    <nav className="flex-shrink-0 w-full z-20 bg-white border-t border-slate-200 px-3 py-2 flex items-center justify-around shadow-lg pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+    <nav className="flex-shrink-0 w-full z-20 bg-white border-t border-slate-200 px-3 h-[76px] min-h-[76px] max-h-[76px] flex items-center justify-around shadow-lg">
       {navItems.map((item) => {
         const IconComponent = item.icon;
         const isActive =
@@ -51,7 +51,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
           <button
             key={item.id}
             onClick={() => onTabChange?.(item.id)}
-            className={`flex-1 flex flex-col items-center justify-center py-1 transition-colors cursor-pointer active:scale-95 ${
+            className={`flex-1 h-full flex flex-col items-center justify-center transition-colors cursor-pointer active:scale-95 ${
               isActive
                 ? 'text-slate-900 font-black'
                 : 'text-slate-400 hover:text-slate-600 font-semibold'
