@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { MedicineItem, MedicineTimeSlot } from '../../types';
 import { useDajeongStore } from '../../store/dajeongStore';
 import { ArrowLeft, Check, ChevronRight, RotateCcw, AlertCircle } from 'lucide-react';
@@ -91,11 +91,37 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
     }
   }, [alertMessage]);
 
-  // 현재 시니어의 약만 필터링
-  const seniorMedicines = medicines.filter((m) => !m.seniorId || m.seniorId === senior.id);
+  // 시각 문자열(HH:mm)을 분 단위 정수로 변환하여 정렬에 사용 (예: '18:00' -> 1080)
+  const parseTimeToMinutes = (timeStr?: string, defaultSlot?: MedicineTimeSlot): number => {
+    if (timeStr && timeStr.includes(':')) {
+      const parts = timeStr.split(':').map((p) => parseInt(p.trim(), 10));
+      if (!isNaN(parts[0]) && !isNaN(parts[1])) {
+        return parts[0] * 60 + parts[1];
+      }
+    }
+    const fallback =
+      SLOT_TABS.find((t) => t.slot === defaultSlot)?.defaultTime || '08:30';
+    const [fh, fm] = fallback.split(':').map(Number);
+    return (fh || 0) * 60 + (fm || 0);
+  };
 
-  // 현재 시간대 슬롯의 약 목록
-  const currentSlotMedicines = seniorMedicines.filter((m) => m.timeSlot === activeSlot);
+  // 현재 시니어의 약만 필터링
+  const seniorMedicines = senior ? medicines.filter((m) => !m.seniorId || m.seniorId === senior.id) : medicines;
+
+  // 현재 시간대 슬롯의 약 목록 (시간이 먼저인 순으로 오름차순 정렬)
+  const currentSlotMedicines = useMemo(() => {
+    return seniorMedicines
+      .filter((m) => m.timeSlot === activeSlot)
+      .sort((a, b) => {
+        const timeA = parseTimeToMinutes(a.scheduledTime, a.timeSlot);
+        const timeB = parseTimeToMinutes(b.scheduledTime, b.timeSlot);
+        if (timeA !== timeB) {
+          return timeA - timeB; // 이른 시간 우선
+        }
+        // 같은 시각일 경우 등록 순서(createdAt 또는 id) 유지
+        return (a.createdAt || a.id).localeCompare(b.createdAt || b.id);
+      });
+  }, [seniorMedicines, activeSlot]);
 
   // 특정 약의 복약 시간이 도래했는지 실시간 판정
   const checkIsTimeReached = (med: MedicineItem): boolean => {
@@ -243,15 +269,13 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
                   const isTaken = med.isTaken;
                   const numberLabel = `${index + 1}.`;
 
-                  // 사진 및 투약량 목록 구성
+                  // 사진 및 투약량 목록 구성 (공공데이터 상 사진이 없으면 빈 값 유지)
                   const photos =
                     med.photoItems && med.photoItems.length > 0
                       ? med.photoItems
                       : [
                           {
-                            imageUrl:
-                              med.imageUrl ||
-                              '/images/medicines/morning_pills.png',
+                            imageUrl: med.imageUrl || '',
                             dosageText:
                               med.dosageText ||
                               (med.pills && med.pills.length > 0
@@ -298,18 +322,32 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
 
                           return (
                             <div key={pIdx} className="space-y-2">
-                              {/* 16:9 비율의 약 실물 사진 */}
-                              <div className="w-full aspect-video rounded-2xl overflow-hidden bg-slate-200 border border-slate-300/80 shadow-2xs">
-                                <img
-                                  src={item.imageUrl}
-                                  alt={`${med.name} 사진 ${pIdx + 1}`}
-                                  className="w-full h-full object-cover"
-                                  onError={(e) => {
-                                    (e.target as HTMLImageElement).src =
-                                      '/images/medicines/morning_pills.png';
-                                  }}
-                                />
-                              </div>
+                              {/* 약 실물 사진 또는 공공데이터 사진 없을 시 '등록된 사진 없음' 빈칸 카드 */}
+                              {item.imageUrl ? (
+                                <div className="w-full aspect-video rounded-2xl overflow-hidden bg-slate-50 border border-slate-300/80 shadow-2xs flex items-center justify-center p-2 relative">
+                                  <img
+                                    src={item.imageUrl}
+                                    alt={`${med.name} 사진 ${pIdx + 1}`}
+                                    className="max-h-full max-w-full object-contain"
+                                    onError={(e) => {
+                                      const target = e.currentTarget;
+                                      target.style.display = 'none';
+                                      if (target.parentElement) {
+                                        target.parentElement.innerHTML =
+                                          '<span class="text-[15px] font-bold text-slate-400">등록된 사진 없음</span>';
+                                        target.parentElement.className =
+                                          'w-full h-[120px] rounded-2xl border-2 border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-slate-400 gap-1';
+                                      }
+                                    }}
+                                  />
+                                </div>
+                              ) : (
+                                <div className="w-full h-[120px] rounded-2xl border-2 border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-slate-400 gap-1">
+                                  <span className="text-[15px] font-bold text-slate-400">
+                                    등록된 사진 없음
+                                  </span>
+                                </div>
+                              )}
 
                               {/* 투약량 (21px 굵은 글씨) + (약 이름) (19px 세미 볼드 굵기) */}
                               <p className="text-center leading-snug flex items-center justify-center gap-1.5 flex-wrap">

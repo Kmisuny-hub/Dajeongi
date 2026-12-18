@@ -3,6 +3,8 @@
 // 세 명의 개발자(A, B, C)가 각자 브랜치에서 공통으로 참조하는 핵심 모델
 // =================================================================
 
+export type CalendarType = 'SOLAR' | 'LUNAR';
+
 export type UserRole = 'SENIOR' | 'GUARDIAN';
 
 export type FontSizeOption = 'NORMAL' | 'LARGE' | 'XLARGE';
@@ -84,6 +86,9 @@ export interface SeniorStatus {
   emergencyPhone: string;     // 긴급 SOS 통화 번호 (예: "010-8765-4321")
   guardianName: string;       // 연결된 자녀 이름 (예: "김민수 (아들)")
   guardianList?: { id: string; name: string; relation: string; phone: string }[];
+  birthDate?: string;         // 생년월일 (예: "1954-10-25")
+  calendarType?: CalendarType;// 양력/음력 구분
+  phone?: string;             // 연락처 (예: "010-1234-5678")
 }
 
 export interface AppSettings {

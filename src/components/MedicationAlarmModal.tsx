@@ -47,14 +47,14 @@ export const mockMorningBoxes: MedicationBox[] = [
         id: 'med-01-1',
         name: '1. 소론도정 외 5개',
         subType: '알약',
-        imageUrl: '/static/images/pill_bag_morning.jpg',
+        imageUrl: '',
         guideMessage: '※ 충분한 미온수와 함께 천천히 삼켜주세요.',
       },
       {
         id: 'med-01-2',
         name: '2. 시네츄라시럽',
         subType: '시럽',
-        imageUrl: '/static/images/synatura_syrup.jpg',
+        imageUrl: '',
         guideMessage: '※ 충분한 미온수와 함께 천천히 삼켜주세요.',
       },
     ],
@@ -109,7 +109,7 @@ export const mockSingleMedicineBox: MedicationBox[] = [
         id: 'med-single-01',
         name: '1. 소론도정 외 5개',
         subType: '알약',
-        imageUrl: '/static/images/pill_bag_morning.jpg',
+        imageUrl: '',
         guideMessage: '※ 충분한 미온수와 함께 천천히 삼켜주세요.',
       },
     ],
@@ -121,7 +121,7 @@ export const mockMorningQueue: MedicationItem[] = [
     id: 'med-01',
     hospitalName: '한국병원 내과',
     name: '1. 소론도정 외 5개',
-    imageUrl: '/static/images/pill_bag_morning.jpg',
+    imageUrl: '',
     guideMessage: '※ 충분한 미온수와 함께 천천히 삼켜주세요.',
     subType: '알약',
   },
@@ -129,7 +129,7 @@ export const mockMorningQueue: MedicationItem[] = [
     id: 'med-02',
     hospitalName: '한국병원 내과',
     name: '2. 시네츄라시럽',
-    imageUrl: '/static/images/synatura_syrup.jpg',
+    imageUrl: '',
     guideMessage: '※ 충분한 미온수와 함께 천천히 삼켜주세요.',
     subType: '시럽',
   },
@@ -186,7 +186,7 @@ const CHARACTER_IMAGE_URL = '/static/images/dajeongi_character.png';
 export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
   isOpen,
   onClose,
-  userName = '박할매',
+  userName,
   step: externalStep = 0,
   onStepChange,
   boxes,
@@ -326,7 +326,7 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
     ? userName.endsWith('님')
       ? userName
       : `${userName}님`
-    : '박할매님';
+    : '어르신';
 
   const getStepMessage = () => {
     switch (currentStep) {

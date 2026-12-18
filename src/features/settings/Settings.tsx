@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useDajeongStore } from '../../store/dajeongStore';
-import { FontSizeOption, UserRole } from '../../types';
+import { FontSizeOption, UserRole, CalendarType } from '../../types';
 import {
   Settings as SettingsIcon,
   User,
@@ -25,6 +25,8 @@ import {
   X,
   UserPlus,
   AlertCircle,
+  LogOut,
+  UserX,
 } from 'lucide-react';
 
 export type VoiceCharacter = 'GRANDDAUGHTER' | 'GRANDSON' | 'DEFAULT';
@@ -98,6 +100,8 @@ export interface SettingsProps {
   currentRole?: UserRole;
   onRoleChange?: (role: UserRole) => void;
   onNavigateTab?: (tab: string) => void;
+  onLogout?: () => void;
+  onWithdraw?: () => void;
 }
 
 export const Settings: React.FC<SettingsProps> = ({
@@ -105,8 +109,23 @@ export const Settings: React.FC<SettingsProps> = ({
   currentRole,
   onRoleChange,
   onNavigateTab: _onNavigateTab,
+  onLogout,
+  onWithdraw,
 }) => {
-  const { role: storeRole, setRole: setStoreRole, senior, settings, updateSettings, updateSeniorProfile } = useDajeongStore();
+  const {
+    role: storeRole,
+    setRole: setStoreRole,
+    senior,
+    seniors,
+    connectSeniorByPairCode,
+    removeSenior,
+    settings,
+    updateSettings,
+    updateSeniorProfile,
+    resetToDefault,
+  } = useDajeongStore();
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
   const role = currentRole || storeRole;
   const setRole = (newRole: UserRole) => {
     setStoreRole(newRole);
@@ -114,6 +133,36 @@ export const Settings: React.FC<SettingsProps> = ({
       onRoleChange(newRole);
     }
   };
+
+  // 보호자 회원 로그인 정보
+  const [authGuardianInfo] = useState<{ name: string; phone: string; birthDate: string }>(() => {
+    if (typeof window === 'undefined') return { name: '김자녀', phone: '010-8765-4321', birthDate: '1981-05-12' };
+    try {
+      const sessionStr = localStorage.getItem('dajeong_auth_session');
+      if (sessionStr) {
+        const session = JSON.parse(sessionStr);
+        if (session.role === 'GUARDIAN' && session.name) {
+          return {
+            name: session.name,
+            phone: session.phone || '010-8765-4321',
+            birthDate: session.birthDate || '1981-05-12',
+          };
+        }
+      }
+      const userStr = localStorage.getItem('user_info');
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        if (user.role === 'GUARDIAN' && user.name) {
+          return {
+            name: user.name,
+            phone: user.phone || '010-8765-4321',
+            birthDate: user.birthDate || '1981-05-12',
+          };
+        }
+      }
+    } catch {}
+    return { name: senior.guardianName || '김자녀', phone: '010-8765-4321', birthDate: '1981-05-12' };
+  });
 
   // 토스트 메시지 상태
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -124,14 +173,35 @@ export const Settings: React.FC<SettingsProps> = ({
     return senior.name && senior.name !== '박길순 어르신' ? senior.name : '조할매';
   });
   const [profilePhone, setProfilePhone] = useState<string>(() => {
-    return senior.emergencyPhone || '010-8765-4321';
+    return senior.emergencyPhone || senior.phone || '010-8765-4321';
   });
-  const [profileBirthDate, setProfileBirthDate] = useState<string>('1954-10-25');
+  const [profileBirthDate, setProfileBirthDate] = useState<string>(() => {
+    return senior.birthDate || '1954-10-25';
+  });
+  const [profileCalendarType, setProfileCalendarType] = useState<CalendarType>(() => {
+    return senior.calendarType || 'LUNAR';
+  });
 
   // 모달 내부 편집용 임시 상태
   const [editName, setEditName] = useState<string>(profileName);
   const [editPhone, setEditPhone] = useState<string>(profilePhone);
   const [editBirthDate, setEditBirthDate] = useState<string>(profileBirthDate);
+  const [editCalendarType, setEditCalendarType] = useState<CalendarType>(profileCalendarType);
+
+  useEffect(() => {
+    if (senior.name && senior.name !== '박길순 어르신') {
+      setProfileName(senior.name);
+    }
+    if (senior.emergencyPhone || senior.phone) {
+      setProfilePhone(senior.emergencyPhone || senior.phone || '010-8765-4321');
+    }
+    if (senior.birthDate) {
+      setProfileBirthDate(senior.birthDate);
+    }
+    if (senior.calendarType) {
+      setProfileCalendarType(senior.calendarType);
+    }
+  }, [senior]);
 
   // 2. 가족 연결 현황 상태 (N:1 비대칭 정책)
   // ① 시니어 모드용: 1:1 단일 매핑 상태 (연결 완료 vs 미연결)
@@ -140,23 +210,7 @@ export const Settings: React.FC<SettingsProps> = ({
   const [seniorPairCode, setSeniorPairCode] = useState<string>(senior.pairCode || '593124');
   const [isCodeCopied, setIsCodeCopied] = useState<boolean>(false);
 
-  // ② 보호자(자녀) 모드용: 1:5 다중 매핑 상태 (최대 5명 어르신 등록)
-  const [registeredSeniors, setRegisteredSeniors] = useState<RegisteredSeniorItem[]>([
-    {
-      id: 'sen_1',
-      name: '조할매님',
-      relation: '',
-      phone: '010-8765-4321',
-      code: '593124',
-    },
-    {
-      id: 'sen_2',
-      name: '김영수님',
-      relation: '아버지',
-      phone: '010-1234-5678',
-      code: '482019',
-    },
-  ]);
+  // ② 보호자(자녀) 모드용: 1:10 다중 매핑 상태 (최대 10명 어르신 등록 - dajeongStore.seniors 연동)
   const [seniorToDisconnect, setSeniorToDisconnect] = useState<RegisteredSeniorItem | null>(null);
 
   // 보호자 모드: 부모님 추가 등록 모달 상태
@@ -232,6 +286,7 @@ export const Settings: React.FC<SettingsProps> = ({
     setEditName(profileName);
     setEditPhone(profilePhone);
     setEditBirthDate(profileBirthDate);
+    setEditCalendarType(profileCalendarType);
     setIsProfileModalOpen(true);
   };
 
@@ -331,7 +386,27 @@ export const Settings: React.FC<SettingsProps> = ({
     setProfileName(cleanName);
     setProfilePhone(editPhone);
     setProfileBirthDate(editBirthDate);
-    updateSeniorProfile({ name: cleanName, emergencyPhone: editPhone });
+    setProfileCalendarType(editCalendarType);
+    updateSeniorProfile({
+      name: cleanName,
+      emergencyPhone: editPhone,
+      birthDate: editBirthDate,
+      calendarType: editCalendarType,
+    });
+    try {
+      const savedUserStr = localStorage.getItem('user_info');
+      const savedUser = savedUserStr ? JSON.parse(savedUserStr) : {};
+      localStorage.setItem(
+        'user_info',
+        JSON.stringify({
+          ...savedUser,
+          name: cleanName,
+          phone: editPhone,
+          birthDate: editBirthDate,
+          calendarType: editCalendarType,
+        })
+      );
+    } catch {}
     setIsProfileModalOpen(false);
     showToast('회원 정보가 성공적으로 수정되었습니다. 🧡');
   };
@@ -365,7 +440,7 @@ export const Settings: React.FC<SettingsProps> = ({
   const handleConfirmDisconnectChildSenior = () => {
     if (!seniorToDisconnect) return;
     const seniorName = formatSeniorDisplayName(seniorToDisconnect.name);
-    setRegisteredSeniors((prev) => prev.filter((s) => s.id !== seniorToDisconnect.id));
+    removeSenior(seniorToDisconnect.id);
     setSeniorToDisconnect(null);
     showToast(`${seniorName} 연결이 해제되었습니다.`);
   };
@@ -431,20 +506,17 @@ export const Settings: React.FC<SettingsProps> = ({
     if (!isAddSeniorFormValid) {
       return;
     }
-    if (registeredSeniors.length >= 5) {
-      showToast('최대 등록 인원(5명)에 도달했습니다.');
+    if (seniors.length >= 10) {
+      showToast('최대 등록 인원(10명)에 도달했습니다.');
       return;
     }
     const nameTrimmed = newSeniorName.trim();
     const displayName = formatSeniorDisplayName(nameTrimmed);
-    const newItem: RegisteredSeniorItem = {
-      id: `sen_${Date.now()}`,
-      name: displayName,
-      relation: '',
-      phone: newSeniorPhone.trim(),
-      code: newSeniorCode.trim(),
-    };
-    setRegisteredSeniors((prev) => [...prev, newItem]);
+    const res = connectSeniorByPairCode(newSeniorCode.trim(), displayName);
+    if (!res.success) {
+      showToast(res.message);
+      return;
+    }
     setIsAddSeniorModalOpen(false);
     resetAddSeniorForm();
     showToast(`${displayName}이 성공적으로 등록되었습니다. 🧡`);
@@ -609,9 +681,14 @@ export const Settings: React.FC<SettingsProps> = ({
     showToast('다정이 추천 링크가 클립보드에 복사되었습니다. 소중한 가족에게 전해보세요! 🧡');
   };
 
-  // 이용약관 및 개인정보 처리 방침 Notion 문서 열기
+  // 이용약관 Notion 문서 열기
   const handleOpenTerms = () => {
-    window.open('https://dajeongi.notion.site/terms-and-privacy', '_blank', 'noopener,noreferrer');
+    window.open('https://app.notion.com/p/4390daa1141b80d1a53fe3989eb6bac1?source=copy_link', '_blank', 'noopener,noreferrer');
+  };
+
+  // 개인정보 처리 방침 Notion 문서 열기
+  const handleOpenPrivacy = () => {
+    window.open('https://app.notion.com/p/4390daa1141b80c2bbdec9fd269ebf82?source=copy_link', '_blank', 'noopener,noreferrer');
   };
 
   // FAQ 문답 리스트
@@ -708,7 +785,7 @@ export const Settings: React.FC<SettingsProps> = ({
               <div className="space-y-1 min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-base font-black text-slate-900 tracking-tight">
-                    {role === 'SENIOR' ? `${profileName} 어르신` : '김민수'}
+                    {role === 'SENIOR' ? `${profileName} 어르신` : `${authGuardianInfo.name} 보호자님`}
                   </span>
                   <span
                     style={{ borderRadius: '12px' }}
@@ -720,14 +797,14 @@ export const Settings: React.FC<SettingsProps> = ({
                 <div className="flex flex-col text-xs text-slate-500 font-medium space-y-0.5">
                   <span className="flex items-center gap-1">
                     <Phone className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                    <span>{role === 'SENIOR' ? profilePhone : '010-8765-4321'}</span>
+                    <span>{role === 'SENIOR' ? profilePhone : authGuardianInfo.phone}</span>
                   </span>
                   <span className="flex items-center gap-1">
                     <Calendar className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
                     <span>
                       {role === 'SENIOR'
-                        ? `${calculateAge(profileBirthDate)}세 (${profileBirthDate})`
-                        : '45세 (1981-05-12)'}
+                        ? `${calculateAge(profileBirthDate)}세 (${profileCalendarType === 'LUNAR' ? '음력' : '양력'} ${profileBirthDate})`
+                        : `${calculateAge(authGuardianInfo.birthDate)}세 (${authGuardianInfo.birthDate})`}
                     </span>
                   </span>
                 </div>
@@ -868,42 +945,57 @@ export const Settings: React.FC<SettingsProps> = ({
                   </h2>
                 </div>
                 <span className="text-xs font-extrabold text-orange-600 bg-orange-50 px-2.5 py-0.5 rounded-full border border-orange-200">
-                  {registeredSeniors.length}명
+                  {seniors.length}명
                 </span>
               </div>
 
               {/* 등록된 시니어 리스트 */}
               <div className="space-y-2">
-                {registeredSeniors.map((seniorItem) => (
-                  <div
-                    key={seniorItem.id}
-                    style={{ borderRadius: '12px' }}
-                    className="p-3.5 bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 hover:bg-orange-50/40 transition"
-                  >
-                    <div className="space-y-0.5 min-w-0 flex-1">
-                      <p className="text-xs font-black text-slate-900 break-keep">
-                        {formatSeniorDisplayName(seniorItem.name)}
-                        {seniorItem.relation ? ` (${seniorItem.relation})` : ''}
-                      </p>
-                      <p className="text-xs font-mono font-medium text-slate-500">
-                        {seniorItem.phone}
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setSeniorToDisconnect(seniorItem)}
-                      className="text-xs text-slate-400 hover:text-slate-600 underline underline-offset-2 transition py-0.5 flex-shrink-0"
-                    >
-                      [연결 해제]
-                    </button>
+                {seniors.length === 0 ? (
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-1">
+                    <p className="text-xs font-bold text-slate-600">연동된 어르신이 없습니다.</p>
+                    <p className="text-[11px] text-slate-400">아래 버튼을 눌러 어르신의 6자리 초대코드로 연결해 주세요.</p>
                   </div>
-                ))}
+                ) : (
+                  seniors.map((seniorItem) => (
+                    <div
+                      key={seniorItem.id}
+                      style={{ borderRadius: '12px' }}
+                      className="p-3.5 bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 hover:bg-orange-50/40 transition"
+                    >
+                      <div className="space-y-0.5 min-w-0 flex-1">
+                        <p className="text-xs font-black text-slate-900 break-keep">
+                          {formatSeniorDisplayName(seniorItem.name)}
+                          {seniorItem.age ? ` (${seniorItem.age}세)` : ''}
+                        </p>
+                        <p className="text-xs font-mono font-medium text-slate-500">
+                          {seniorItem.emergencyPhone || seniorItem.phone || (seniorItem.pairCode ? `초대코드: ${seniorItem.pairCode}` : '')}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSeniorToDisconnect({
+                            id: seniorItem.id,
+                            name: seniorItem.name,
+                            relation: '',
+                            phone: seniorItem.emergencyPhone || seniorItem.phone || '',
+                            code: seniorItem.pairCode || '',
+                          })
+                        }
+                        className="text-xs text-slate-400 hover:text-slate-600 underline underline-offset-2 transition py-0.5 flex-shrink-0"
+                      >
+                        [연결 해제]
+                      </button>
+                    </div>
+                  ))
+                )}
               </div>
 
-              {/* 하단 부모님 추가 등록 버튼 (최대 5명 제한) */}
+              {/* 하단 부모님 추가 등록 버튼 (최대 10명 제한) */}
               <div className="pt-1">
-                {registeredSeniors.length < 5 ? (
+                {seniors.length < 10 ? (
                   <button
                     onClick={handleOpenAddSeniorModal}
                     style={{ borderRadius: '12px' }}
@@ -918,7 +1010,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     className="w-full py-3 px-4 bg-slate-100 border border-slate-200 text-slate-400 font-bold text-xs flex items-center justify-center gap-2 cursor-not-allowed text-center"
                   >
                     <AlertCircle className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                    <span>최대 등록 인원(5명)에 도달했습니다. 🧡</span>
+                    <span>최대 등록 인원(10명)에 도달했습니다. 🧡</span>
                   </div>
                 )}
               </div>
@@ -1229,7 +1321,7 @@ export const Settings: React.FC<SettingsProps> = ({
               <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-orange-500 group-hover:translate-x-0.5 transition flex-shrink-0" />
             </button>
 
-            {/* 이용약관 및 개인정보 처리 방침 (노션 임시 약관 문서 링크) */}
+            {/* 이용약관 (노션 공식 약관 문서 링크) */}
             <button
               onClick={handleOpenTerms}
               style={{ borderRadius: '12px' }}
@@ -1244,7 +1336,30 @@ export const Settings: React.FC<SettingsProps> = ({
                 </div>
                 <div className="min-w-0 flex-1">
                   <span className="text-xs font-black text-slate-800 block">
-                    이용약관 및 개인정보 처리 방침
+                    서비스 이용약관
+                  </span>
+                  <span className="text-xs text-slate-500 block">노션(Notion) 공식 안내 문서 보기</span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-orange-500 group-hover:translate-x-0.5 transition flex-shrink-0" />
+            </button>
+
+            {/* 개인정보 처리 방침 (노션 공식 개인정보 방침 문서 링크) */}
+            <button
+              onClick={handleOpenPrivacy}
+              style={{ borderRadius: '12px' }}
+              className="w-full p-3.5 bg-slate-50 hover:bg-orange-50/50 border border-slate-200 text-left flex items-center justify-between gap-2.5 transition group active:scale-[0.99]"
+            >
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div
+                  style={{ borderRadius: '12px' }}
+                  className="w-8 h-8 bg-blue-100 text-blue-700 flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition flex-shrink-0"
+                >
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <span className="text-xs font-black text-slate-800 block">
+                    개인정보 처리 방침
                   </span>
                   <span className="text-xs text-slate-500 block">노션(Notion) 공식 안내 문서 보기</span>
                 </div>
@@ -1266,6 +1381,40 @@ export const Settings: React.FC<SettingsProps> = ({
             <span className="text-xs text-slate-400 font-mono">
               다정이 (Dajeongi) Mobile Web v1.2.0 • 안심 케어 서비스
             </span>
+          </div>
+        </section>
+
+        {/* ============================================================== */}
+        {/* 4-1. 계정 및 로그인 관리 카드 (로그아웃 / 회원탈퇴) */}
+        {/* ============================================================== */}
+        <section
+          style={{ borderRadius: '12px' }}
+          className="bg-white p-5 border border-slate-200/90 shadow-md shadow-orange-500/5 space-y-3"
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-orange-500" />
+              <h2 className="text-sm font-black text-slate-900 tracking-tight">계정 및 보안 관리</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsLogoutModalOpen(true)}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 text-xs font-bold text-slate-700 transition flex items-center gap-1.5"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>로그아웃</span>
+            </button>
+          </div>
+
+          <div className="pt-1 flex items-center justify-between text-xs text-slate-400">
+            <span>더 이상 서비스를 이용하지 않으시나요?</span>
+            <button
+              type="button"
+              onClick={() => setIsWithdrawModalOpen(true)}
+              className="text-slate-400 hover:text-rose-500 underline underline-offset-2 transition active:opacity-70"
+            >
+              회원탈퇴
+            </button>
           </div>
         </section>
       </div>
@@ -1353,22 +1502,53 @@ export const Settings: React.FC<SettingsProps> = ({
                 )}
               </div>
 
-              {/* 3) 생년월일 입력 필드 */}
+              {/* 3) 생년월일 및 양력/음력 입력 필드 */}
               <div className="space-y-1.5">
                 <label className="text-sm font-black text-slate-800">생년월일 (YYYY-MM-DD)</label>
-                <input
-                  type="text"
-                  value={editBirthDate}
-                  onChange={(e) => setEditBirthDate(formatBirthDate(e.target.value))}
-                  placeholder="예 : 1954-10-25"
-                  maxLength={10}
-                  style={{ borderRadius: '12px' }}
-                  className={`w-full h-[56px] px-4 text-[18px] font-bold font-mono border-2 transition outline-none ${
-                    birthDateError && editBirthDate.length > 0
-                      ? 'border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-200'
-                      : 'border-slate-200 focus:border-[#FF8A3D] focus:ring-2 focus:ring-[#FF8A3D]/20'
-                  }`}
-                />
+                <div className="flex items-stretch gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={editBirthDate}
+                    onChange={(e) => setEditBirthDate(formatBirthDate(e.target.value))}
+                    placeholder="예 : 1954-10-25"
+                    maxLength={10}
+                    style={{ borderRadius: '12px' }}
+                    className={`flex-1 h-[56px] px-4 text-[18px] font-bold font-mono border-2 transition outline-none ${
+                      birthDateError && editBirthDate.length > 0
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-200'
+                        : 'border-slate-200 focus:border-[#FF8A3D] focus:ring-2 focus:ring-[#FF8A3D]/20'
+                    }`}
+                  />
+                  {/* 양력 / 음력 선택 세그먼트 버튼 (회원가입과 동일 톤앤매너 및 세로 높이) */}
+                  <div
+                    style={{ borderRadius: '12px' }}
+                    className="h-[56px] flex items-center bg-slate-100 p-1 border border-slate-200 shrink-0"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setEditCalendarType('SOLAR')}
+                      className={`h-full px-3 text-sm font-bold rounded-lg transition-all flex items-center justify-center cursor-pointer ${
+                        editCalendarType === 'SOLAR'
+                          ? 'bg-white text-orange-600 shadow-sm'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      양력
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditCalendarType('LUNAR')}
+                      className={`h-full px-3 text-sm font-bold rounded-lg transition-all flex items-center justify-center cursor-pointer ${
+                        editCalendarType === 'LUNAR'
+                          ? 'bg-white text-orange-600 shadow-sm'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      음력
+                    </button>
+                  </div>
+                </div>
                 {birthDateError && (
                   <p className="text-[13.5px] font-bold text-rose-500 pt-0.5 flex items-center gap-1.5 animate-fade-in">
                     <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -1623,6 +1803,117 @@ export const Settings: React.FC<SettingsProps> = ({
                 autoFocus
               >
                 아니오, 계속 연결할래요
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* 7-3. 로그아웃 확인 모달 */}
+      {/* ============================================================== */}
+      {isLogoutModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div
+            style={{ borderRadius: '16px' }}
+            className="bg-white w-full max-w-sm border border-slate-200 shadow-2xl overflow-hidden p-6 text-center space-y-4"
+          >
+            <div className="w-12 h-12 rounded-full bg-orange-50 text-orange-500 mx-auto flex items-center justify-center border border-orange-200">
+              <LogOut className="w-6 h-6" />
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-lg font-black text-slate-900 leading-snug">
+                로그아웃 하시겠어요?
+              </h3>
+              <p className="text-xs font-bold text-slate-500 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-200">
+                언제든 생년월일과 휴대폰 번호로 다시 간편하게 로그인하실 수 있습니다.
+              </p>
+            </div>
+
+            <div className="pt-2 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsLogoutModalOpen(false)}
+                style={{ borderRadius: '12px' }}
+                className="w-1/2 py-3 px-2 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-600 font-bold text-xs transition"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLogoutModalOpen(false);
+                  if (typeof window !== 'undefined') {
+                    localStorage.removeItem('dajeong_auth_session');
+                    sessionStorage.removeItem('temp_user_name');
+                  }
+                  showToast('로그아웃되었습니다. 🧡');
+                  setTimeout(() => {
+                    if (onLogout) onLogout();
+                    else if (onGoBack) onGoBack();
+                  }, 600);
+                }}
+                style={{ borderRadius: '12px' }}
+                className="w-1/2 py-3.5 px-4 bg-orange-500 hover:bg-orange-600 active:scale-95 text-white font-black text-sm shadow-md shadow-orange-500/30 transition"
+              >
+                로그아웃
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* 7-4. 회원탈퇴 확인 모달 */}
+      {/* ============================================================== */}
+      {isWithdrawModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div
+            style={{ borderRadius: '16px' }}
+            className="bg-white w-full max-w-sm border border-slate-200 shadow-2xl overflow-hidden p-6 text-center space-y-4"
+          >
+            <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-500 mx-auto flex items-center justify-center border border-rose-200">
+              <UserX className="w-6 h-6" />
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-lg font-black text-slate-900 leading-snug">
+                정말 회원탈퇴를 진행하시겠어요?
+              </h3>
+              <p className="text-xs font-bold text-rose-600 leading-relaxed bg-rose-50/80 p-3 rounded-xl border border-rose-200/80">
+                탈퇴 시 등록된 모든 약 복용 일정, 병원 방문 기록, 가족 연결 정보가 영구히 삭제되며 복구할 수 없습니다.
+              </p>
+            </div>
+
+            <div className="pt-2 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsWithdrawModalOpen(false)}
+                style={{ borderRadius: '12px' }}
+                className="w-1/2 py-3 px-2 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-600 font-bold text-xs transition"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsWithdrawModalOpen(false);
+                  resetToDefault();
+                  if (typeof window !== 'undefined') {
+                    localStorage.clear();
+                    sessionStorage.clear();
+                  }
+                  showToast('회원탈퇴가 완료되었습니다.');
+                  setTimeout(() => {
+                    if (onWithdraw) onWithdraw();
+                    else if (onGoBack) onGoBack();
+                  }, 800);
+                }}
+                style={{ borderRadius: '12px' }}
+                className="w-1/2 py-3.5 px-4 bg-rose-500 hover:bg-rose-600 active:scale-95 text-white font-black text-sm shadow-md shadow-rose-500/30 transition"
+              >
+                탈퇴하기
               </button>
             </div>
           </div>
