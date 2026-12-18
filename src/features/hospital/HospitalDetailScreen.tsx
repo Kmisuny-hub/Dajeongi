@@ -136,98 +136,38 @@ function findBirthdaysForDate(date: Date, targets: BirthdayTarget[]): BirthdayEv
  * 자녀 본인 정보 및 매핑된 시니어 전체 목록을 수집하여 BirthdayTarget 목록 생성
  */
 function getBirthdayTargets(
-  senior: SeniorStatus | null,
-  seniors: SeniorStatus[]
+  _senior: SeniorStatus | null,
+  _seniors: SeniorStatus[]
 ): BirthdayTarget[] {
-  const targets: BirthdayTarget[] = [];
-  const seenIds = new Set<string>();
-
-  // 1. 자녀(본인) 정보 조회 (dajeong_auth_session 또는 user_info)
-  let myName = '김자녀';
-  let myBirthDate = '1985-12-12';
-  let myCalendarType: CalendarType = 'SOLAR';
-
-  try {
-    const saved = localStorage.getItem('dajeong_auth_session');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed.name) myName = parsed.name;
-      if (parsed.birthDate) myBirthDate = parsed.birthDate;
-      if (parsed.calendarType) myCalendarType = parsed.calendarType;
-    } else {
-      const user = localStorage.getItem('user_info');
-      if (user) {
-        const parsed = JSON.parse(user);
-        if (parsed.name) myName = parsed.name;
-        if (parsed.birthDate) myBirthDate = parsed.birthDate;
-        if (parsed.calendarType) myCalendarType = parsed.calendarType;
-      }
-    }
-  } catch {}
-
-  // 자녀(본인) 타깃 등록
-  targets.push({
-    id: 'user_self',
-    name: myName,
-    birthDate: myBirthDate,
-    calendarType: myCalendarType,
-    isSelf: true,
-    relationLabel: '내 생일',
-  });
-  seenIds.add('user_self');
-
-  // 2. 매핑된 시니어(어르신) 목록 등록
-  const seniorsList: SeniorStatus[] = [];
-  if (seniors && seniors.length > 0) {
-    seniorsList.push(...seniors);
-  }
-  if (senior && !seniorsList.some((s) => s.id === senior.id)) {
-    seniorsList.push(senior);
-  }
-
-  // 매핑된 시니어가 아예 없을 때의 fallback
-  if (seniorsList.length === 0) {
-    seniorsList.push({
-      id: 'senior_default',
-      name: '어르신',
-      age: 76,
-      batteryLevel: 80,
-      isCharging: false,
-      lastActiveTime: '방금 전 활동',
-      pairCode: '123456',
-      emergencyPhone: '010-0000-0000',
-      guardianName: myName,
-      birthDate: '1950-10-25',
-      calendarType: 'LUNAR',
-    });
-  }
-
-  seniorsList.forEach((s) => {
-    if (!seenIds.has(s.id)) {
-      seenIds.add(s.id);
-      targets.push({
-        id: s.id,
-        name: s.name || '어르신',
-        birthDate: s.birthDate || '1950-10-25',
-        calendarType: s.calendarType || 'LUNAR',
-        isSelf: false,
-        relationLabel: '부모님 생신',
-      });
-    }
-  });
-
-  return targets;
+  // 사용자의 요청: 병원 상세 정보에 등록된 모든 생일 샘플 데이터 싹 다 제거 (표시하지 않음)
+  return [];
 }
 
 /**
- * 날짜 및 시간 포맷터: YYYY/MM/DD (요일) HH:mm
+ * 24시간제 시각 문자열(HH:mm)을 한국어 12시간제 형식("오전 9:30", "오후 3:00")으로 변환
  */
-const formatDateTimeWithDay = (dateStr: string, timeStr: string) => {
+function formatTimeKorean(time?: string | null): string {
+  if (!time) return '';
+  const trimmed = time.trim();
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return trimmed;
+  const hour = parseInt(match[1], 10);
+  const min = match[2];
+  const period = hour < 12 ? '오전' : '오후';
+  const displayHour = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
+  return `${period} ${displayHour}:${min}`;
+}
+
+/**
+ * 날짜 및 시간 포맷터: YYYY/MM/DD (요일) 오전/오후 H:mm
+ */
+const formatDateTimeWithDay = (dateStr: string, timeStr?: string) => {
   const [y, m, d] = dateStr.split('-').map(Number);
   const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
   const dateObj = new Date(y, m - 1, d);
   const dayOfWeek = dayNames[dateObj.getDay()];
-  return `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')} (${dayOfWeek}) ${timeStr}`;
+  const displayTime = timeStr && timeStr.trim() !== '' ? formatTimeKorean(timeStr.trim()) : '시간 미정';
+  return `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')} (${dayOfWeek}) ${displayTime}`;
 };
 
 /**
@@ -367,7 +307,7 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
   onBackToHome,
   onOpenRegisterHospital,
 }) => {
-  const { senior, seniors, hospitals, deleteHospitalSchedule } = useDajeongStore();
+  const { senior, seniors, hospitals } = useDajeongStore();
 
   // 사용자(자녀 본인) 및 매핑된 시니어 전체 생일 타깃 목록 생성 (모든 생일 정보 연동)
   const birthdayTargets: BirthdayTarget[] = useMemo(() => {
@@ -433,14 +373,14 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
     .filter((h) => h.date === selectedDate)
     .sort((a, b) => a.time.localeCompare(b.time));
 
-  // 수정·삭제 버튼 클릭 핸들러
+  // 수정·삭제 버튼 클릭 핸들러: 해당 데이터를 가지고 병원 등록(수정) 화면으로 전환
   const handleEditDelete = (schedule: HospitalSchedule) => {
-    const isDelete = window.confirm(
-      `[${schedule.date}] ${schedule.hospitalName} (${schedule.department})\n해당 병원 일정을 삭제하시겠습니까?`
-    );
-    if (isDelete) {
-      deleteHospitalSchedule(schedule.id);
+    try {
+      sessionStorage.setItem('dajeong_edit_hospital_appointment', JSON.stringify(schedule));
+    } catch (e) {
+      console.error('[HospitalDetailScreen] 수정할 일정 저장 에러:', e);
     }
+    onOpenRegisterHospital();
   };
 
   return (
@@ -512,18 +452,18 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                       </span>
                     )}
 
-                    {/* 날짜/시간: YYYY/MM/DD (요일) HH:mm */}
-                    <p className="text-[19px] sm:text-[21px] font-bold text-slate-800 leading-snug">
+                    {/* 날짜/시간: YYYY/MM/DD (요일) HH:mm (병원명보다 조금 더 큰 폰트) */}
+                    <h3 className="text-[21px] sm:text-[23px] font-black text-slate-900 tracking-tight leading-snug">
                       {formatDateTimeWithDay(schedule.date, schedule.time)}
-                    </p>
-
-                    {/* 병원명 및 진료과 (대형 굵은 글씨) */}
-                    <h3 className="text-[22px] sm:text-[25px] font-black text-slate-950 tracking-tight leading-snug">
-                      {schedule.hospitalName} {schedule.department}
                     </h3>
 
-                    {/* 메모에 적은 모든 내용 (주의사항, 물어볼 질문 등) */}
-                    {(schedule.memo || schedule.fastingNote) && (
+                    {/* 병원명 및 진료과 */}
+                    <p className="text-[19px] sm:text-[21px] font-bold text-slate-800 leading-snug">
+                      {schedule.hospitalName} {schedule.department}
+                    </p>
+
+                    {/* 내용 (비어있지 않은 경우에만 표시) */}
+                    {Boolean(schedule.memo?.trim() || schedule.fastingNote?.trim()) && (
                       <p className="text-[17px] sm:text-[19px] text-slate-700 leading-snug pt-0.5">
                         <span className="font-semibold">내용: </span>
                         <span>{schedule.memo || schedule.fastingNote}</span>
@@ -757,18 +697,18 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                         </span>
                       )}
 
-                      {/* 날짜/시간 */}
-                      <p className="text-[19px] sm:text-[21px] font-bold text-slate-800 leading-snug">
+                      {/* 날짜/시간 (병원명보다 조금 더 큰 폰트) */}
+                      <h3 className="text-[21px] sm:text-[23px] font-black text-slate-900 tracking-tight leading-snug">
                         {formatDateTimeWithDay(schedule.date, schedule.time)}
-                      </p>
-
-                      {/* 병원명 및 진료과 */}
-                      <h3 className="text-[22px] sm:text-[25px] font-black text-slate-950 tracking-tight leading-snug">
-                        {schedule.hospitalName} {schedule.department}
                       </h3>
 
-                      {/* 메모 내용 */}
-                      {(schedule.memo || schedule.fastingNote) && (
+                      {/* 병원명 및 진료과 */}
+                      <p className="text-[19px] sm:text-[21px] font-bold text-slate-800 leading-snug">
+                        {schedule.hospitalName} {schedule.department}
+                      </p>
+
+                      {/* 내용 (비어있지 않은 경우에만 표시) */}
+                      {Boolean(schedule.memo?.trim() || schedule.fastingNote?.trim()) && (
                         <p className="text-[17px] sm:text-[19px] text-slate-700 leading-snug pt-0.5">
                           <span className="font-semibold">내용: </span>
                           <span>{schedule.memo || schedule.fastingNote}</span>
@@ -790,7 +730,7 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                 })
               ) : !selectedCalendarDay?.isBirthday ? (
                 <div className="py-5 sm:py-6 text-center text-slate-700 font-bold text-[18px] sm:text-[19px] leading-relaxed space-y-1">
-                  <p>일정(🍀)이나 생일(🎂)이 있는 날짜를 누르면</p>
+                  <p>일정(🍀)이 있는 날짜를 누르면</p>
                   <p>
                     상세 일정이 보여요!{' '}
                     <span className="inline-block text-[22px] animate-bounce align-middle">🍀</span>

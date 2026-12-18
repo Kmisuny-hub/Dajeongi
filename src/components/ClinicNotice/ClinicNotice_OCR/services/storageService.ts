@@ -35,7 +35,6 @@ function syncToDajeongStore(appointments: ClinicAppointment[]) {
   try {
     const raw = localStorage.getItem(DAEJEONG_HOSPITALS_KEY);
     const currentList: any[] = raw ? JSON.parse(raw) : [];
-    const currentIds = new Set(currentList.map((item) => item.id));
 
     const newHospItems = appointments.map((appt) => {
       const memoText = appt.title
@@ -51,7 +50,7 @@ function syncToDajeongStore(appointments: ClinicAppointment[]) {
         hospitalName: appt.hospitalName || appt.hospital_name || '병원',
         department: appt.departmentName || appt.department || '일반진료',
         date: appt.date,
-        time: appt.time || '10:00',
+        time: appt.time || '',
         dDay: calculateDDay(appt.date),
         fastingRequired: isFasting,
         fastingNote: isFasting ? '★주의★ 금식 및 준비 지침이 있습니다' : undefined,
@@ -60,9 +59,12 @@ function syncToDajeongStore(appointments: ClinicAppointment[]) {
       };
     });
 
-    // 중복 제거 후 병합 (신규 등록 최우선)
-    const toAdd = newHospItems.filter((item) => !currentIds.has(item.id));
-    const merged = [...toAdd, ...currentList];
+    // 기존 데이터 업데이트 또는 신규 추가 병합
+    const newMap = new Map(newHospItems.map((item) => [item.id, item]));
+    const updatedList = currentList.map((item) => newMap.get(item.id) || item);
+    const existingIds = new Set(currentList.map((item) => item.id));
+    const toAdd = newHospItems.filter((item) => !existingIds.has(item.id));
+    const merged = [...toAdd, ...updatedList];
 
     localStorage.setItem(DAEJEONG_HOSPITALS_KEY, JSON.stringify(merged));
     window.dispatchEvent(new Event(STORE_EVENT));
@@ -112,10 +114,12 @@ export function getStoredClinicAppointments(): ClinicAppointment[] {
 export function saveClinicAppointments(newAppointments: ClinicAppointment[]): ClinicAppointment[] {
   try {
     const existing = getStoredClinicAppointments();
-    // 중복 id 방지 병합
+    // 기존 아이템 수정 반영 및 신규 아이템 병합
+    const newMap = new Map(newAppointments.map((a) => [a.id, a]));
+    const updatedExisting = existing.map((a) => newMap.get(a.id) || a);
     const existingIds = new Set(existing.map((a) => a.id));
     const toAdd = newAppointments.filter((a) => !existingIds.has(a.id));
-    const merged = [...existing, ...toAdd];
+    const merged = [...toAdd, ...updatedExisting];
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
 

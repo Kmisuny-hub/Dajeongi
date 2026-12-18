@@ -7,6 +7,7 @@
 
 import React, { useEffect } from 'react';
 import { ClinicAppointment } from '../types';
+import { formatTimeKorean } from '../validationUtils';
 import confetti from 'canvas-confetti';
 
 interface NoticeCompleteStepProps {
@@ -56,7 +57,7 @@ export const NoticeCompleteStep: React.FC<NoticeCompleteStepProps> = ({
   let scheduleSummary = '';
   if (appointments.length === 1) {
     scheduleSummary = `${firstAppt.date || ''} ${
-      firstAppt.time ? `(${firstAppt.time})` : ''
+      firstAppt.time ? `(${formatTimeKorean(firstAppt.time)})` : ''
     }`.trim();
   } else if (appointments.length > 1) {
     scheduleSummary = `${firstAppt.date || ''} 외 ${appointments.length - 1}건`;
