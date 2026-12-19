@@ -692,13 +692,13 @@ export const Settings: React.FC<SettingsProps> = ({
             {role === 'SENIOR' ? '👵' : '🧑'}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-[22px] font-black text-slate-900">
+            <p className="text-[20px] sm:text-[22px] font-black text-slate-900 whitespace-nowrap overflow-hidden text-ellipsis">
               {role === 'SENIOR' ? `${profileName} 어르신` : `${authGuardianInfo.name} 보호자님`}
             </p>
-            <p className="mt-1 text-[16px] text-slate-500">
+            <p className="mt-1 text-[16px] text-slate-500 whitespace-nowrap">
               {role === 'SENIOR' ? profilePhone : authGuardianInfo.phone}
             </p>
-            <p className="text-[16px] text-slate-500">
+            <p className="text-[16px] text-slate-500 whitespace-nowrap">
               {role === 'SENIOR'
                 ? `${profileBirthDate.replace(/-/g, '.')} (${profileCalendarType === 'LUNAR' ? '음력' : '양력'})`
                 : `${authGuardianInfo.birthDate.replace(/-/g, '.')}`}
@@ -780,12 +780,9 @@ export const Settings: React.FC<SettingsProps> = ({
           ) : (
             <>
               <div className="px-5 py-4 flex items-center justify-between border-b-2 border-slate-100">
-                <div>
-                  <p className="text-[15px] text-slate-500">연결된 어르신 목록</p>
-                  <p className="text-[20px] font-black text-slate-900">
-                    {seniors.length > 0 ? `${seniors.length}명 등록됨` : '등록된 어르신 없음'}
-                  </p>
-                </div>
+                <p className="text-[20px] font-black text-slate-900">
+                  {seniors.length > 0 ? `${seniors.length}명 등록됨` : '등록된 어르신 없음'}
+                </p>
                 <button
                   type="button"
                   onClick={handleOpenAddSeniorModal}
