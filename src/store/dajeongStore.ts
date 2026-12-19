@@ -391,6 +391,24 @@ function loadHospitalsWithSync(): HospitalSchedule[] {
 
 ensureStorageVersion();
 
+export const normalizeSeniorId = (id?: string | null): string => {
+  if (!id) return '';
+  return id.replace(/[-_]0?(\d+)/, '_$1');
+};
+
+export const isMedicineForSenior = (
+  m: MedicineItem,
+  targetSeniorId?: string | null
+): boolean => {
+  if (!m) return false;
+  if (!m.seniorId || m.seniorId === 'senior_default') return true;
+  if (!targetSeniorId) return true;
+  if (m.seniorId === targetSeniorId) return true;
+  if (m.seniorId.replace('_', '-') === targetSeniorId.replace('_', '-')) return true;
+  if (normalizeSeniorId(m.seniorId) === normalizeSeniorId(targetSeniorId)) return true;
+  return false;
+};
+
 export function useDajeongStore() {
   const [role, setRoleState] = useState<UserRole>(() => {
     return (localStorage.getItem(STORAGE_KEYS.ROLE) as UserRole) || 'SENIOR';
@@ -760,6 +778,7 @@ export function useDajeongStore() {
         ...(calculatedAge !== undefined ? { age: calculatedAge } : {}),
       };
       localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(next));
+      registerSeniorToPool(next);
       return next;
     });
 
@@ -918,8 +937,8 @@ export function useDajeongStore() {
     notifyStoreChange();
   };
 
-  const currentSeniorMedicines = medicines.filter(
-    (m) => !m.seniorId || m.seniorId === senior.id
+  const currentSeniorMedicines = medicines.filter((m) =>
+    isMedicineForSenior(m, senior?.id)
   );
 
   return {

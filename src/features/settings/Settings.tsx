@@ -140,33 +140,64 @@ export const Settings: React.FC<SettingsProps> = ({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // 1. 프로필 정보 상태
-  const [profileName, setProfileName] = useState<string>(senior.name || '조예원');
-  const [profilePhone, setProfilePhone] = useState<string>(senior.emergencyPhone || '010-2047-6498');
-  const [profileBirthDate, setProfileBirthDate] = useState<string>(senior.birthDate || '2000-12-12');
-  const [profileCalendarType, setProfileCalendarType] = useState<CalendarType>(senior.calendarType || 'SOLAR');
+  const [profileName, setProfileName] = useState<string>(senior.name || '어르신');
+  const [profilePhone, setProfilePhone] = useState<string>(senior.emergencyPhone || senior.phone || '010-1234-5678');
+  const [profileBirthDate, setProfileBirthDate] = useState<string>(senior.birthDate || '1950-10-25');
+  const [profileCalendarType, setProfileCalendarType] = useState<CalendarType>(senior.calendarType || 'LUNAR');
 
-  const [authGuardianInfo] = useState<{
-    name: string;
-    phone: string;
-    birthDate: string;
-  }>(() => {
+  // 보호자 정보 계산 헬퍼 함수 (연동된 시니어 및 세션/유저 정보와 완전 동기화)
+  const getInitialGuardianInfo = () => {
     try {
+      const sessionStr = localStorage.getItem('dajeong_auth_session');
       const savedUserStr = localStorage.getItem('user_info');
-      if (savedUserStr) {
-        const u = JSON.parse(savedUserStr);
+      const session = sessionStr ? JSON.parse(sessionStr) : null;
+      const u = savedUserStr ? JSON.parse(savedUserStr) : null;
+
+      // 1) 보호자 계정으로 로그인된 세션 정보
+      if (session?.role === 'GUARDIAN' && session?.name) {
         return {
-          name: u.name || '김자녀',
+          name: session.name.trim(),
+          phone: session.phone || '010-9876-5432',
+          birthDate: session.birthDate || '1982-05-15',
+        };
+      }
+      if (u?.role === 'GUARDIAN' && u?.name) {
+        return {
+          name: u.name.trim(),
           phone: u.phone || '010-9876-5432',
           birthDate: u.birthDate || '1982-05-15',
         };
       }
-    } catch {}
-    return {
-      name: '김자녀',
-      phone: '010-9876-5432',
-      birthDate: '1982-05-15',
-    };
-  });
+
+      // 2) senior 객체에 직접 등록된 guardianName이 있는 경우
+      if (senior?.guardianName && senior.guardianName.trim() && senior.guardianName !== '보호자') {
+        return {
+          name: senior.guardianName.trim(),
+          phone: '010-9876-5432',
+          birthDate: '1982-05-15',
+        };
+      }
+
+      // 3) 보호자 본인 기본 이름: '김자녀'
+      return {
+        name: '김자녀',
+        phone: '010-9876-5432',
+        birthDate: '1982-05-15',
+      };
+    } catch {
+      return {
+        name: '김자녀',
+        phone: '010-9876-5432',
+        birthDate: '1982-05-15',
+      };
+    }
+  };
+
+  const [authGuardianInfo, setAuthGuardianInfo] = useState<{
+    name: string;
+    phone: string;
+    birthDate: string;
+  }>(getInitialGuardianInfo);
 
   // 프로필 수정 모달 상태
   const [isProfileModalOpen, setIsProfileModalOpen] = useState<boolean>(false);
@@ -175,13 +206,13 @@ export const Settings: React.FC<SettingsProps> = ({
   const [editBirthDate, setEditBirthDate] = useState<string>(profileBirthDate);
   const [editCalendarType, setEditCalendarType] = useState<CalendarType>(profileCalendarType);
 
-  // senior 스토어 변경 시 동기화
+  // senior 스토어 및 role 변경 시 동기화
   useEffect(() => {
     if (senior.name) {
       setProfileName(senior.name);
     }
-    if (senior.emergencyPhone) {
-      setProfilePhone(senior.emergencyPhone);
+    if (senior.emergencyPhone || senior.phone) {
+      setProfilePhone(senior.emergencyPhone || senior.phone || '010-1234-5678');
     }
     if (senior.birthDate) {
       setProfileBirthDate(senior.birthDate);
@@ -189,7 +220,8 @@ export const Settings: React.FC<SettingsProps> = ({
     if (senior.calendarType) {
       setProfileCalendarType(senior.calendarType);
     }
-  }, [senior]);
+    setAuthGuardianInfo(getInitialGuardianInfo());
+  }, [senior, role]);
 
   // 2. 가족 연결 현황 상태
   const [isSeniorFamilyConnected, setIsSeniorFamilyConnected] = useState<boolean>(true);
@@ -254,12 +286,25 @@ export const Settings: React.FC<SettingsProps> = ({
     }, 2800);
   };
 
-  // 모달 열릴 때 현재 상태로 초기화
+  // 모달 열릴 때 현재 상태로 초기화 (시니어/보호자 역할에 맞게 분기)
   const handleOpenProfileModal = () => {
-    setEditName(profileName);
-    setEditPhone(profilePhone);
-    setEditBirthDate(profileBirthDate);
-    setEditCalendarType(profileCalendarType);
+    if (role === 'SENIOR') {
+      const cleanSeniorName = profileName.replace(/\s*어르신$/, '').trim();
+      setEditName(cleanSeniorName || profileName);
+      setEditPhone(profilePhone);
+      setEditBirthDate(profileBirthDate);
+      setEditCalendarType(profileCalendarType);
+    } else {
+      // 상세 수정 모달: 보호자 본인 이름 (예: 김자녀)
+      const cleanGuardianName = authGuardianInfo.name
+        .replace(/님$/, '')
+        .replace(/\s*보호자$/, '')
+        .trim();
+      setEditName(cleanGuardianName || authGuardianInfo.name || '김자녀');
+      setEditPhone(authGuardianInfo.phone);
+      setEditBirthDate(authGuardianInfo.birthDate);
+      setEditCalendarType('SOLAR');
+    }
     setIsProfileModalOpen(true);
   };
 
@@ -342,37 +387,100 @@ export const Settings: React.FC<SettingsProps> = ({
   const birthDateError = validateBirthDate(editBirthDate);
   const isProfileFormValid = !nameError && !phoneError && !birthDateError;
 
-  // 프로필 수정 저장 핸들러
+  // 프로필 수정 저장 핸들러 (시니어/보호자 역할에 맞추어 스토어 및 localStorage 완벽 동기화)
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     if (!isProfileFormValid) {
       return;
     }
     const cleanName = editName.trim();
-    setProfileName(cleanName);
-    setProfilePhone(editPhone);
-    setProfileBirthDate(editBirthDate);
-    setProfileCalendarType(editCalendarType);
-    updateSeniorProfile({
-      name: cleanName,
-      emergencyPhone: editPhone,
-      birthDate: editBirthDate,
-      calendarType: editCalendarType,
-    });
-    try {
-      const savedUserStr = localStorage.getItem('user_info');
-      const savedUser = savedUserStr ? JSON.parse(savedUserStr) : {};
-      localStorage.setItem(
-        'user_info',
-        JSON.stringify({
-          ...savedUser,
-          name: cleanName,
-          phone: editPhone,
-          birthDate: editBirthDate,
-          calendarType: editCalendarType,
-        })
-      );
-    } catch {}
+
+    if (role === 'SENIOR') {
+      setProfileName(cleanName);
+      setProfilePhone(editPhone);
+      setProfileBirthDate(editBirthDate);
+      setProfileCalendarType(editCalendarType);
+      updateSeniorProfile({
+        name: cleanName,
+        emergencyPhone: editPhone,
+        phone: editPhone,
+        birthDate: editBirthDate,
+        calendarType: editCalendarType,
+      });
+      try {
+        const savedUserStr = localStorage.getItem('user_info');
+        const savedUser = savedUserStr ? JSON.parse(savedUserStr) : {};
+        localStorage.setItem(
+          'user_info',
+          JSON.stringify({
+            ...savedUser,
+            role: 'SENIOR',
+            name: cleanName,
+            phone: editPhone,
+            birthDate: editBirthDate,
+            calendarType: editCalendarType,
+          })
+        );
+        const sessionStr = localStorage.getItem('dajeong_auth_session');
+        if (sessionStr) {
+          const session = JSON.parse(sessionStr);
+          localStorage.setItem(
+            'dajeong_auth_session',
+            JSON.stringify({
+              ...session,
+              role: 'SENIOR',
+              name: cleanName,
+              phone: editPhone,
+              birthDate: editBirthDate,
+              calendarType: editCalendarType,
+            })
+          );
+        }
+      } catch {}
+    } else {
+      // GUARDIAN 모드 수정 저장
+      setAuthGuardianInfo({
+        name: cleanName,
+        phone: editPhone,
+        birthDate: editBirthDate,
+      });
+      updateSeniorProfile({
+        guardianName: cleanName,
+      });
+      try {
+        const savedUserStr = localStorage.getItem('user_info');
+        const savedUser = savedUserStr ? JSON.parse(savedUserStr) : {};
+        localStorage.setItem(
+          'user_info',
+          JSON.stringify({
+            ...savedUser,
+            role: 'GUARDIAN',
+            name: cleanName,
+            phone: editPhone,
+            birthDate: editBirthDate,
+          })
+        );
+        const sessionStr = localStorage.getItem('dajeong_auth_session');
+        if (sessionStr) {
+          const session = JSON.parse(sessionStr);
+          localStorage.setItem(
+            'dajeong_auth_session',
+            JSON.stringify({
+              ...session,
+              role: 'GUARDIAN',
+              name: cleanName,
+              phone: editPhone,
+              birthDate: editBirthDate,
+            })
+          );
+        }
+      } catch {}
+    }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('dajeongi_store_update'));
+    }
+
     setIsProfileModalOpen(false);
     showToast('회원 정보가 성공적으로 수정되었습니다. 🧡');
   };
@@ -693,7 +801,11 @@ export const Settings: React.FC<SettingsProps> = ({
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-[20px] sm:text-[22px] font-black text-slate-900 whitespace-nowrap overflow-hidden text-ellipsis">
-              {role === 'SENIOR' ? `${profileName} 어르신` : `${authGuardianInfo.name} 보호자님`}
+              {role === 'SENIOR'
+                ? (profileName.endsWith('어르신') ? profileName : `${profileName} 어르신`)
+                : (authGuardianInfo.name.endsWith('님')
+                    ? authGuardianInfo.name
+                    : `${authGuardianInfo.name}님`)}
             </p>
             <p className="mt-1 text-[16px] text-slate-500 whitespace-nowrap">
               {role === 'SENIOR' ? profilePhone : authGuardianInfo.phone}
@@ -723,7 +835,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 <div className="flex-1">
                   <p className="text-[15px] text-slate-500">연결된 보호자</p>
                   <p className="text-[20px] font-black text-slate-900">
-                    {isSeniorFamilyConnected ? `${authGuardianInfo.name || '김민수'} 님` : '연결된 보호자 없음'}
+                    {isSeniorFamilyConnected ? `${authGuardianInfo.name.replace(/\s*님$/, '') || '김자녀'} 님` : '연결된 보호자 없음'}
                   </p>
                 </div>
                 {isSeniorFamilyConnected ? (
@@ -1015,7 +1127,9 @@ export const Settings: React.FC<SettingsProps> = ({
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b-2 border-slate-100 pb-4">
-              <h2 className="text-[20px] font-black text-slate-900">내 정보 수정</h2>
+              <h2 className="text-[20px] font-black text-slate-900">
+                {role === 'SENIOR' ? '어르신 정보 수정' : '보호자 정보 수정'}
+              </h2>
               <button
                 onClick={() => setIsProfileModalOpen(false)}
                 className="p-1 rounded-xl text-slate-400 hover:text-slate-600 transition"

@@ -13,19 +13,19 @@ export const ActiveSeniorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     return localStorage.getItem('dajeongi_active_senior_id') || 'senior_01'; // 기본 테스트 시니어
   });
 
-  const [currentUserRole, setCurrentUserRole] = useState<string>(() => {
-    return localStorage.getItem('dajeongi_user_role') || 'GUARDIAN'; // 'SENIOR' | 'GUARDIAN'
-  });
-
-  const currentUserId = localStorage.getItem('dajeongi_user_id') || 'guardian-01';
-
-  // 스토어/스토리지 변경 이벤트 감지하여 역할 및 시니어 상태 자동 동기화
+  // 스토어/스토리지 변경 이벤트 감지하여 시니어 상태 자동 동기화
   useEffect(() => {
     const syncState = () => {
-      const storedRole = localStorage.getItem('dajeongi_user_role') || localStorage.getItem('dajeong_user_role_v4') || 'GUARDIAN';
-      setCurrentUserRole(storedRole);
+      const storedSeniorId =
+        localStorage.getItem('dajeongi_active_senior_id') ||
+        (() => {
+          try {
+            const raw = localStorage.getItem('dajeong_senior_status_v4');
+            if (raw) return JSON.parse(raw)?.id;
+          } catch {}
+          return null;
+        })();
 
-      const storedSeniorId = localStorage.getItem('dajeongi_active_senior_id');
       if (storedSeniorId && storedSeniorId !== activeSeniorId) {
         setActiveSeniorIdState(storedSeniorId);
       }
@@ -46,8 +46,25 @@ export const ActiveSeniorProvider: React.FC<{ children: React.ReactNode }> = ({ 
     window.dispatchEvent(new CustomEvent('dajeongi_active_senior_change', { detail: { seniorId: id } }));
   };
 
-  // 시니어 본인이면 본인 ID, 자녀면 선택된 부모님 ID를 타깃으로 고정
-  const targetSeniorId = currentUserRole === 'SENIOR' ? currentUserId : activeSeniorId;
+  // 현재 화면의 데이터 기준이 되는 시니어 ID:
+  // 시니어 모드이든 보호자 모드이든 데이터를 조회하는 대상은 시니어(senior_01 등)여야 함
+  const resolvedSeniorId = (() => {
+    try {
+      const raw = localStorage.getItem('dajeong_senior_status_v4');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.id) return parsed.id;
+      }
+      const userRaw = localStorage.getItem('user_info');
+      if (userRaw) {
+        const user = JSON.parse(userRaw);
+        if (user?.role === 'SENIOR' && user?.id) return user.id;
+      }
+    } catch {}
+    return 'senior_01';
+  })();
+
+  const targetSeniorId = activeSeniorId || resolvedSeniorId;
 
   return (
     <ActiveSeniorContext.Provider value={{ activeSeniorId, setActiveSeniorId, targetSeniorId }}>

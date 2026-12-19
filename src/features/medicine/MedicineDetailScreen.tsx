@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { MedicineItem, MedicineTimeSlot } from '../../types';
-import { useDajeongStore } from '../../store/dajeongStore';
+import { useDajeongStore, isMedicineForSenior } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { Check, ChevronRight, RotateCcw, AlertCircle } from 'lucide-react';
 import { TopGnb } from '../../components/common/TopGnb';
@@ -60,7 +60,7 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
   onOpenRegisterMedicine,
   onEditMedicine,
 }) => {
-  const { role, senior, medicines, pastMedications, toggleMedicineTaken } = useDajeongStore();
+  const { role, senior, medicines, allMedicines, pastMedications, toggleMedicineTaken } = useDajeongStore();
   const isGuardian = role === 'GUARDIAN';
 
   const [mainTab, setMainTab] = useState<MainTab>('TODAY');
@@ -108,17 +108,17 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
   };
 
   const { targetSeniorId } = useActiveSenior();
-  const effectiveSeniorId = targetSeniorId || senior?.id;
+  const effectiveSeniorId =
+    (role === 'SENIOR'
+      ? (senior?.id || targetSeniorId)
+      : (targetSeniorId || senior?.id)) || 'senior_01';
 
   // 현재 시니어의 약만 필터링 (activeSeniorId 및 targetSeniorId 동기화)
-  const seniorMedicines = effectiveSeniorId
-    ? medicines.filter(
-        (m) =>
-          !m.seniorId ||
-          m.seniorId === effectiveSeniorId ||
-          m.seniorId.replace('_', '-') === effectiveSeniorId.replace('_', '-')
-      )
-    : medicines;
+  const sourceMedicines = allMedicines && allMedicines.length > 0 ? allMedicines : medicines;
+
+  const seniorMedicines = sourceMedicines.filter((m) =>
+    isMedicineForSenior(m, effectiveSeniorId)
+  );
 
   // 현재 시간대 슬롯의 약 목록 (시간이 먼저인 순으로 오름차순 정렬)
   const currentSlotMedicines = useMemo(() => {

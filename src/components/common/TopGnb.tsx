@@ -28,34 +28,50 @@ function getActualUserName(
     return currentRole === 'SENIOR' ? '어르신' : '보호자';
   }
 
+  let session: any = null;
+  let user: any = null;
   try {
     const sessionStr = localStorage.getItem('dajeong_auth_session');
-    if (sessionStr) {
-      const session = JSON.parse(sessionStr);
-      if (session?.name && typeof session.name === 'string' && session.name.trim()) {
-        return session.name.trim();
-      }
-    }
-
+    if (sessionStr) session = JSON.parse(sessionStr);
     const userStr = localStorage.getItem('user_info');
-    if (userStr) {
-      const user = JSON.parse(userStr);
-      if (user?.name && typeof user.name === 'string' && user.name.trim()) {
-        return user.name.trim();
-      }
-    }
+    if (userStr) user = JSON.parse(userStr);
   } catch {}
 
   if (currentRole === 'SENIOR') {
-    if (storeSeniorName && storeSeniorName !== '박할매' && storeSeniorName !== '박길순 어르신') {
+    // 1. 시니어 역할로 로그인된 세션 정보 우선 확인
+    if (session?.role === 'SENIOR' && session?.name && typeof session.name === 'string' && session.name.trim()) {
+      return session.name.trim();
+    }
+    if (user?.role === 'SENIOR' && user?.name && typeof user.name === 'string' && user.name.trim()) {
+      return user.name.trim();
+    }
+    // 2. 현재 스토어에 바인딩된 시니어 이름
+    if (storeSeniorName && typeof storeSeniorName === 'string' && storeSeniorName.trim()) {
       return storeSeniorName.trim();
+    }
+    // 3. 역할 불일치 시 세션/유저의 일반 이름 폴백 (단, 보호자 정보가 아닌 경우)
+    if (session?.name && typeof session.name === 'string' && session.name.trim() && session.role !== 'GUARDIAN') {
+      return session.name.trim();
+    }
+    if (user?.name && typeof user.name === 'string' && user.name.trim() && user.role !== 'GUARDIAN') {
+      return user.name.trim();
     }
     return '어르신';
   } else {
-    if (storeGuardianName && storeGuardianName !== '김자녀') {
+    // GUARDIAN (보호자) 모드: 보호자 본인 이름 (예: 김자녀)
+    // 1. 보호자 역할로 로그인된 세션 정보 우선 확인
+    if (session?.role === 'GUARDIAN' && session?.name && typeof session.name === 'string' && session.name.trim()) {
+      return session.name.trim();
+    }
+    if (user?.role === 'GUARDIAN' && user?.name && typeof user.name === 'string' && user.name.trim()) {
+      return user.name.trim();
+    }
+    // 2. 스토어의 guardianName이 유효하게 지정된 경우
+    if (storeGuardianName && typeof storeGuardianName === 'string' && storeGuardianName.trim() && storeGuardianName !== '보호자') {
       return storeGuardianName.trim();
     }
-    return '보호자';
+    // 3. 보호자 본인 기본 이름: '김자녀'
+    return '김자녀';
   }
 }
 

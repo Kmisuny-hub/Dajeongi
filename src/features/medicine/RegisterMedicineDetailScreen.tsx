@@ -15,6 +15,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useDajeongStore } from '../../store/dajeongStore';
+import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { MedicineTimeSlot, MedicineItem, MedicinePhotoItem } from '../../types';
 import {
   searchDrugsFromApi,
@@ -153,6 +154,11 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
 }) => {
   void initialPaperPhotoUrl;
   const { senior, role, addMedicines, updateMedicine, deleteMedicine } = useDajeongStore();
+  const { activeSeniorId, targetSeniorId } = useActiveSenior();
+  const effectiveSeniorId =
+    (role === 'SENIOR'
+      ? (senior?.id || targetSeniorId || activeSeniorId)
+      : (targetSeniorId || activeSeniorId || senior?.id)) || 'senior_01';
 
   const isEditing = Boolean(editingMedicine);
   const isFromDrugSearch = Boolean(
@@ -1047,7 +1053,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
         }
 
         return card.selectedSlots.map((slot) => ({
-          seniorId: senior.id,
+          seniorId: effectiveSeniorId,
           name: medName,
           hospitalName: '',
           timeSlot: slot,
@@ -1112,7 +1118,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
           }
 
           ocrItemsToRegister.push({
-            seniorId: senior?.id || 'senior_1',
+            seniorId: effectiveSeniorId,
             name: displayTitle,
             hospitalName: medicineTitle.trim() || '',
             timeSlot: medSlot,
@@ -1167,7 +1173,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
       if (selectedSlots.length > 1) {
         const extraSlots = selectedSlots.filter((s) => s !== primarySlot);
         const extraItems = extraSlots.map((slot) => ({
-          seniorId: senior.id,
+          seniorId: effectiveSeniorId,
           name: medName,
           hospitalName: editingMedicine.hospitalName || '',
           timeSlot: slot,
@@ -1197,7 +1203,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
 
     // 신규 등록 로직
     const itemsToRegister = selectedSlots.map((slot) => ({
-      seniorId: senior.id,
+      seniorId: effectiveSeniorId,
       name: medName,
       hospitalName: isFromDrugSearch ? '' : medicineTitle.trim(),
       timeSlot: slot,

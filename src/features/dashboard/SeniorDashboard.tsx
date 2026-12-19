@@ -1,5 +1,6 @@
-import React from 'react';
-import { useDajeongStore } from '../../store/dajeongStore';
+import React, { useMemo } from 'react';
+import { useDajeongStore, isMedicineForSenior } from '../../store/dajeongStore';
+import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { TodayMedicineDashboard } from './TodayMedicineDashboard';
 import { WeeklyHospitalDashboard } from './WeeklyHospitalDashboard';
 import { calculateSlotTrafficLight } from './dashboardUtils';
@@ -29,8 +30,16 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
   onOpenRegisterHospital,
   onOpenMedicineSlotDetail,
 }) => {
-  const { medicines, hospitals } = useDajeongStore();
-  const morningStatus = calculateSlotTrafficLight('MORNING', medicines);
+  const { senior, medicines, allMedicines, hospitals } = useDajeongStore();
+  const { activeSeniorId, targetSeniorId } = useActiveSenior();
+
+  const effectiveSeniorId = targetSeniorId || activeSeniorId || senior?.id || 'senior_01';
+  const sourceMedicines = allMedicines && allMedicines.length > 0 ? allMedicines : medicines;
+  const seniorDisplayMedicines = useMemo(() => {
+    return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
+  }, [sourceMedicines, effectiveSeniorId]);
+
+  const morningStatus = calculateSlotTrafficLight('MORNING', seniorDisplayMedicines);
 
   return (
     <div className="p-4 sm:p-5 space-y-6 animate-fade-in pb-12">
@@ -49,7 +58,7 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
       {/* 2. 오늘 먹을 약 대시보드 (신호등 4슬롯 + '+ 약 등록하기') */}
       <section>
         <TodayMedicineDashboard
-          medicines={medicines}
+          medicines={seniorDisplayMedicines}
           onOpenRegister={onOpenRegisterMedicine}
           onOpenDetail={onOpenMedicineDetail}
           onSlotClick={onOpenMedicineSlotDetail}

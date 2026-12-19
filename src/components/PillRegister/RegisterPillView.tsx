@@ -11,6 +11,7 @@
 
 import React, { useState, useRef } from 'react';
 import { useDajeongStore } from '../../store/dajeongStore';
+import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { MedicineItem, MedicineTimeSlot } from '../../types';
 import {
   runMedicationPipeline,
@@ -104,6 +105,11 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
   onSuccess = () => alert('준비 중인 기능입니다.'),
 }) => {
   const { addMedicines, deleteMedicines, medicines, role, senior } = useDajeongStore();
+  const { activeSeniorId, targetSeniorId } = useActiveSenior();
+  const effectiveSeniorId =
+    (role === 'SENIOR'
+      ? (senior?.id || targetSeniorId || activeSeniorId)
+      : (targetSeniorId || activeSeniorId || senior?.id)) || 'senior_01';
 
   const [step, setStep] = useState<ViewStep>('MODE_SELECT');
   const [searchQuery, setSearchQuery] = useState('');
@@ -770,7 +776,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
         const savedName = hospitalName?.trim() || title?.trim() || '처방약';
 
         itemsToSave.push({
-          seniorId: senior?.id || 'senior_01',
+          seniorId: effectiveSeniorId,
           name: savedName,
           hospitalName: hospitalName?.trim() || '처방 의료기관',
           timeSlot: config.key,
@@ -792,7 +798,7 @@ export const RegisterPillView: React.FC<RegisterPillViewProps> = ({
       const savedName = hospitalName?.trim() || title?.trim() || '처방약';
 
       itemsToSave.push({
-        seniorId: senior?.id || 'senior_01',
+        seniorId: effectiveSeniorId,
         name: savedName,
         hospitalName: hospitalName?.trim() || '처방 의료기관',
         timeSlot: activeSlotKey,
