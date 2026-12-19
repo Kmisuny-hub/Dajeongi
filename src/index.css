@@ -3,12 +3,47 @@
 @tailwind utilities;
 
 @layer base {
-  html {
-    -webkit-tap-highlight-color: transparent;
-  }
+  html,
   body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    overscroll-behavior: none;
     overscroll-behavior-y: none;
+    -webkit-overflow-scrolling: touch;
     font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+    background-color: #ffffff;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #root {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  @media (min-width: 768px) {
+    body {
+      position: static;
+      background-color: #0f172a; /* slate-900 */
+      overflow: auto;
+    }
+    #root {
+      height: auto;
+      min-height: 100vh;
+    }
   }
 }
 
@@ -59,3 +94,237 @@ body,
 .animate-soft-pulse {
   animation: soft-pulse 2s infinite ease-in-out;
 }
+
+/* ==========================================================================
+   스플래시/온보딩 화면 상하 바운스 스크롤 완전 차단 및 단일 뷰포트 고정
+   ========================================================================== */
+.splash-container {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  
+  /* 스크롤 및 터치 바운스 원천 차단 (핵심) */
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+  touch-action: none !important;
+  -webkit-overflow-scrolling: auto !important;
+
+  /* 중앙 정렬 레이아웃 유지 */
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9999;
+  box-sizing: border-box;
+
+  /* 안전 영역 대응 */
+  padding-top: max(16px, env(safe-area-inset-top));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+@media (min-width: 768px) {
+  .splash-container {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    max-width: 430px;
+    height: 100%;
+    max-height: 844px;
+    z-index: auto;
+    border-radius: 36px;
+  }
+}
+
+/* ==========================================================================
+   로그인 화면 상하 바운스 스크롤 차단 및 키보드 대응형 단일 뷰포트 고정
+   ========================================================================== */
+.login-container {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 auto;
+  position: relative;
+  
+  /* 바운스 고무줄 효과 차단 & 가상 키보드/작은 화면 내부 스크롤 허용 */
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  overscroll-behavior-y: none;
+  -webkit-overflow-scrolling: touch;
+  
+  /* 상단/중앙/하단 3단 분할 레이아웃 */
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+
+  /* 노치 및 홈바 여백 대응 */
+  padding-top: max(16px, env(safe-area-inset-top));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+@media (min-width: 768px) {
+  .login-container {
+    max-width: 430px;
+    height: 100%;
+    max-height: 844px;
+    border-radius: 36px;
+  }
+}
+
+/* 상단/중앙 브랜드 & 캐릭터 영역 */
+.login-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  min-height: 0; /* 내부 축소 허용 */
+  width: 100%;
+}
+
+/* 하단 카카오 로그인 버튼 및 둘러보기 영역 */
+.login-bottom-action {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 8px;
+}
+
+/* ==========================================================================
+   공통 상단 GNB (TopGnb) 고정 표준 스타일
+   ========================================================================== */
+.top-gnb-container {
+  width: 100%;
+  height: 58px;
+  min-height: 58px;
+  max-height: 58px;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 12px;
+  padding-right: 12px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.top-gnb-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 48px;
+  flex-shrink: 0;
+}
+
+.top-gnb-center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-width: 0;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.top-gnb-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 48px;
+  flex-shrink: 0;
+}
+
+.top-gnb-icon-btn {
+  min-width: 48px;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 12px;
+  background: transparent;
+  border: none;
+  color: #1e293b;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.top-gnb-icon-btn:hover {
+  background-color: #f1f5f9;
+}
+
+.top-gnb-icon-btn:active {
+  transform: scale(0.95);
+  background-color: #e2e8f0;
+}
+
+.top-gnb-back-arrow {
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 700;
+  display: inline-block;
+}
+
+.top-gnb-back-text {
+  font-size: 16px;
+  font-weight: 800;
+  margin-left: 4px;
+  color: #1e293b;
+}
+
+.top-gnb-title {
+  font-size: 19px;
+  font-weight: 900;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+  margin: 0;
+  padding: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+
+.top-gnb-subtitle {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ea580c;
+  margin: 0;
+  padding: 0;
+  line-height: 1.2;
+}
+
+.top-gnb-placeholder {
+  width: 48px;
+  height: 48px;
+}
+
+

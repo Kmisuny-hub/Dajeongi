@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { HospitalSchedule, CalendarType, SeniorStatus } from '../../types';
 import { useDajeongStore } from '../../store/dajeongStore';
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { useActiveSenior } from '../../context/ActiveSeniorContext';
+import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { TopGnb } from '../../components/common/TopGnb';
 
 interface HospitalDetailScreenProps {
   onBackToHome: () => void;
@@ -308,6 +310,18 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
   onOpenRegisterHospital,
 }) => {
   const { senior, seniors, hospitals } = useDajeongStore();
+  const { targetSeniorId } = useActiveSenior();
+  const effectiveSeniorId = targetSeniorId || senior?.id;
+
+  const seniorHospitals = useMemo(() => {
+    if (!effectiveSeniorId) return hospitals;
+    return hospitals.filter(
+      (h: any) =>
+        !h.seniorId ||
+        h.seniorId === effectiveSeniorId ||
+        h.seniorId.replace('_', '-') === effectiveSeniorId.replace('_', '-')
+    );
+  }, [hospitals, effectiveSeniorId]);
 
   // 사용자(자녀 본인) 및 매핑된 시니어 전체 생일 타깃 목록 생성 (모든 생일 정보 연동)
   const birthdayTargets: BirthdayTarget[] = useMemo(() => {
@@ -356,7 +370,7 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
   const monthCalendarDays = generateMonthCalendar(
     calendarYear,
     calendarMonth,
-    hospitals,
+    seniorHospitals,
     today,
     birthdayTargets
   );
@@ -364,12 +378,12 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
   const selectedCalendarDay = monthCalendarDays.find((d) => d.dateStr === selectedDate);
 
   // 1. [병원 일정] 탭: 오늘 및 미래 예정 일정만 필터링 및 날짜순 정렬 (과거 일정은 [지난 일정] 탭에서만 조회)
-  const upcomingSchedules = hospitals
+  const upcomingSchedules = seniorHospitals
     .filter((h) => h.date >= todayStr)
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 
   // 2. [지난 일정] 탭: 선택된 날짜의 일정 목록
-  const selectedDateSchedules = hospitals
+  const selectedDateSchedules = seniorHospitals
     .filter((h) => h.date === selectedDate)
     .sort((a, b) => a.time.localeCompare(b.time));
 
@@ -385,22 +399,12 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
 
   return (
     <div className="h-full flex flex-col bg-slate-50 overflow-hidden relative">
-      {/* 1. 상단 GNB: '← 홈으로' & '병원 상세 정보' (중앙 정렬) [표준 규격: h-[58px] min-h-[58px] max-h-[58px] px-4] */}
-      <header className="flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 h-[58px] min-h-[58px] max-h-[58px] flex items-center justify-between shadow-2xs relative">
-        <button
-          onClick={onBackToHome}
-          className="relative z-10 flex items-center gap-1.5 text-slate-800 hover:text-slate-950 font-semibold text-[18px] sm:text-[20px] transition active:scale-95"
-        >
-          <ArrowLeft className="w-6 h-6 stroke-[2.2]" />
-          <span>홈으로</span>
-        </button>
-
-        <h1 className="absolute left-1/2 -translate-x-1/2 text-[21px] sm:text-[23px] font-black text-slate-900 tracking-tight text-center pointer-events-none">
-          병원 상세 정보
-        </h1>
-
-        <div className="w-16" /> {/* 좌우 밸런스 빈 공간 */}
-      </header>
+      {/* 1. 상단 GNB: '병원 상세 정보' (중앙 정렬 및 컴팩트 뒤로가기) */}
+      <TopGnb
+        title="병원 상세 정보"
+        showBack={true}
+        onBack={onBackToHome}
+      />
 
       {/* 본문 스크롤 컨테이너: 상단 GNB와 분리되어 독립적으로 스크롤 */}
       <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-5 pb-8">

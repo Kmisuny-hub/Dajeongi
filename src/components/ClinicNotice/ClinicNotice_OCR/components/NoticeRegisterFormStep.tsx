@@ -524,7 +524,7 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#F5F7FA] text-[#1F2638] font-sans pb-32">
+    <div className="flex flex-col min-h-full flex-1 bg-[#F5F7FA] text-[#1F2638] font-sans pb-36">
       {/* ─── 상단 네비게이션 헤더 (중앙 정렬) ────────────────────────── */}
       <div className="relative h-16 border-b border-[#E3E8EF] bg-white flex items-center justify-center px-4 sticky top-0 z-20 shadow-2xs">
         {onBack && (
@@ -960,7 +960,7 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
       </div>
 
       {/* ─── 하단 고정 등록 버튼 및 경고 문구 (정책 8번) ──────────────── */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E3E8EF] p-4 shadow-lg">
+      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E3E8EF] p-4 pb-[max(1rem,env(safe-area-inset-bottom,1rem))] shadow-lg">
         <div className="max-w-[480px] mx-auto flex flex-col gap-2">
           {/* 미확인 안내 배너 또는 유효성 에러 배너 (0개 되면 즉시 사라짐) */}
           {(errorBannerMessage || (!isDirectInput && totalCount - confirmedCount > 0)) && (
