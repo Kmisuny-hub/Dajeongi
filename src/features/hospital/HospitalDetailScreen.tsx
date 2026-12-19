@@ -309,19 +309,35 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
   onBackToHome,
   onOpenRegisterHospital,
 }) => {
-  const { senior, seniors, hospitals } = useDajeongStore();
+  const { role, senior, seniors, hospitals } = useDajeongStore();
   const { targetSeniorId } = useActiveSenior();
-  const effectiveSeniorId = targetSeniorId || senior?.id;
+  const effectiveSeniorId =
+    (role === 'SENIOR'
+      ? (senior?.id || targetSeniorId)
+      : (targetSeniorId || senior?.id)) || 'senior_01';
+
+  const normalizeSeniorId = (id?: string | null): string => {
+    if (!id) return '';
+    return id.replace(/[-_]0?(\d+)/, '_$1');
+  };
 
   const seniorHospitals = useMemo(() => {
     if (!effectiveSeniorId) return hospitals;
-    return hospitals.filter(
-      (h: any) =>
-        !h.seniorId ||
-        h.seniorId === effectiveSeniorId ||
-        h.seniorId.replace('_', '-') === effectiveSeniorId.replace('_', '-')
-    );
-  }, [hospitals, effectiveSeniorId]);
+    return hospitals.filter((h: any) => {
+      if (!h.seniorId || h.seniorId === 'senior_default') return true;
+      if (h.seniorId === effectiveSeniorId) return true;
+      if (h.seniorId.replace('_', '-') === effectiveSeniorId.replace('_', '-')) return true;
+      if (normalizeSeniorId(h.seniorId) === normalizeSeniorId(effectiveSeniorId)) return true;
+      if (senior?.id && (h.seniorId === senior.id || normalizeSeniorId(h.seniorId) === normalizeSeniorId(senior.id))) return true;
+      if (
+        role === 'SENIOR' &&
+        normalizeSeniorId(h.seniorId) === 'senior_1'
+      ) {
+        return true;
+      }
+      return false;
+    });
+  }, [hospitals, effectiveSeniorId, senior?.id, role]);
 
   // 사용자(자녀 본인) 및 매핑된 시니어 전체 생일 타깃 목록 생성 (모든 생일 정보 연동)
   const birthdayTargets: BirthdayTarget[] = useMemo(() => {

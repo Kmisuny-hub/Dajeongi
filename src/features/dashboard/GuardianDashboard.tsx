@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   useDajeongStore,
   calculateKoreanAge,
   getRegisteredSeniorsPool,
+  isMedicineForSenior,
 } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { TodayMedicineDashboard } from './TodayMedicineDashboard';
@@ -41,11 +42,12 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
     seniors,
     switchSenior,
     medicines,
+    allMedicines,
     hospitals,
     connectSeniorByPairCode,
   } = useDajeongStore();
 
-  const { activeSeniorId, setActiveSeniorId } = useActiveSenior();
+  const { activeSeniorId, setActiveSeniorId, targetSeniorId } = useActiveSenior();
 
   // 브라우저 탭 간 또는 다른 화면에서 바뀐 activeSeniorId 동기화
   useEffect(() => {
@@ -104,6 +106,12 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
   const hasConnectedSeniors = visibleSeniors.length > 0;
   // 자녀에게 매핑된 시니어 (현재 선택된 시니어가 연동 목록에 있으면 그것, 없으면 첫 번째 연동 시니어)
   const mappedSenior = visibleSeniors.find((s) => s.id === senior?.id) || visibleSeniors[0] || null;
+
+  const effectiveSeniorId = mappedSenior?.id || senior?.id || activeSeniorId || targetSeniorId || 'senior_01';
+  const sourceMedicines = allMedicines && allMedicines.length > 0 ? allMedicines : medicines;
+  const guardianDisplayMedicines = useMemo(() => {
+    return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
+  }, [sourceMedicines, effectiveSeniorId]);
 
   // 실시간 Firestore/로컬 배터리 상태 리스너 구독 (배터리 %, 충전 아이콘, 마지막 확인 N분 전)
   const [liveBattery, setLiveBattery] = useState<SeniorBatteryStatus | null>(null);
@@ -288,16 +296,7 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
               ========================================================================= */}
           <section>
             <TodayMedicineDashboard
-              medicines={
-                mappedSenior
-                  ? medicines.filter(
-                      (m) =>
-                        !m.seniorId ||
-                        m.seniorId === mappedSenior.id ||
-                        m.seniorId.replace('_', '-') === mappedSenior.id.replace('_', '-')
-                    )
-                  : medicines
-              }
+              medicines={guardianDisplayMedicines}
               onOpenRegister={onOpenRegisterMedicine}
               onOpenDetail={onOpenMedicineDetail}
               onSlotClick={onOpenMedicineSlotDetail}
