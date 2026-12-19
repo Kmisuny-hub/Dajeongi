@@ -52,6 +52,21 @@ export const App: React.FC = () => {
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(() => {
     if (typeof window !== 'undefined') {
       const searchParams = new URLSearchParams(window.location.search);
+      const urlScreen = searchParams.get('screen') as AppScreen | null;
+      if (urlScreen && [
+        'home',
+        'medicine_detail',
+        'hospital_detail',
+        'register_medicine',
+        'register_medicine_detail',
+        'register_hospital',
+        'settings',
+        'splash',
+        'signup',
+        'login',
+      ].includes(urlScreen)) {
+        return urlScreen;
+      }
       const pathname = window.location.pathname;
       if (pathname.includes('/signup') || searchParams.has('code')) {
         return 'signup';
