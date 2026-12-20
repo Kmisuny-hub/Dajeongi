@@ -3,7 +3,6 @@ import { useDajeongStore } from '../../store/dajeongStore';
 import { FontSizeOption, UserRole, CalendarType, SeniorStatus } from '../../types';
 import { TopGnb } from '../../components/common/TopGnb';
 import {
-  ChevronLeft,
   ChevronRight,
   ChevronDown,
   ShieldCheck,
