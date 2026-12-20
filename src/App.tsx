@@ -493,7 +493,7 @@ export const App: React.FC = () => {
       />
 
       <Layout
-        showTopBar={!isAuthScreen}
+        showTopBar={false}
         showBottomNav={isMainTabScreen}
       currentTab={
         currentScreen === 'home'
