@@ -443,9 +443,6 @@ export const App: React.FC = () => {
     }
   };
 
-  const isAuthScreen =
-    currentScreen === 'splash' || currentScreen === 'signup' || currentScreen === 'login';
-
   // 홈, 약, 병원, 계정/설정 4대 메인 탭 화면 판별 (하단 GNB 고정 노출 대상)
   const isMainTabScreen =
     currentScreen === 'home' ||
