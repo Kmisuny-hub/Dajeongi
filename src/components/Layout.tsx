@@ -30,7 +30,7 @@ export const Layout: React.FC<LayoutProps> = ({
   children,
   currentTab = 'home',
   onTabChange,
-  showTopBar = true,
+  showTopBar = false,
   showBottomNav = true,
 }) => {
   const { role, setRole, resetToDefault } = useDajeongStore();

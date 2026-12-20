@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useDajeongStore } from '../../store/dajeongStore';
 import { FontSizeOption, UserRole, CalendarType, SeniorStatus } from '../../types';
+import { TopGnb } from '../../components/common/TopGnb';
 import {
   ChevronLeft,
   ChevronRight,
@@ -772,26 +773,16 @@ export const Settings: React.FC<SettingsProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800">
-      {/* 0. 상단 헤더: settings-preview.html 기준 */}
-      <header className="sticky top-0 z-10 bg-white border-b border-slate-200">
-        <div className="relative h-16 flex items-center justify-center px-4">
-          {onGoBack && (
-            <button
-              type="button"
-              onClick={onGoBack}
-              className="absolute left-3 flex items-center gap-1 py-2 pr-2 text-[18px] text-slate-700 hover:text-slate-900 transition"
-            >
-              <ChevronLeft className="w-6 h-6" />
-              홈으로
-            </button>
-          )}
-          <h1 className="text-[22px] font-black text-slate-900">설정</h1>
-        </div>
-      </header>
+    <div className="h-full flex flex-col bg-slate-50 overflow-hidden relative text-slate-800">
+      {/* 0. 상단 GNB: 공통 TopGnb 통일화 (홈, 약, 병원과 동일한 규격) */}
+      <TopGnb
+        title="계정/설정"
+        showBack={Boolean(onGoBack)}
+        onBack={onGoBack}
+      />
 
-      {/* 본문 컨테이너 */}
-      <main className="px-5 pt-6 pb-28 space-y-8 max-w-[480px] mx-auto">
+      {/* 본문 독립 스크롤 컨테이너 */}
+      <main className="flex-1 overflow-y-auto no-scrollbar px-5 pt-6 pb-28 space-y-8 max-w-[480px] mx-auto w-full">
         {/* ============================================================== */}
         {/* 1. 프로필 정보 카드 */}
         {/* ============================================================== */}
