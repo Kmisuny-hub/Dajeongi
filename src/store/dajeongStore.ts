@@ -637,6 +637,13 @@ export function useDajeongStore() {
       const parsed: SeniorStatus = saved ? JSON.parse(saved) : { ...DEFAULT_SENIOR };
 
       if (user) {
+        if (user.id) {
+          parsed.id = user.id;
+        } else if (user.phone && user.birthDate) {
+          const cleanP = user.phone.replace(/\D/g, '');
+          const cleanB = user.birthDate.replace(/\D/g, '');
+          if (cleanP && cleanB) parsed.id = `${cleanP}_${cleanB}`;
+        }
         if (user.role === 'SENIOR' && user.name) {
           parsed.name = user.name;
         }
@@ -653,6 +660,13 @@ export function useDajeongStore() {
         }
       }
       if (session) {
+        if (session.id) {
+          parsed.id = session.id;
+        } else if (session.phone && session.birthDate) {
+          const cleanP = session.phone.replace(/\D/g, '');
+          const cleanB = session.birthDate.replace(/\D/g, '');
+          if (cleanP && cleanB) parsed.id = `${cleanP}_${cleanB}`;
+        }
         if (session.role === 'SENIOR' && session.name) {
           parsed.name = session.name;
         }
