@@ -25,7 +25,7 @@ interface SeniorDashboardProps {
  * - (와이어프레임 명세에 따라 상세 카드 및 불필요한 기능 제거 완료)
  */
 export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
-  onOpenMedicineDetail,
+  onOpenMedicineDetail: _onOpenMedicineDetail,
   onOpenHospitalDetail,
   onOpenRegisterMedicine,
   onOpenRegisterHospital,

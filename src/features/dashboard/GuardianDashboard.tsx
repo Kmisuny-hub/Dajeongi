@@ -31,7 +31,7 @@ interface GuardianDashboardProps {
  * 3. 약 대시보드: 회원가입/로그인 시 입력한 이름 및 생년월일 기반 한국식 나이 자동 계산 바인딩
  */
 export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
-  onOpenMedicineDetail,
+  onOpenMedicineDetail: _onOpenMedicineDetail,
   onOpenHospitalDetail,
   onOpenRegisterMedicine,
   onOpenRegisterHospital,
