@@ -319,19 +319,6 @@ function generateMonthCalendar(
 
   return days;
 }
-        isToday: dateStr === todayStr,
-        isHoliday: (nextMonth + 1 === 12 && curDay === 25),
-        hasSchedule: schedules.length > 0,
-        schedules,
-        isBirthday: bdays.length > 0,
-        birthdayLabel: bdays.map((b) => `${b.relationLabel} (${b.label})`).join(', '),
-        birthdays: bdays,
-      });
-    }
-  }
-
-  return days;
-}
 
 /**
  * [개발자 A 전담 영역] 병원 상세 정보 페이지

@@ -779,13 +779,6 @@ export function useDajeongStore() {
       console.error('addHospitalSchedules error:', e);
     }
   };
-      localStorage.setItem(STORAGE_KEYS.HOSPITALS, JSON.stringify(next));
-      setHospitalsState(next);
-      notifyStoreChange();
-    } catch (e) {
-      console.error('addHospitalSchedules error:', e);
-    }
-  };
 
   const updateHospitalSchedule = (id: string, updates: Partial<HospitalSchedule>) => {
     setHospitalsState((prev) => {
