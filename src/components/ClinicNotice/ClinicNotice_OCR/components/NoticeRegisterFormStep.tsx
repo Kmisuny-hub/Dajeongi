@@ -581,6 +581,15 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
         <h1 className="text-[20px] font-extrabold text-[#1F2638] text-center">
           {isEditMode ? '병원 일정 수정' : '병원 일정 등록'}
         </h1>
+        {isEditMode && (
+          <button
+            type="button"
+            onClick={handleDeleteSchedule}
+            className="absolute right-4 text-[16px] font-bold text-rose-500 hover:text-rose-600 px-2 py-1 cursor-pointer"
+          >
+            삭제
+          </button>
+        )}
       </div>
 
       <div className="p-4 flex flex-col gap-4 flex-1 max-w-[480px] mx-auto w-full">
