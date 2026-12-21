@@ -92,38 +92,23 @@ const STORAGE_KEYS = {
 };
 
 
-export const INITIAL_SENIORS: SeniorStatus[] = [
-  {
-    id: 'senior_01',
-    name: '어르신',
-    age: 76,
-    batteryLevel: 70,
-    isCharging: false,
-    lastActiveTime: '3시간전',
-    pairCode: '782914',
-    emergencyPhone: '010-8765-4321',
-    guardianName: '',
-    birthDate: '1950-10-25',
-    calendarType: 'LUNAR',
-    phone: '010-1234-5678',
-    guardianList: [],
-  },
-  {
-    id: 'senior_02',
-    name: '조할배',
-    age: 79,
-    batteryLevel: 85,
-    isCharging: true,
-    lastActiveTime: '20분전',
-    pairCode: '439201',
-    emergencyPhone: '010-9988-7766',
-    guardianName: '',
-    birthDate: '1947-12-10',
-    calendarType: 'SOLAR',
-    phone: '010-9988-7766',
-    guardianList: [],
-  },
-];
+export const DEFAULT_SENIOR: SeniorStatus = {
+  id: '',
+  name: '어르신',
+  age: 76,
+  batteryLevel: 80,
+  isCharging: false,
+  lastActiveTime: '방금 전 활동',
+  pairCode: '',
+  emergencyPhone: '',
+  guardianName: '',
+  birthDate: '1950-10-25',
+  calendarType: 'LUNAR',
+  phone: '',
+  guardianList: [],
+};
+
+export const INITIAL_SENIORS: SeniorStatus[] = [];
 
 export function getRegisteredSeniorsPool(): SeniorStatus[] {
   if (typeof window === 'undefined') return INITIAL_SENIORS;
@@ -384,8 +369,8 @@ function ensureStorageVersion() {
     if (!savedVersion) {
       localStorage.setItem(STORAGE_KEYS.VERSION, DATA_VERSION);
       localStorage.setItem(STORAGE_KEYS.ROLE, 'SENIOR');
-      localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify(INITIAL_SENIORS));
-      localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(INITIAL_SENIORS[0]));
+      localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify([]));
+      localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(DEFAULT_SENIOR));
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(INITIAL_MEDICINES));
       localStorage.setItem(STORAGE_KEYS.HOSPITALS, JSON.stringify(INITIAL_HOSPITALS));
     }
@@ -479,7 +464,9 @@ export function getSeniorMatchingIds(targetSeniorId?: string | null): Set<string
       (s) =>
         s.id === targetSeniorId ||
         s.id.replace('_', '-') === targetSeniorId.replace('_', '-') ||
-        normalizeSeniorId(s.id) === normalizeSeniorId(targetSeniorId)
+        normalizeSeniorId(s.id) === normalizeSeniorId(targetSeniorId) ||
+        s.pairCode === targetSeniorId ||
+        `senior_${s.pairCode}` === targetSeniorId
     );
     if (targetInPool) {
       if (targetInPool.id) ids.add(targetInPool.id);
@@ -498,6 +485,8 @@ export function getSeniorMatchingIds(targetSeniorId?: string | null): Set<string
     const targetInUsers = regUsers.find(
       (u) =>
         u.id === targetSeniorId ||
+        u.pairCode === targetSeniorId ||
+        `senior_${u.pairCode}` === targetSeniorId ||
         (u.phone &&
           u.birthDate &&
           `${u.phone.replace(/\D/g, '')}_${u.birthDate.replace(/\D/g, '')}` === targetSeniorId)
@@ -563,11 +552,8 @@ export function useDajeongStore() {
   });
 
   const [seniors, setSeniorsState] = useState<SeniorStatus[]>(() => {
-    if (typeof window === 'undefined') return INITIAL_SENIORS;
+    if (typeof window === 'undefined') return [];
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.SENIORS_LIST);
-      if (saved) return JSON.parse(saved);
-
       const sessionStr = localStorage.getItem('dajeong_auth_session');
       const userStr = localStorage.getItem('user_info');
       const session = sessionStr ? JSON.parse(sessionStr) : null;
@@ -575,19 +561,48 @@ export function useDajeongStore() {
       const curRole = session?.role || user?.role;
 
       if (curRole === 'GUARDIAN') {
+        const saved = localStorage.getItem(STORAGE_KEYS.SENIORS_LIST);
+        const list: SeniorStatus[] = saved ? JSON.parse(saved) : [];
+        // 더미 시니어 필터링: 실제로 pairCode가 있는 정상 연동 시니어만 유지
+        const cleanList = list.filter(
+          (s) =>
+            s &&
+            s.id !== 'senior_01' &&
+            s.id !== 'senior_02' &&
+            s.name !== '조할배' &&
+            s.name !== '어르신' &&
+            s.pairCode
+        );
+
+        // 현재 로그인된 자녀에게 pairCode가 있다면 해당 시니어 포함 여부 확인 및 추가
         const pairCode = session?.pairCode || user?.pairCode;
         if (pairCode) {
-          const found = findSeniorByPairCode(pairCode);
-          if (found) return [found];
+          const cleanCode = pairCode.replace(/\D/g, '');
+          const found = findSeniorByPairCode(cleanCode);
+          if (found && !cleanList.some((s) => s.pairCode === cleanCode || s.id === found.id)) {
+            cleanList.unshift(found);
+          }
         }
-        return [];
+
+        // 로컬스토리지에 더미가 남아있었다면 클린 목록으로 갱신
+        if (saved && cleanList.length !== list.length) {
+          localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify(cleanList));
+        }
+
+        return cleanList;
+      }
+
+      const saved = localStorage.getItem(STORAGE_KEYS.SENIORS_LIST);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {}
-    return INITIAL_SENIORS;
+    return [];
   });
 
   const [senior, setSeniorState] = useState<SeniorStatus>(() => {
-    if (typeof window === 'undefined') return INITIAL_SENIORS[0];
+    if (typeof window === 'undefined') return DEFAULT_SENIOR;
     try {
       const sessionStr = localStorage.getItem('dajeong_auth_session');
       const userStr = localStorage.getItem('user_info');
@@ -599,26 +614,60 @@ export function useDajeongStore() {
       if (curRole === 'GUARDIAN') {
         const cachedActiveId = localStorage.getItem('dajeongi_active_senior_id');
         const savedList = localStorage.getItem(STORAGE_KEYS.SENIORS_LIST);
-        const parsedList: SeniorStatus[] = savedList ? JSON.parse(savedList) : INITIAL_SENIORS;
-        if (cachedActiveId) {
+        const parsedList: SeniorStatus[] = savedList
+          ? JSON.parse(savedList).filter(
+              (s: SeniorStatus) =>
+                s &&
+                s.id !== 'senior_01' &&
+                s.id !== 'senior_02' &&
+                s.name !== '조할배' &&
+                s.name !== '어르신' &&
+                s.pairCode
+            )
+          : [];
+
+        if (cachedActiveId && cachedActiveId !== 'senior_01' && cachedActiveId !== 'senior_02') {
           const matched = parsedList.find(
-            (s) => s.id === cachedActiveId || s.id.replace('_', '-') === cachedActiveId.replace('_', '-')
+            (s) =>
+              s.id === cachedActiveId ||
+              s.id.replace('_', '-') === cachedActiveId.replace('_', '-') ||
+              s.pairCode === cachedActiveId
           );
           if (matched) return matched;
         }
+
         if (parsedList.length > 0) {
           return parsedList[0];
         }
+
         const pairCode = session?.pairCode || user?.pairCode;
         if (pairCode) {
-          const found = findSeniorByPairCode(pairCode);
+          const cleanCode = pairCode.replace(/\D/g, '');
+          const found = findSeniorByPairCode(cleanCode);
           if (found) return found;
         }
+
+        // 연동된 시니어가 없는 신규 자녀: 빈 시니어 상태 반환 (더미 노출 방지)
+        return {
+          id: '',
+          name: '',
+          age: 0,
+          batteryLevel: 0,
+          isCharging: false,
+          lastActiveTime: '',
+          pairCode: '',
+          emergencyPhone: '',
+          guardianName: session?.name || user?.name || '',
+          birthDate: '',
+          calendarType: 'LUNAR',
+          phone: '',
+          guardianList: [],
+        };
       }
 
       // 시니어(SENIOR) 모드일 때: user_info / session 에 저장된 본인 정보 반영
       const saved = localStorage.getItem(STORAGE_KEYS.SENIOR);
-      const parsed: SeniorStatus = saved ? JSON.parse(saved) : { ...INITIAL_SENIORS[0] };
+      const parsed: SeniorStatus = saved ? JSON.parse(saved) : { ...DEFAULT_SENIOR };
 
       if (user) {
         if (user.role === 'SENIOR' && user.name) {
@@ -627,6 +676,13 @@ export function useDajeongStore() {
         if (user.birthDate) {
           parsed.birthDate = user.birthDate;
           parsed.age = calculateKoreanAge(user.birthDate);
+        }
+        if (user.pairCode) {
+          parsed.pairCode = user.pairCode;
+        }
+        if (user.phone) {
+          parsed.phone = user.phone;
+          parsed.emergencyPhone = user.phone;
         }
       }
       if (session) {
@@ -637,10 +693,17 @@ export function useDajeongStore() {
           parsed.birthDate = session.birthDate;
           parsed.age = calculateKoreanAge(session.birthDate);
         }
+        if (session.pairCode) {
+          parsed.pairCode = session.pairCode;
+        }
+        if (session.phone) {
+          parsed.phone = session.phone;
+          parsed.emergencyPhone = session.phone;
+        }
       }
       return parsed;
     } catch {}
-    return INITIAL_SENIORS[0];
+    return DEFAULT_SENIOR;
   });
 
   const [medicines, setMedicinesState] = useState<MedicineItem[]>(() => {
@@ -701,6 +764,43 @@ export function useDajeongStore() {
     localStorage.setItem(STORAGE_KEYS.ROLE, newRole);
     localStorage.setItem('dajeongi_user_role', newRole);
     setRoleState(newRole);
+    if (newRole === 'GUARDIAN') {
+      const saved = localStorage.getItem(STORAGE_KEYS.SENIORS_LIST);
+      const list: SeniorStatus[] = saved ? JSON.parse(saved) : [];
+      const cleanList = list.filter(
+        (s) =>
+          s &&
+          s.id !== 'senior_01' &&
+          s.id !== 'senior_02' &&
+          s.name !== '조할배' &&
+          s.name !== '어르신' &&
+          s.pairCode
+      );
+      setSeniorsState(cleanList);
+      localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify(cleanList));
+      if (cleanList.length > 0) {
+        setSeniorState(cleanList[0]);
+        localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(cleanList[0]));
+        localStorage.setItem('dajeongi_active_senior_id', cleanList[0].id);
+      } else {
+        localStorage.removeItem('dajeongi_active_senior_id');
+        setSeniorState({
+          id: '',
+          name: '',
+          age: 0,
+          batteryLevel: 0,
+          isCharging: false,
+          lastActiveTime: '',
+          pairCode: '',
+          emergencyPhone: '',
+          guardianName: '',
+          birthDate: '',
+          calendarType: 'LUNAR',
+          phone: '',
+          guardianList: [],
+        });
+      }
+    }
     notifyStoreChange();
   };
 
@@ -1065,10 +1165,21 @@ export function useDajeongStore() {
       }
     } catch {}
 
+    // 더미 시니어 필터링
+    const cleanExisting = seniors.filter(
+      (s) =>
+        s &&
+        s.id !== 'senior_01' &&
+        s.id !== 'senior_02' &&
+        s.name !== '조할배' &&
+        s.name !== '어르신' &&
+        s.pairCode
+    );
+
     // 이미 연동 목록에 존재하는 어르신인 경우: 활성 시니어로 즉시 전환 및 상태 동기화
-    const existingIndex = seniors.findIndex((s) => s.pairCode === cleanCode);
+    const existingIndex = cleanExisting.findIndex((s) => s.pairCode === cleanCode);
     if (existingIndex >= 0) {
-      const existing = seniors[existingIndex];
+      const existing = cleanExisting[existingIndex];
       const updated: SeniorStatus = {
         ...existing,
         ...(customName?.trim() ? { name: customName.trim() } : {}),
@@ -1076,7 +1187,7 @@ export function useDajeongStore() {
           ? { guardianName: currentGuardianName }
           : {}),
       };
-      const nextList = [...seniors];
+      const nextList = [...cleanExisting];
       nextList[existingIndex] = updated;
       setSeniorsState(nextList);
       setSeniorState(updated);
@@ -1151,7 +1262,10 @@ export function useDajeongStore() {
       }
     } catch {}
 
-    const nextList = [...seniors, target].slice(0, 10);
+    const nextList = [
+      ...cleanExisting.filter((s) => s.id !== target.id && s.pairCode !== cleanCode),
+      target,
+    ].slice(0, 10);
     setSeniorsState(nextList);
     setSeniorState(target);
     localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify(nextList));
@@ -1186,14 +1300,33 @@ export function useDajeongStore() {
   };
 
   const removeSenior = (seniorId: string) => {
-    const nextList = seniors.filter((s) => s.id !== seniorId);
+    const nextList = seniors.filter((s) => s.id !== seniorId && s.pairCode !== seniorId);
     setSeniorsState(nextList);
     localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify(nextList));
-    if (senior && senior.id === seniorId) {
+    if (senior && (senior.id === seniorId || senior.pairCode === seniorId)) {
       const nextSenior = nextList[0] || null;
       if (nextSenior) {
         setSeniorState(nextSenior);
         localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(nextSenior));
+        localStorage.setItem('dajeongi_active_senior_id', nextSenior.id);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.SENIOR);
+        localStorage.removeItem('dajeongi_active_senior_id');
+        setSeniorState({
+          id: '',
+          name: '',
+          age: 0,
+          batteryLevel: 0,
+          isCharging: false,
+          lastActiveTime: '',
+          pairCode: '',
+          emergencyPhone: '',
+          guardianName: '',
+          birthDate: '',
+          calendarType: 'LUNAR',
+          phone: '',
+          guardianList: [],
+        });
       }
     }
     notifyStoreChange();
@@ -1202,16 +1335,16 @@ export function useDajeongStore() {
   const resetToDefault = () => {
     localStorage.setItem(STORAGE_KEYS.VERSION, DATA_VERSION);
     localStorage.setItem(STORAGE_KEYS.ROLE, 'SENIOR');
-    localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify(INITIAL_SENIORS));
-    localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(INITIAL_SENIORS[0]));
+    localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(DEFAULT_SENIOR));
     localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(INITIAL_MEDICINES));
     localStorage.setItem(STORAGE_KEYS.HOSPITALS, JSON.stringify(INITIAL_HOSPITALS));
     localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(INITIAL_SETTINGS));
     localStorage.removeItem(STORAGE_KEYS.SELECTED_MED);
     localStorage.removeItem(STORAGE_KEYS.SELECTED_HOSP);
     setRoleState('SENIOR');
-    setSeniorsState(INITIAL_SENIORS);
-    setSeniorState(INITIAL_SENIORS[0]);
+    setSeniorsState([]);
+    setSeniorState(DEFAULT_SENIOR);
     setMedicinesState(INITIAL_MEDICINES);
     setHospitalsState(INITIAL_HOSPITALS);
     setSettingsState(INITIAL_SETTINGS);

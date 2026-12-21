@@ -28,7 +28,7 @@ export const Login: React.FC<LoginProps> = ({
   onSuccess,
   onGoSignup,
 }) => {
-  const { setRole, updateSeniorProfile, connectSeniorByPairCode } = useDajeongStore();
+  const { setRole, updateSeniorProfile, connectSeniorByPairCode, setSeniorsList } = useDajeongStore();
   const currentYear = new Date().getFullYear();
 
   // 무암호 로그인 필드: 생년월일 & 휴대폰 번호
@@ -254,6 +254,8 @@ export const Login: React.FC<LoginProps> = ({
       });
       if (matchedUser.pairCode) {
         connectSeniorByPairCode(matchedUser.pairCode);
+      } else {
+        setSeniorsList([]);
       }
     } else {
       // 시니어 로그인 시: 매핑된 자녀가 등록되어 있다면 보호자명 자동 연동, 없으면 빈 값 (기본 김자녀 매핑 방지)

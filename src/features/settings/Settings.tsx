@@ -132,6 +132,7 @@ export const Settings: React.FC<SettingsProps> = ({
     removeSenior,
     settings,
     updateSettings,
+    connectSeniorByPairCode,
   } = useDajeongStore();
 
   const role = currentRole || storeRole;
@@ -650,22 +651,16 @@ export const Settings: React.FC<SettingsProps> = ({
     }
 
     const cleanName = newSeniorName.trim();
-    const newSeniorItem: SeniorStatus = {
-      id: `senior-${Date.now()}`,
-      name: cleanName,
-      age: 72,
-      batteryLevel: 90,
-      isCharging: false,
-      lastActiveTime: '방금 전',
-      pairCode: newSeniorCode,
-      emergencyPhone: newSeniorPhone,
-      guardianName: authGuardianInfo.name,
-      phone: newSeniorPhone,
-    };
+    const cleanCode = newSeniorCode.replace(/\D/g, '');
 
-    addSenior(newSeniorItem);
+    const res = connectSeniorByPairCode(cleanCode, cleanName);
+    if (!res.success) {
+      showToast(res.message);
+      return;
+    }
+
     handleCloseAddSeniorModal();
-    showToast(`${formatSeniorDisplayName(cleanName)}이 성공적으로 등록되었습니다. 🧡`);
+    showToast(`${formatSeniorDisplayName(res.senior?.name || cleanName)}이 성공적으로 등록되었습니다. 🧡`);
   };
 
   // 목소리 캐릭터 미리듣기 (TTS / Audio)

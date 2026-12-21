@@ -87,21 +87,30 @@ function setStoredItem<T>(key: string, value: T): void {
  */
 export function getEffectiveSeniorId(explicitId?: string | null): string {
   if (explicitId && explicitId.trim().length > 0) {
-    return explicitId;
+    if (explicitId !== 'senior_01' && explicitId !== 'senior_02') {
+      return explicitId;
+    }
   }
   if (typeof window !== 'undefined') {
     const active = localStorage.getItem(STORAGE_KEYS.ACTIVE_SENIOR_ID);
-    if (active) return active;
+    if (active && active !== 'senior_01' && active !== 'senior_02') return active;
     const userRole = localStorage.getItem(STORAGE_KEYS.USER_ROLE);
     const userId = localStorage.getItem(STORAGE_KEYS.CURRENT_USER_ID);
-    if (userRole === 'SENIOR' && userId) return userId;
+    if (userRole === 'SENIOR' && userId && userId !== 'senior_01' && userId !== 'senior_02') return userId;
 
     // 현재 로그인된 user_info 정보로부터 복합 ID (전화번호_생년월일) 도출
     const userInfoRaw = localStorage.getItem('user_info');
     if (userInfoRaw) {
       try {
         const parsed = JSON.parse(userInfoRaw);
-        if (parsed?.id) return parsed.id;
+        if (parsed.role === 'GUARDIAN') {
+          if (parsed.pairCode) {
+            const cleanCode = parsed.pairCode.replace(/\D/g, '');
+            return `senior_${cleanCode}`;
+          }
+          return '';
+        }
+        if (parsed?.id && parsed.id !== 'senior_01' && parsed.id !== 'senior_02') return parsed.id;
         if (parsed?.phone && parsed?.birthDate) {
           const cleanP = parsed.phone.replace(/\D/g, '');
           const cleanB = parsed.birthDate.replace(/\D/g, '');
@@ -109,8 +118,11 @@ export function getEffectiveSeniorId(explicitId?: string | null): string {
         }
       } catch {}
     }
+    if (userRole === 'GUARDIAN') {
+      return '';
+    }
   }
-  return '01087654321_19540101';
+  return '';
 }
 
 /**
@@ -179,6 +191,7 @@ export const storageService = {
 
   getMedications(userId?: string | null): MedicineItem[] {
     const targetId = getEffectiveSeniorId(userId);
+    if (!targetId) return [];
     const scopedKey = getUserScopedKey(targetId, 'medications');
 
     // 1) 사용자 전용 키에서 우선 조회 및 targetId 일치 필터링 강제
@@ -497,6 +510,7 @@ export const storageService = {
 
   getHospitals(userId?: string | null): HospitalSchedule[] {
     const targetId = getEffectiveSeniorId(userId);
+    if (!targetId) return [];
     const scopedKey = getUserScopedKey(targetId, 'hospitals');
 
     if (typeof window !== 'undefined') {

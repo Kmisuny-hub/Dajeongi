@@ -109,7 +109,7 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
   // 자녀에게 매핑된 시니어 (현재 선택된 시니어가 연동 목록에 있으면 그것, 없으면 첫 번째 연동 시니어)
   const mappedSenior = visibleSeniors.find((s) => s.id === senior?.id) || visibleSeniors[0] || null;
 
-  const effectiveSeniorId = mappedSenior?.id || senior?.id || activeSeniorId || targetSeniorId || 'senior_01';
+  const effectiveSeniorId = mappedSenior?.id || senior?.id || activeSeniorId || targetSeniorId || '';
   const sourceMedicines = allMedicines && allMedicines.length > 0 ? allMedicines : medicines;
 
   // 실시간 스토리지 변경 이벤트 구독
@@ -125,6 +125,7 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
   }, []);
 
   const guardianDisplayMedicines = useMemo(() => {
+    if (!effectiveSeniorId) return [];
     const fromStorage = storageService.getMedications(effectiveSeniorId);
     if (fromStorage && fromStorage.length > 0) {
       return fromStorage;
@@ -133,14 +134,14 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
   }, [sourceMedicines, effectiveSeniorId, storageUpdateTrigger]);
 
   const guardianDisplayHospitals = useMemo(() => {
+    if (!effectiveSeniorId) return [];
     const fromStorage = storageService.getHospitals(effectiveSeniorId);
-    const defaultFromStorage = storageService.getHospitals();
     const storeHospitals = hospitals || [];
 
     const mergedMap = new Map<string, any>();
 
     storeHospitals.forEach((h: any) => {
-      if (h && h.id && (!h.seniorId || isHospitalForSenior(h, effectiveSeniorId))) {
+      if (h && h.id && isHospitalForSenior(h, effectiveSeniorId)) {
         mergedMap.set(h.id, h);
       }
     });
@@ -169,12 +170,6 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
         }
       }
     } catch {}
-
-    defaultFromStorage.forEach((h) => {
-      if (h && h.id) {
-        mergedMap.set(h.id, h);
-      }
-    });
 
     fromStorage.forEach((h) => {
       if (h && h.id) {
