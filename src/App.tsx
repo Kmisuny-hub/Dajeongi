@@ -50,6 +50,28 @@ export const App: React.FC = () => {
   const [paperPhotoForRegister, setPaperPhotoForRegister] = useState<string | null>(null);
   const [pillPhotoForRegister, setPillPhotoForRegister] = useState<string | null>(null);
   const [registerMedicineKey, setRegisterMedicineKey] = useState<number>(0);
+  const [signupKey, setSignupKey] = useState<number>(0);
+
+  // 회원가입 진입 시 이전 입력값 잔여 제거 및 클린 마운트 보장 핸들러
+  const handleOpenSignup = (kakaoNickname?: string) => {
+    if (kakaoNickname) {
+      setUserName(kakaoNickname);
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('temp_user_name', kakaoNickname);
+      }
+    } else {
+      setUserName('');
+      if (typeof window !== 'undefined') {
+        try {
+          sessionStorage.removeItem('temp_user_name');
+          sessionStorage.removeItem('temp_signup_prefill');
+          localStorage.removeItem('kakao_name');
+        } catch {}
+      }
+    }
+    setSignupKey((k) => k + 1);
+    setCurrentScreen('signup');
+  };
 
   // 모바일 카메라 촬영 등 OS 메모리 정리로 인한 브라우저 새로고침 시에도 이전 화면을 그대로 유지하도록 복원
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(() => {
@@ -612,7 +634,7 @@ export const App: React.FC = () => {
         handleGoHome();
         break;
       case 'SIGNUP':
-        setCurrentScreen('signup');
+        handleOpenSignup();
         break;
       case 'LOGIN':
         setCurrentScreen('login');
@@ -861,7 +883,19 @@ export const App: React.FC = () => {
               currentRole={role}
               onRoleChange={(newRole: UserRole) => setRole(newRole)}
               onGoBack={handleGoHome}
-              onLogout={() => setCurrentScreen('login')}
+              onLogout={() => {
+                setUserName('');
+                setSignupKey((k) => k + 1);
+                if (typeof window !== 'undefined') {
+                  try {
+                    sessionStorage.removeItem('temp_signup_prefill');
+                    sessionStorage.removeItem('temp_user_name');
+                    localStorage.removeItem('kakao_name');
+                    localStorage.removeItem('dajeong_auth_session');
+                  } catch {}
+                }
+                setCurrentScreen('login');
+              }}
               onWithdraw={() => setCurrentScreen('splash')}
               onNavigateTab={(tab: string) => {
                 if (tab === 'home' || tab === 'dashboard') handleGoHome();
@@ -879,23 +913,8 @@ export const App: React.FC = () => {
         {/* 7. 스플래시 화면 (개발자 B) */}
         {currentScreen === 'splash' && (
           <Splash
-            onStartWithKakao={(nickname?: string) => {
-              if (nickname) {
-                setUserName(nickname);
-                if (typeof window !== 'undefined') {
-                  sessionStorage.setItem('temp_user_name', nickname);
-                }
-              }
-              setCurrentScreen('signup');
-            }}
-            onStartWithNormal={() => {
-              setUserName('');
-              if (typeof window !== 'undefined') {
-                sessionStorage.removeItem('temp_user_name');
-                localStorage.removeItem('kakao_name');
-              }
-              setCurrentScreen('signup');
-            }}
+            onStartWithKakao={(nickname?: string) => handleOpenSignup(nickname)}
+            onStartWithNormal={() => handleOpenSignup()}
             onGoLogin={() => setCurrentScreen('login')}
           />
         )}
@@ -906,7 +925,7 @@ export const App: React.FC = () => {
             <Login
               onBack={() => setCurrentScreen('splash')}
               onSuccess={() => handleGoHome()}
-              onGoSignup={() => setCurrentScreen('signup')}
+              onGoSignup={() => handleOpenSignup()}
             />
           </div>
         )}
@@ -915,14 +934,18 @@ export const App: React.FC = () => {
         {currentScreen === 'signup' && (
           <div className="flex-1 overflow-y-auto no-scrollbar">
             <Signup
+              key={`signup_${signupKey}`}
               initialName={userName}
               onBack={() => {
                 if (typeof window !== 'undefined') {
                   window.history.replaceState({}, '', '/');
                 }
+                setUserName('');
                 setCurrentScreen('login');
               }}
               onSuccess={() => {
+                setUserName('');
+                setSignupKey((k) => k + 1);
                 handleGoHome();
               }}
             />

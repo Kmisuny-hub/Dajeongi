@@ -500,12 +500,9 @@ export const Login: React.FC<LoginProps> = ({
             type="button"
             onClick={() => {
               try {
-                if (birthDate || phone) {
-                  sessionStorage.setItem(
-                    'temp_signup_prefill',
-                    JSON.stringify({ birthDate, phone })
-                  );
-                }
+                sessionStorage.removeItem('temp_signup_prefill');
+                sessionStorage.removeItem('temp_user_name');
+                localStorage.removeItem('kakao_name');
               } catch {}
               if (onGoSignup) {
                 onGoSignup();
