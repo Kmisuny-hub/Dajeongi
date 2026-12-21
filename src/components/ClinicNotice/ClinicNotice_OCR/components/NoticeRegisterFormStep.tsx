@@ -1013,44 +1013,21 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
       </div>
 
       {/* ─── 하단 고정 등록 버튼 및 경고 문구 (정책 8번) ──────────────── */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E3E8EF] p-4 pb-[max(1rem,env(safe-area-inset-bottom,1rem))] shadow-lg">
-        <div className="max-w-[480px] mx-auto flex flex-col gap-2">
-          {/* 미확인 안내 배너 또는 유효성 에러 배너 (0개 되면 즉시 사라짐) */}
-          {(errorBannerMessage || (!isDirectInput && totalCount - confirmedCount > 0)) && (
-            <div className="bg-red-50 border border-red-200 text-[#C62828] text-[15px] font-extrabold px-4 py-2.5 rounded-xl flex items-center justify-center text-center animate-shake">
-              {errorBannerMessage || `⚠ 확인하지 않은 일정이 ${totalCount - confirmedCount}개 남았어요`}
-            </div>
-          )}
+      <div className="fixed bottom-0 left-0 right-0 z-30 flex justify-center pointer-events-none">
+        <div className="w-full max-w-[430px] bg-white/95 backdrop-blur-md border-t border-[#E3E8EF] p-4 pb-[max(1rem,env(safe-area-inset-bottom,1rem))] shadow-2xl pointer-events-auto">
+          <div className="flex flex-col gap-2">
+            {/* 미확인 안내 배너 또는 유효성 에러 배너 (0개 되면 즉시 사라짐) */}
+            {(errorBannerMessage || (!isDirectInput && totalCount - confirmedCount > 0)) && (
+              <div className="bg-red-50 border border-red-200 text-[#C62828] text-[15px] font-extrabold px-4 py-2.5 rounded-xl flex items-center justify-center text-center animate-shake">
+                {errorBannerMessage || `⚠ 확인하지 않은 일정이 ${totalCount - confirmedCount}개 남았어요`}
+              </div>
+            )}
 
-          {isEditMode ? (
-            <div className="flex items-center gap-2.5 w-full">
-              <button
-                type="button"
-                onClick={handleDeleteSchedule}
-                className="flex-1 py-4 bg-rose-500 hover:bg-rose-600 text-white rounded-2xl font-black text-[17px] sm:text-[18px] shadow-xl shadow-rose-600/30 ring-2 ring-rose-300 flex items-center justify-center active:scale-98 transition cursor-pointer text-center whitespace-nowrap"
-              >
-                일정 삭제하기
-              </button>
-              <button
-                type="button"
-                disabled={!isDirectInput && totalCount - confirmedCount > 0}
-                onClick={handleFinalSubmit}
-                className={`flex-1 py-4 rounded-2xl font-black text-[18px] sm:text-[19px] shadow-xl ring-2 transition-all flex items-center justify-center gap-1.5 active:scale-98 cursor-pointer text-center whitespace-nowrap ${
-                  !isDirectInput && totalCount - confirmedCount > 0
-                    ? 'bg-[#CBD5E1] text-[#94A3B8] ring-slate-200 cursor-not-allowed shadow-none'
-                    : 'bg-gradient-to-r from-[#E86E25] to-[#EB782E] text-white ring-orange-300 shadow-orange-600/30'
-                }`}
-              >
-                <span>✓</span>
-                <span>수정 완료하기</span>
-              </button>
-            </div>
-          ) : (
             <button
               type="button"
               disabled={!isDirectInput && totalCount - confirmedCount > 0}
               onClick={handleFinalSubmit}
-              className={`w-full min-h-[68px] rounded-[20px] font-extrabold text-[21px] transition-all flex items-center justify-center gap-2 ${
+              className={`w-full min-h-[64px] rounded-[20px] font-extrabold text-[20px] sm:text-[21px] transition-all flex items-center justify-center gap-2 ${
                 !isDirectInput && totalCount - confirmedCount > 0
                   ? 'bg-[#CBD5E1] text-[#94A3B8] cursor-not-allowed shadow-none'
                   : 'bg-gradient-to-r from-[#E86E25] to-[#EB782E] text-white shadow-lg active:scale-[0.99] cursor-pointer'
@@ -1059,7 +1036,7 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
               <span>✓</span>
               <span>병원 일정 최종 등록하기</span>
             </button>
-          )}
+          </div>
         </div>
       </div>
 

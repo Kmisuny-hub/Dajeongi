@@ -7,13 +7,14 @@ import {
 } from 'lucide-react';
 import { useDajeongStore } from '../store/dajeongStore';
 import { sendSeniorBatteryStatus } from '../services/batteryService';
+import { storageService, getEffectiveSeniorId } from '../services/storageService';
 
 export interface DevPageSwitcherProps {
   currentRole?: 'SENIOR' | 'GUARDIAN';
   currentView?: string;
   onNavigate: (view: string) => void;
   onToggleRole?: () => void;
-  onTriggerAlarmWithTimer: (timers: { first: number; second: number; third: number }) => void;
+  onTriggerAlarmWithTimer: (timers: { first: number; second: number; third: number }, targetSlot?: string) => void;
   onClearAllTimers: () => void;
   isAlarmOpen?: boolean;
   onTriggerPushBanner?: (title?: string, body?: string) => void;
@@ -21,88 +22,6 @@ export interface DevPageSwitcherProps {
   onOpenAlarmModal?: (mode: 'queue' | 'single') => void;
 }
 
-// 4종 가상 약 데이터 주입 헬퍼
-const injectMockMedicines = () => {
-  if (typeof window === 'undefined') return;
-  const mockItems = [
-    {
-      id: 'dev_mock_morning',
-      seniorId: 'senior_default',
-      name: '혈압약 및 비타민',
-      dose: '1정',
-      timeSlot: 'MORNING',
-      time: '08:30',
-      isTaken: true,
-      takenAt: new Date().toISOString(),
-      hospitalName: '다정내과의원',
-      department: '내과',
-      memo: '식후 30분 복용',
-      pills: [
-        { name: '노바스크정 5mg', effect: '혈압 강하제' },
-        { name: '아스코르브산 500mg', effect: '비타민C' },
-      ],
-      imageUrl: undefined,
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: 'dev_mock_lunch',
-      seniorId: 'senior_default',
-      name: '관절염 소염진통제',
-      dose: '1캡슐',
-      timeSlot: 'LUNCH',
-      time: '12:30',
-      isTaken: false,
-      hospitalName: '서울정형외과의원',
-      department: '정형외과',
-      memo: '점심 식사 직후 복용',
-      pills: [{ name: '쎄레브렉스캡슐 200mg', effect: '소염진통제' }],
-      imageUrl: undefined,
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: 'dev_mock_dinner',
-      seniorId: 'senior_default',
-      name: '당뇨약 및 위장보호제',
-      dose: '2정',
-      timeSlot: 'DINNER',
-      time: '18:30',
-      isTaken: false,
-      hospitalName: '다정내과의원',
-      department: '내과',
-      memo: '저녁 식사 전 복용',
-      pills: [
-        { name: '다이아벡스정 500mg', effect: '혈당 강하제' },
-        { name: '가스터정 20mg', effect: '위장약' },
-      ],
-      imageUrl: undefined,
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: 'dev_mock_bedtime',
-      seniorId: 'senior_default',
-      name: '고지혈증약',
-      dose: '1정',
-      timeSlot: 'BEDTIME',
-      time: '21:30',
-      isTaken: false,
-      hospitalName: '다정내과의원',
-      department: '내과',
-      memo: '취침 전 물과 함께 복용',
-      pills: [{ name: '리피토정 20mg', effect: '고지혈증 치료제' }],
-      imageUrl: undefined,
-      createdAt: new Date().toISOString(),
-    },
-  ];
-  localStorage.setItem('dajeong_medicines_v9', JSON.stringify(mockItems));
-  window.dispatchEvent(new Event('dajeong_store_update'));
-};
-
-// 약 데이터 초기화 헬퍼
-const clearMockMedicines = () => {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem('dajeong_medicines_v9', JSON.stringify([]));
-  window.dispatchEvent(new Event('dajeong_store_update'));
-};
 
 export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
   currentRole = 'SENIOR',
@@ -153,18 +72,34 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
     };
   }, [isOpen]);
 
-  // 복약 알림 가상 시뮬레이터 토글
+  // 복약 알림 가상 시뮬레이터 토글 (로그인된 사람의 정보에서 현재 시각 기준 다음 발생할 알람 자동 연동)
   const handleToggleSimulation = () => {
     if (isSimulating) {
       setIsSimulating(false);
       onClearAllTimers();
     } else {
       setIsSimulating(true);
-      onTriggerAlarmWithTimer({
-        first: 10000,
-        second: 20000,
-        third: 30000,
-      });
+      const targetUserId = getEffectiveSeniorId(senior?.id);
+      const nextAlarm = storageService.getNextScheduledMedication(targetUserId);
+
+      // 인앱 푸시 배너도 다음 발생할 알람 정보에 맞춰 연동
+      if (onTriggerPushBanner && nextAlarm.med) {
+        const seniorName = senior?.name || '어르신';
+        const hosp = nextAlarm.med.hospitalName ? `${nextAlarm.med.hospitalName} ` : '';
+        onTriggerPushBanner(
+          `[복약 알림] ${seniorName}님 ${nextAlarm.slot} 복용 알림 시간`,
+          `${hosp}${nextAlarm.med.name} 드실 시간이에요! 터치하여 확인해 주세요.`
+        );
+      }
+
+      onTriggerAlarmWithTimer(
+        {
+          first: 10000,
+          second: 20000,
+          third: 30000,
+        },
+        nextAlarm.slot
+      );
     }
   };
 
@@ -297,7 +232,41 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
             </button>
           </div>
 
-          {/* 어르신 모드 / 보호자 모드 즉시 전환 (설정 화면에서 이관됨) */}
+          {/* [긴급 리팩토링 규격] 발표 시연용 데모 데이터 제어 */}
+          <div className="p-2 rounded-xl bg-slate-900/90 border border-amber-500/30 space-y-1.5">
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-[10px] font-black text-amber-400 flex items-center gap-1">
+                <span>⚡</span> 시연용 스토리지 제어
+              </span>
+              <span className="text-[9px] font-bold text-slate-400">CRUD SSOT</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  storageService.injectDemoData();
+                  window.location.reload();
+                }}
+                className="py-2 px-2 rounded-xl text-[11px] font-black bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1"
+                title="발표 시연용 모의 데이터(시니어 2명, 약 4종, 병원 3건) 즉시 주입"
+              >
+                <span>📥</span>
+                <span>데모 데이터 주입</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  storageService.clearAllData();
+                  window.location.reload();
+                }}
+                className="py-2 px-2 rounded-xl text-[11px] font-black bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1"
+                title="등록된 약·병원 0건 완전 초기화 (Empty State 검증)"
+              >
+                <span>🗑️</span>
+                <span>데이터 초기화</span>
+              </button>
+            </div>
+          </div>
           <div className="p-2 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5">
             <div className="flex items-center justify-between px-0.5">
               <span className="text-[10px] font-black text-slate-300 flex items-center gap-1">
@@ -341,7 +310,7 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
 
           {/* 1. 화면 바로가기 메뉴 목록 9종 (세로형 버튼 형태) */}
           <div className="space-y-1">
-            <p className="text-[10px] font-bold text-slate-400 px-1">화면 바로가기 메뉴 (9종)</p>
+            <p className="text-[10px] font-bold text-slate-400 px-1">화면 바로가기 메뉴</p>
 
             {/* 1. 대시보드 (HOME) */}
             <button
@@ -423,107 +392,7 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
               <span className="text-[9px] opacity-70 font-mono ml-1 flex-shrink-0">SIGNUP</span>
             </button>
 
-            {/* 4. 병원 안내문 등록 (REGISTER_HOSPITAL) */}
-            <button
-              type="button"
-              onClick={() => {
-                onNavigate('REGISTER_HOSPITAL');
-                setIsOpen(false);
-              }}
-              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-left text-[11px] font-bold transition cursor-pointer ${
-                currentView === 'REGISTER_HOSPITAL'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-800'
-              }`}
-            >
-              <div className="flex items-center gap-1.5 truncate">
-                <span className="text-sm leading-none">📋</span>
-                <span className="truncate">병원 안내문 등록</span>
-              </div>
-              <span className="text-[9px] opacity-70 font-mono ml-1 flex-shrink-0">HOSPITAL</span>
-            </button>
 
-            {/* 5. 약 봉투 등록 (REGISTER_MEDICINE) */}
-            <button
-              type="button"
-              onClick={() => {
-                onNavigate('REGISTER_MEDICINE');
-                setIsOpen(false);
-              }}
-              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-left text-[11px] font-bold transition cursor-pointer ${
-                currentView === 'REGISTER_MEDICINE'
-                  ? 'bg-amber-600 text-white shadow-sm'
-                  : 'bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-800'
-              }`}
-            >
-              <div className="flex items-center gap-1.5 truncate">
-                <span className="text-sm leading-none">💊</span>
-                <span className="truncate">약 봉투 등록</span>
-              </div>
-              <span className="text-[9px] opacity-70 font-mono ml-1 flex-shrink-0">PILL</span>
-            </button>
-
-            {/* 6. 약등록 - 데이터 있음 (4종 주입) */}
-            <button
-              type="button"
-              onClick={() => {
-                injectMockMedicines();
-                onNavigate('MED_REGISTERED');
-                setIsOpen(false);
-              }}
-              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-left text-[11px] font-bold transition cursor-pointer ${
-                currentView === 'MED_REGISTERED'
-                  ? 'bg-teal-600 text-white shadow-sm'
-                  : 'bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-800'
-              }`}
-            >
-              <div className="flex items-center gap-1.5 truncate">
-                <span className="text-sm leading-none">💊</span>
-                <span className="truncate">약등록 (4종 주입)</span>
-              </div>
-              <span className="text-[9px] opacity-70 font-mono ml-1 flex-shrink-0">4-SLOTS</span>
-            </button>
-
-            {/* 7. 약등록 - 데이터 없음 (초기화) */}
-            <button
-              type="button"
-              onClick={() => {
-                clearMockMedicines();
-                onNavigate('MED_EMPTY');
-                setIsOpen(false);
-              }}
-              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-left text-[11px] font-bold transition cursor-pointer ${
-                currentView === 'MED_EMPTY'
-                  ? 'bg-rose-600 text-white shadow-sm'
-                  : 'bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-800'
-              }`}
-            >
-              <div className="flex items-center gap-1.5 truncate">
-                <span className="text-sm leading-none">📭</span>
-                <span className="truncate">약등록 (초기화)</span>
-              </div>
-              <span className="text-[9px] opacity-70 font-mono ml-1 flex-shrink-0">EMPTY</span>
-            </button>
-
-            {/* 8. 🔄 시니어 ↔ 자녀 모드 전환 */}
-            <button
-              type="button"
-              onClick={() => {
-                if (onToggleRole) onToggleRole();
-                setIsOpen(false);
-              }}
-              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-left text-[11px] font-bold bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-800 transition cursor-pointer"
-            >
-              <div className="flex items-center gap-1.5 truncate">
-                <span className="text-sm leading-none">🔄</span>
-                <span className="truncate">
-                  모드 전환 ({currentRole === 'SENIOR' ? '시니어' : '자녀'})
-                </span>
-              </div>
-              <span className="text-[9px] opacity-70 font-mono ml-1 flex-shrink-0">
-                {currentRole === 'SENIOR' ? 'SENIOR' : 'CHILD'}
-              </span>
-            </button>
 
             {/* 9. 💊 순차 복약 알람 (3세트 큐) */}
             <button
@@ -631,12 +500,34 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
             {/* 최초 복약 푸시 전송 버튼 */}
             <button
               type="button"
-              onClick={() =>
-                sendNativePush(
-                  '[복약 알림] 어머님 복용 알림 시간',
-                  '약 드실 시간이에요!'
-                )
-              }
+              onClick={() => {
+                const targetUserId = getEffectiveSeniorId(senior?.id);
+                const meds = storageService.getMedications(targetUserId);
+                const seniorName = senior?.name || '어르신';
+                let title = `[복약 알림] ${seniorName}님 복용 알림 시간`;
+                let body = '약 드실 시간이에요! 터치하여 확인해 주세요.';
+
+                if (meds && meds.length > 0) {
+                  const firstMed = meds.find((m) => !m.isTaken) || meds[0];
+                  const slotMap: Record<string, string> = {
+                    MORNING: '아침',
+                    LUNCH: '점심',
+                    DINNER: '저녁',
+                    BEDTIME: '취침전',
+                  };
+                  const slot = slotMap[firstMed.timeSlot] || '아침';
+                  const count = meds.filter((m) => m.timeSlot === firstMed.timeSlot).length;
+                  const medSummary = count > 1 ? `${firstMed.name} 외 ${count - 1}개` : firstMed.name;
+                  const hosp = firstMed.hospitalName ? `${firstMed.hospitalName} ` : '';
+                  title = `[복약 알림] ${seniorName}님 ${slot} 복용 알림 시간`;
+                  body = `${hosp}${medSummary} 드실 시간이에요! 터치하여 확인해 주세요.`;
+                }
+
+                sendNativePush(title, body, 'alarm');
+                if (onTriggerPushBanner) {
+                  onTriggerPushBanner(title, body);
+                }
+              }}
               className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-orange-400 font-bold text-xs border border-slate-800 transition cursor-pointer active:scale-98"
             >
               <Send className="w-3 h-3" />
@@ -646,12 +537,32 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
             {/* 1회 리알람 푸시 전송 버튼 */}
             <button
               type="button"
-              onClick={() =>
-                sendNativePush(
-                  '[1회 리알람] 어머님 복용 알림 시간',
-                  '약 드셨나 기다리고 있어요~'
-                )
-              }
+              onClick={() => {
+                const targetUserId = getEffectiveSeniorId(senior?.id);
+                const meds = storageService.getMedications(targetUserId);
+                const seniorName = senior?.name || '어르신';
+                let title = `[1회 리알람] ${seniorName}님 복용 알림 시간`;
+                let body = '약 드셨나 기다리고 있어요~ 터치하여 확인해 주세요.';
+
+                if (meds && meds.length > 0) {
+                  const firstMed = meds.find((m) => !m.isTaken) || meds[0];
+                  const slotMap: Record<string, string> = {
+                    MORNING: '아침',
+                    LUNCH: '점심',
+                    DINNER: '저녁',
+                    BEDTIME: '취침전',
+                  };
+                  const slot = slotMap[firstMed.timeSlot] || '아침';
+                  const hosp = firstMed.hospitalName ? `${firstMed.hospitalName} ` : '';
+                  title = `[1회 리알람] ${seniorName}님 ${slot} 복약 시간`;
+                  body = `${hosp}${firstMed.name} 약 드셨나 기다리고 있어요~`;
+                }
+
+                sendNativePush(title, body, 'alarm');
+                if (onTriggerPushBanner) {
+                  onTriggerPushBanner(title, body);
+                }
+              }}
               className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-xs border border-slate-800 transition cursor-pointer active:scale-98"
             >
               <Send className="w-3 h-3" />

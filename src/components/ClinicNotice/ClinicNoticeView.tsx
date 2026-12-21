@@ -581,22 +581,44 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
               </h1>
             </div>
 
-            {/* 안내문 인식 실패 카드 */}
+            {/* 안내문 인식 실패 / 429 안내 카드 */}
             <div className="bg-white border-2 border-slate-200 rounded-3xl p-6 sm:p-8 text-center space-y-4 shadow-sm mt-4">
-              <div className="w-16 h-16 rounded-full bg-amber-50 border-2 border-amber-200 text-amber-600 flex items-center justify-center mx-auto text-3xl">
-                ⚠️
+              <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto text-3xl ${
+                errorMessage?.includes('429')
+                  ? 'bg-purple-50 border-2 border-purple-200 text-purple-600'
+                  : 'bg-amber-50 border-2 border-amber-200 text-amber-600'
+              }`}>
+                {errorMessage?.includes('429') ? '⚡' : '⚠️'}
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-[20px] sm:text-[22px] font-black text-slate-900 leading-snug">
+                {errorMessage?.includes('429') && (
+                  <span className="inline-block text-xs font-black px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 mb-1">
+                    AI 분석 서버 일시 지연 (429)
+                  </span>
+                )}
+                <h3 className="text-[20px] sm:text-[22px] font-black text-slate-900 leading-snug whitespace-pre-line">
                   {errorMessage}
                 </h3>
+                {errorMessage?.includes('429') && (
+                  <p className="text-[15px] font-semibold text-slate-600 mt-2 leading-relaxed">
+                    병원명과 예약 날짜를 직접 입력하시면 즉시 병원 일정에 등록돼요!
+                  </p>
+                )}
               </div>
             </div>
           </div>
 
-          {/* 하단 액션 버튼 2개: [다시 찍기] [직접 입력하기] */}
+          {/* 하단 액션 버튼 2개: [직접 입력하기] (메인 강조) [다시 찍기] */}
           <div className="space-y-3 pt-4">
+            <button
+              type="button"
+              onClick={handleDirectSelect}
+              className="w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[19px] sm:text-[21px] shadow-lg shadow-emerald-600/25 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
+            >
+              <span>✏️ 직접 입력하기</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -604,17 +626,9 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
                 setNoticePreview(null);
                 setStep('photo_guide');
               }}
-              className="w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[19px] sm:text-[21px] shadow-lg shadow-emerald-600/25 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
-            >
-              <span>다시 찍기</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDirectSelect}
               className="w-full py-4 bg-white border-2 border-slate-300 hover:border-slate-400 text-slate-800 rounded-2xl font-black text-[18px] sm:text-[20px] shadow-sm flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
             >
-              <span>직접 입력하기</span>
+              <span>다시 사진 찍기</span>
             </button>
           </div>
         </div>

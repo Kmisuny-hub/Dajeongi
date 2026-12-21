@@ -30,6 +30,24 @@ interface RegisterMedicineIntroScreenProps {
   ) => void;
 }
 
+// 촬영 세션 데이터 초기화 유틸 (외부 및 등록 완료 시 재진입 대비 호출 가능)
+export const clearMedicineCameraSession = () => {
+  try {
+    sessionStorage.removeItem('reg_show_camera_guide');
+    sessionStorage.removeItem('reg_capture_step');
+    sessionStorage.removeItem('reg_camera_target');
+    sessionStorage.removeItem('reg_paper_photo_url');
+    sessionStorage.removeItem('reg_pill_photo_url');
+    sessionStorage.removeItem('reg_paper_photo_orientation');
+    sessionStorage.removeItem('reg_pill_photo_orientation');
+    sessionStorage.removeItem('reg_last_active_time');
+    sessionStorage.removeItem('reg_is_taking_photo');
+    sessionStorage.removeItem('reg_entry_mode');
+  } catch {
+    // ignore
+  }
+};
+
 /**
  * [개발자 A 전담 영역] 약 등록하기 초입 화면
  * 1. 약 이름 검색 인풋바:
@@ -198,22 +216,7 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
   }, [isAnalyzing]);
 
   // 촬영 세션 데이터 초기화 유틸
-  const clearCameraSession = () => {
-    try {
-      sessionStorage.removeItem('reg_show_camera_guide');
-      sessionStorage.removeItem('reg_capture_step');
-      sessionStorage.removeItem('reg_camera_target');
-      sessionStorage.removeItem('reg_paper_photo_url');
-      sessionStorage.removeItem('reg_pill_photo_url');
-      sessionStorage.removeItem('reg_paper_photo_orientation');
-      sessionStorage.removeItem('reg_pill_photo_orientation');
-      sessionStorage.removeItem('reg_last_active_time');
-      sessionStorage.removeItem('reg_is_taking_photo');
-      sessionStorage.removeItem('reg_entry_mode');
-    } catch {
-      // ignore
-    }
-  };
+  const clearCameraSession = clearMedicineCameraSession;
 
   // 컴포넌트 마운트 시 30분 만료 여부 확인
   useEffect(() => {

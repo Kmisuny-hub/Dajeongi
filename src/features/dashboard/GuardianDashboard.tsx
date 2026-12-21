@@ -4,6 +4,7 @@ import {
   calculateKoreanAge,
   getRegisteredSeniorsPool,
   isMedicineForSenior,
+  isHospitalForSenior,
 } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { TodayMedicineDashboard } from './TodayMedicineDashboard';
@@ -11,6 +12,7 @@ import { WeeklyHospitalDashboard } from './WeeklyHospitalDashboard';
 import { SafeReportCard } from '../../components/SafeReport';
 import { UserPlus, X, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react';
 import { subscribeSeniorBatteryStatus, SeniorBatteryStatus } from '../../services/batteryService';
+import { storageService } from '../../services/storageService';
 
 import { MedicineTimeSlot } from '../../types';
 
@@ -30,7 +32,7 @@ interface GuardianDashboardProps {
  * 3. 약 대시보드: 회원가입/로그인 시 입력한 이름 및 생년월일 기반 한국식 나이 자동 계산 바인딩
  */
 export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
-  onOpenMedicineDetail,
+  onOpenMedicineDetail: _onOpenMedicineDetail,
   onOpenHospitalDetail,
   onOpenRegisterMedicine,
   onOpenRegisterHospital,
@@ -107,11 +109,76 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
   // 자녀에게 매핑된 시니어 (현재 선택된 시니어가 연동 목록에 있으면 그것, 없으면 첫 번째 연동 시니어)
   const mappedSenior = visibleSeniors.find((s) => s.id === senior?.id) || visibleSeniors[0] || null;
 
-  const effectiveSeniorId = mappedSenior?.id || senior?.id || activeSeniorId || targetSeniorId || 'senior_01';
+  const effectiveSeniorId = mappedSenior?.id || senior?.id || activeSeniorId || targetSeniorId || '';
   const sourceMedicines = allMedicines && allMedicines.length > 0 ? allMedicines : medicines;
+
+  // 실시간 스토리지 변경 이벤트 구독
+  const [storageUpdateTrigger, setStorageUpdateTrigger] = useState(0);
+  useEffect(() => {
+    const handleUpdate = () => setStorageUpdateTrigger((prev) => prev + 1);
+    window.addEventListener('dajeongi_store_update', handleUpdate);
+    window.addEventListener('dajeongi_storage_updated', handleUpdate);
+    return () => {
+      window.removeEventListener('dajeongi_store_update', handleUpdate);
+      window.removeEventListener('dajeongi_storage_updated', handleUpdate);
+    };
+  }, []);
+
   const guardianDisplayMedicines = useMemo(() => {
+    if (!effectiveSeniorId) return [];
+    const fromStorage = storageService.getMedications(effectiveSeniorId);
+    if (fromStorage && fromStorage.length > 0) {
+      return fromStorage;
+    }
     return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
-  }, [sourceMedicines, effectiveSeniorId]);
+  }, [sourceMedicines, effectiveSeniorId, storageUpdateTrigger]);
+
+  const guardianDisplayHospitals = useMemo(() => {
+    if (!effectiveSeniorId) return [];
+    const fromStorage = storageService.getHospitals(effectiveSeniorId);
+    const storeHospitals = hospitals || [];
+
+    const mergedMap = new Map<string, any>();
+
+    storeHospitals.forEach((h: any) => {
+      if (h && h.id && isHospitalForSenior(h, effectiveSeniorId)) {
+        mergedMap.set(h.id, h);
+      }
+    });
+
+    try {
+      const raw = localStorage.getItem('clinic_appointments');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          parsed.forEach((a: any) => {
+            if (a && a.id) {
+              mergedMap.set(a.id, {
+                id: a.id,
+                seniorId: effectiveSeniorId,
+                hospitalName: a.hospitalName || a.hospital_name || '병원',
+                department: a.departmentName || a.department || '일반진료',
+                date: a.date,
+                time: a.time || '',
+                dDay: 0,
+                fastingRequired: false,
+                memo: Array.isArray(a.memo) ? a.memo.join(' ') : (a.memo || a.title || '진료 및 검사'),
+                registeredBy: 'SENIOR' as const,
+              });
+            }
+          });
+        }
+      }
+    } catch {}
+
+    fromStorage.forEach((h) => {
+      if (h && h.id) {
+        mergedMap.set(h.id, h);
+      }
+    });
+
+    return Array.from(mergedMap.values());
+  }, [hospitals, effectiveSeniorId, storageUpdateTrigger]);
 
   // 실시간 Firestore/로컬 배터리 상태 리스너 구독 (배터리 %, 충전 아이콘, 마지막 확인 N분 전)
   const [liveBattery, setLiveBattery] = useState<SeniorBatteryStatus | null>(null);
@@ -298,7 +365,6 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
             <TodayMedicineDashboard
               medicines={guardianDisplayMedicines}
               onOpenRegister={onOpenRegisterMedicine}
-              onOpenDetail={onOpenMedicineDetail}
               onSlotClick={onOpenMedicineSlotDetail}
               seniorInfo={
                 mappedSenior
@@ -317,7 +383,7 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
 
           <section>
             <WeeklyHospitalDashboard
-              hospitals={hospitals}
+              hospitals={guardianDisplayHospitals}
               onOpenRegister={onOpenRegisterHospital}
               onOpenHospitalDetail={onOpenHospitalDetail}
               isSeniorView={false}
@@ -326,7 +392,7 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
 
           {/* 안심리포트 대시보드 (복약 캘린더 히트맵) */}
           <section>
-            <SafeReportCard useMock />
+            <SafeReportCard />
           </section>
         </>
       )}

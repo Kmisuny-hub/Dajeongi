@@ -30,13 +30,13 @@ export const Layout: React.FC<LayoutProps> = ({
   children,
   currentTab = 'home',
   onTabChange,
-  showTopBar = true,
+  showTopBar = false,
   showBottomNav = true,
 }) => {
   const { role, setRole, resetToDefault } = useDajeongStore();
 
   return (
-    <div className="w-full h-full overflow-hidden bg-white md:min-h-screen md:h-auto md:bg-slate-900 text-slate-800 md:flex md:flex-col md:items-center md:justify-center md:p-4 select-none">
+    <div className="w-full h-[100dvh] max-h-[100dvh] overflow-hidden bg-white md:min-h-screen md:h-auto md:bg-slate-900 text-slate-800 md:flex md:flex-col md:items-center md:justify-center md:p-4 select-none">
       {/* PC 환경용 협업 개발 도구 헤더 (3인 개발 편의) - 데스크톱에서만 표출 */}
       <header className="hidden md:flex items-center justify-between w-full max-w-[430px] mb-2 px-3.5 py-1.5 bg-slate-800/90 backdrop-blur-md rounded-full text-xs text-slate-300 border border-slate-700 shadow-md">
         <div className="flex items-center gap-1.5 font-medium text-orange-400">
@@ -64,8 +64,8 @@ export const Layout: React.FC<LayoutProps> = ({
         </div>
       </header>
 
-      {/* 스마트폰 화면 컨테이너 (모바일: w-full h-full max-h-dvh overflow-hidden / 데스크톱: max-w-[430px] h-[844px] 목업 프레임) */}
-      <div className="w-full h-full bg-white overflow-hidden flex flex-col relative md:min-h-0 md:max-w-[430px] md:h-[844px] md:rounded-[44px] md:shadow-2xl md:border-[8px] md:border-slate-800 md:[transform:translateZ(0)]">
+      {/* 스마트폰 화면 컨테이너 (모바일: w-full h-[100dvh] max-h-[100dvh] overflow-hidden / 데스크톱: max-w-[430px] h-[844px] 목업 프레임) */}
+      <div className="w-full h-[100dvh] max-h-[100dvh] bg-white overflow-hidden flex flex-col relative md:min-h-0 md:max-w-[430px] md:h-[844px] md:rounded-[44px] md:shadow-2xl md:border-[8px] md:border-slate-800 md:[transform:translateZ(0)]">
         {/* 상단 GNB (모드 전환 탭 영역) - sticky top-0 z-20으로 상단 완전 고정 */}
         {showTopBar && (
           <div className="flex-shrink-0 sticky top-0 z-20 w-full bg-white pt-[max(0.625rem,env(safe-area-inset-top))] px-4 pb-2 flex justify-end items-center text-[12px] font-semibold text-slate-600 border-b border-slate-100 shadow-2xs">

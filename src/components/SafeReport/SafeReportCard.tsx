@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useDajeongStore } from '../../store/dajeongStore';
 import { MedicineItem } from '../../types';
 import { MedicationHeatmap } from './MedicationHeatmap';
 import { getMockMedicinesForSenior } from './mockHistory';
+import { storageService } from '../../services/storageService';
 
 export interface SafeReportCardProps {
   useMock?: boolean;
@@ -25,20 +26,37 @@ export const SafeReportCard: React.FC<SafeReportCardProps> = ({
   const activeSenior = senior;
   const activeSeniorId = customSeniorId || activeSenior?.id;
 
-  // 약 목록 결정 (목데이터 우선 > customMedicines > activeSeniorId 기준 필터링)
-  let targetMedicines: MedicineItem[] = [];
+  // 실시간 스토리지 변경 감지
+  const [updateCount, setUpdateCount] = useState(0);
+  useEffect(() => {
+    const onUpdate = () => setUpdateCount((c) => c + 1);
+    window.addEventListener('dajeongi_store_update', onUpdate);
+    window.addEventListener('dajeongi_storage_updated', onUpdate);
+    return () => {
+      window.removeEventListener('dajeongi_store_update', onUpdate);
+      window.removeEventListener('dajeongi_storage_updated', onUpdate);
+    };
+  }, []);
 
-  if (useMock) {
-    targetMedicines = getMockMedicinesForSenior(activeSeniorId);
-  } else if (customMedicines) {
-    targetMedicines = customMedicines;
-  } else if (activeSeniorId) {
-    targetMedicines = (allMedicines || storeSeniorMedicines || []).filter(
-      (m) => !m.seniorId || m.seniorId === activeSeniorId
-    );
-  } else {
-    targetMedicines = storeSeniorMedicines || [];
-  }
+  // 약 목록 결정 (스토리지 우선 > customMedicines > activeSeniorId 기준 필터링)
+  const targetMedicines: MedicineItem[] = useMemo(() => {
+    if (useMock) {
+      return getMockMedicinesForSenior(activeSeniorId);
+    }
+    if (customMedicines) {
+      return customMedicines;
+    }
+    if (activeSeniorId) {
+      const fromStorage = storageService.getMedications(activeSeniorId);
+      if (fromStorage && fromStorage.length > 0) {
+        return fromStorage;
+      }
+      return (allMedicines || storeSeniorMedicines || []).filter(
+        (m) => !m.seniorId || m.seniorId === activeSeniorId
+      );
+    }
+    return storeSeniorMedicines || [];
+  }, [useMock, customMedicines, activeSeniorId, allMedicines, storeSeniorMedicines, updateCount]);
 
   // 연결된 시니어가 없는 경우 안내 화면
   if (!activeSenior && !activeSeniorId && !useMock) {

@@ -14,11 +14,13 @@ import { processPipeline } from '../validationUtils';
 import { normalizeNoticeImage } from './imageProcessor';
 
 /**
- * Gemini 모델 후보 (최신 flash 모델 우선)
+ * Gemini 모델 후보 (안정적인 flash 모델 우선)
  */
 const MODEL_CANDIDATES = [
-  'gemini-3.5-flash',
-  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+  'gemini-1.5-flash',
+  'gemini-1.5-flash-8b',
   'gemini-flash-latest',
   'gemini-pro-latest',
 ];
@@ -189,7 +191,11 @@ async function callGeminiApi(
       if (!response.ok) {
         const errorText = await response.text();
         console.warn(`[GeminiNoticeService] ${model} 실패 (${response.status}):`, errorText);
-        lastError = new Error(`Gemini API Error (${response.status}): ${errorText}`);
+        if (response.status === 429 || errorText.includes('RESOURCE_EXHAUSTED')) {
+          lastError = new Error(`RESOURCE_EXHAUSTED (code 429): Resource exhausted.`);
+        } else {
+          lastError = new Error(`Gemini API Error (${response.status}): ${errorText}`);
+        }
         continue; // 다음 모델 시도
       }
 
@@ -244,12 +250,20 @@ export async function extractNoticePipeline(
 
   try {
     [textA, textB] = await executeCall();
-  } catch (firstErr) {
+  } catch (firstErr: any) {
+    const errMsg = firstErr?.message || '';
+    if (errMsg.includes('RESOURCE_EXHAUSTED') || errMsg.includes('429')) {
+      throw new Error('RESOURCE_EXHAUSTED');
+    }
     console.warn('[GeminiNoticeService] 1차 호출 실패, 2차 자동 재시도 진행:', firstErr);
     // 1회 자동 재시도 (사용자에게는 노출되지 않음)
     try {
       [textA, textB] = await executeCall();
-    } catch (secondErr) {
+    } catch (secondErr: any) {
+      const secMsg = secondErr?.message || '';
+      if (secMsg.includes('RESOURCE_EXHAUSTED') || secMsg.includes('429')) {
+        throw new Error('RESOURCE_EXHAUSTED');
+      }
       console.error('[GeminiNoticeService] 2차 재시도 호출 최종 실패:', secondErr);
       throw new Error('NETWORK_TIMEOUT');
     }
@@ -298,7 +312,7 @@ export async function extractClinicNoticeFromImage(
 ): Promise<{
   success: boolean;
   data: any;
-  errorCode?: 'BLUR_IMAGE' | 'NOT_HOSPITAL_NOTICE' | 'NETWORK_TIMEOUT' | 'UNKNOWN';
+  errorCode?: 'BLUR_IMAGE' | 'NOT_HOSPITAL_NOTICE' | 'NETWORK_TIMEOUT' | 'RESOURCE_EXHAUSTED' | 'UNKNOWN';
   errorMessage?: string;
 }> {
   try {
@@ -340,10 +354,13 @@ export async function extractClinicNoticeFromImage(
     };
   } catch (err: any) {
     const msg = err?.message || '';
-    let errorCode: 'BLUR_IMAGE' | 'NOT_HOSPITAL_NOTICE' | 'NETWORK_TIMEOUT' | 'UNKNOWN' = 'UNKNOWN';
+    let errorCode: 'BLUR_IMAGE' | 'NOT_HOSPITAL_NOTICE' | 'NETWORK_TIMEOUT' | 'RESOURCE_EXHAUSTED' | 'UNKNOWN' = 'UNKNOWN';
     let errorMessage = '네트워크가 불안정해요. 다시 한 번 사진을 찍어 주세요.';
 
-    if (msg.includes('BLUR_IMAGE')) {
+    if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('429')) {
+      errorCode = 'RESOURCE_EXHAUSTED';
+      errorMessage = 'AI 분석 서버의 일시적 요청 한도(429)가 초과되었어요. "직접 입력하기"를 누르시면 병원 일정을 즉시 등록하실 수 있어요!';
+    } else if (msg.includes('BLUR_IMAGE')) {
       errorCode = 'BLUR_IMAGE';
       errorMessage = '사진이 조금 흐려요. 휴대폰을 두 손으로 가만히 들고 다시 한 번 찍어 주세요.';
     } else if (msg.includes('NOT_HOSPITAL_NOTICE')) {

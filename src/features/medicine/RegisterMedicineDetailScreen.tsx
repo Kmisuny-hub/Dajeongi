@@ -32,6 +32,7 @@ import {
   PillLine,
 } from '../../components/PillRegister/medPipeline';
 import { PipelineExecutionOutput } from '../../components/PillRegister/GeminiOCRService';
+import { clearMedicineCameraSession } from './RegisterMedicineIntroScreen';
 
 interface RegisterMedicineDetailScreenProps {
   onBackToHome: () => void;
@@ -1280,8 +1281,11 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
 
   const handleConfirmSuccess = () => {
     setShowSuccessModal(false);
+ untitled-worktree
+    clearMedicineCameraSession();
+
     try {
-      sessionStorage.removeItem('reg_show_camera_guide');
+     sessionStorage.removeItem('reg_show_camera_guide');
       sessionStorage.removeItem('reg_capture_step');
       sessionStorage.removeItem('reg_camera_target');
       sessionStorage.removeItem('reg_paper_photo_url');
@@ -1292,6 +1296,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
       sessionStorage.removeItem('reg_is_taking_photo');
       sessionStorage.removeItem('reg_entry_mode');
     } catch {}
+ main
     if (onComplete) {
       // 등록된 약의 시간대 중 가장 이른 시간대 계산 (예: 저녁 약을 등록했으면 저녁 탭을 기본 표출)
       let earliestSlot: MedicineTimeSlot = 'MORNING';
