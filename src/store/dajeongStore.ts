@@ -8,6 +8,8 @@ import {
   WeeklyComplianceReport,
   AppSettings,
 } from '../types';
+import { storageService } from '../services/storageService';
+import { calendarService } from '../services/calendarService';
 
 export const DATA_VERSION = 'v261215_clean_v5';
 
@@ -588,6 +590,9 @@ export function useDajeongStore() {
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const dateStr = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+    const fullDateStr = now.toISOString().split('T')[0];
+
+    let toggledMed: MedicineItem | undefined;
 
     // 동기적으로 최신 상태 계산 및 로컬스토리지 즉시 반영 (1회 클릭 즉시 전환 보장)
     const next = medicines.map((med) => {
@@ -596,18 +601,25 @@ export function useDajeongStore() {
         const updatedHistory = isTaken
           ? [{ date: dateStr, time: timeStr, isTaken: true }, ...(med.history || [])]
           : (med.history || []);
-        return {
+        toggledMed = {
           ...med,
           isTaken,
           takenAt: isTaken ? timeStr : undefined,
           history: updatedHistory,
         };
+        return toggledMed;
       }
       return med;
     });
 
     localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
     setMedicinesState(next);
+
+    if (toggledMed) {
+      storageService.recordMedicationTaken(id, toggledMed.isTaken, toggledMed.takenAt, toggledMed.seniorId);
+      calendarService.markMedicationTakenInCalendar(toggledMed.seniorId, fullDateStr, id, toggledMed.isTaken, toggledMed.takenAt);
+    }
+
     notifyStoreChange();
   };
 
@@ -624,6 +636,11 @@ export function useDajeongStore() {
       const next = [newItem, ...currentMeds];
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
       setMedicinesState(next);
+
+      // [중앙 스토리지 및 캘린더 파이프라인 자동 연동]
+      storageService.saveMedication(newItem, newItem.seniorId);
+      calendarService.generateMedicationSchedule(newItem.seniorId, newItem);
+
       notifyStoreChange();
     } catch (e) {
       console.error('addMedicine error:', e);
@@ -645,6 +662,13 @@ export function useDajeongStore() {
       const next = [...newItems, ...currentMeds];
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
       setMedicinesState(next);
+
+      // [중앙 스토리지 및 캘린더 파이프라인 자동 연동]
+      newItems.forEach((newItem) => {
+        storageService.saveMedication(newItem, newItem.seniorId);
+        calendarService.generateMedicationSchedule(newItem.seniorId, newItem);
+      });
+
       notifyStoreChange();
     } catch (e) {
       console.error('addMedicines error:', e);
@@ -655,9 +679,22 @@ export function useDajeongStore() {
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.MEDICINES);
       const currentMeds: MedicineItem[] = raw ? JSON.parse(raw) : medicines;
-      const next = currentMeds.map((m) => (m.id === id ? { ...m, ...updates } : m));
+      let updatedItem: MedicineItem | undefined;
+      const next = currentMeds.map((m) => {
+        if (m.id === id) {
+          updatedItem = { ...m, ...updates };
+          return updatedItem;
+        }
+        return m;
+      });
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
       setMedicinesState(next);
+
+      if (updatedItem) {
+        storageService.saveMedication(updatedItem, updatedItem.seniorId);
+        calendarService.generateMedicationSchedule(updatedItem.seniorId, updatedItem);
+      }
+
       notifyStoreChange();
     } catch (e) {
       console.error('updateMedicine error:', e);
@@ -671,6 +708,9 @@ export function useDajeongStore() {
       const next = currentMeds.filter((m) => m.id !== id);
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
       setMedicinesState(next);
+
+      storageService.deleteMedication(id);
+
       notifyStoreChange();
     } catch (e) {
       console.error('deleteMedicine error:', e);
@@ -685,6 +725,9 @@ export function useDajeongStore() {
       const next = currentMeds.filter((m) => !ids.includes(m.id));
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
       setMedicinesState(next);
+
+      ids.forEach((id) => storageService.deleteMedication(id));
+
       notifyStoreChange();
     } catch (e) {
       console.error('deleteMedicines error:', e);
@@ -702,6 +745,11 @@ export function useDajeongStore() {
       const next = [newItem, ...currentHosps];
       localStorage.setItem(STORAGE_KEYS.HOSPITALS, JSON.stringify(next));
       setHospitalsState(next);
+
+      // [중앙 스토리지 및 캘린더 파이프라인 자동 연동]
+      storageService.saveHospital(newItem, (newItem as any).seniorId);
+      calendarService.addHospitalSchedule((newItem as any).seniorId, newItem);
+
       notifyStoreChange();
     } catch (e) {
       console.error('addHospitalSchedule error:', e);
@@ -718,6 +766,19 @@ export function useDajeongStore() {
         id: `hosp_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
       }));
       const next = [...newItems, ...currentHosps];
+      localStorage.setItem(STORAGE_KEYS.HOSPITALS, JSON.stringify(next));
+      setHospitalsState(next);
+
+      newItems.forEach((newItem) => {
+        storageService.saveHospital(newItem, (newItem as any).seniorId);
+        calendarService.addHospitalSchedule((newItem as any).seniorId, newItem);
+      });
+
+      notifyStoreChange();
+    } catch (e) {
+      console.error('addHospitalSchedules error:', e);
+    }
+  };
       localStorage.setItem(STORAGE_KEYS.HOSPITALS, JSON.stringify(next));
       setHospitalsState(next);
       notifyStoreChange();
