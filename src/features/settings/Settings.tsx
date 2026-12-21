@@ -844,6 +844,7 @@ export const Settings: React.FC<SettingsProps> = ({
 
       {/* 본문 독립 스크롤 컨테이너 */}
       <main className="flex-1 overflow-y-auto no-scrollbar px-5 pt-6 pb-28 space-y-8 max-w-[480px] mx-auto w-full">
+
         {/* ============================================================== */}
         {/* 1. 프로필 정보 카드 */}
         {/* ============================================================== */}

@@ -4,7 +4,6 @@ import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { storageService } from '../../services/storageService';
 import { TodayMedicineDashboard } from './TodayMedicineDashboard';
 import { WeeklyHospitalDashboard } from './WeeklyHospitalDashboard';
-import { calculateSlotTrafficLight } from './dashboardUtils';
 import { SafeReportCard } from '../../components/SafeReport';
 
 import { MedicineTimeSlot } from '../../types';
@@ -19,7 +18,6 @@ interface SeniorDashboardProps {
 
 /**
  * [개발자 A 전담 영역] 시니어 홈 대시보드 화면
- * - 상단: 보호자 안심 멘트 ("👦 아침 약을 잘 챙겨 드셨어요 ^^")
  * - 약 대시보드: '오늘 먹을 약' 신호등 4슬롯 + 대형 '+ 약 등록하기'
  * - 병원 대시보드: '병원 일정' 캘린더(월~토, 오늘 연한 빨강 음영, 🍀) + 일정 텍스트 + 대형 '+ 병원 등록하기'
  * - (와이어프레임 명세에 따라 상세 카드 및 불필요한 기능 제거 완료)
@@ -110,41 +108,9 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
     return Array.from(mergedMap.values());
   }, [hospitals, effectiveSeniorId, storageUpdateTrigger]);
 
-  const morningStatus = calculateSlotTrafficLight('MORNING', seniorDisplayMedicines);
-  const totalMeds = seniorDisplayMedicines.length;
-  const takenMeds = seniorDisplayMedicines.filter((m) => m.isTaken).length;
-  const allMedsTaken = totalMeds > 0 && takenMeds === totalMeds;
-
-  // 상단 보호자/어르신 안심 멘트 결정
-  const bannerMessage = useMemo(() => {
-    if (totalMeds === 0) {
-      return '오늘 예정된 복약 일정이 없어요 😊';
-    }
-    if (allMedsTaken) {
-      return '오늘 약을 모두 챙겨드셨어요! 👏';
-    }
-    if (morningStatus === 'RED') {
-      return '아침 약을 아직 드시지 않았어요!';
-    }
-    if (takenMeds > 0) {
-      return '약 복용을 잘 진행하고 계세요 ^^';
-    }
-    return '오늘 약을 잘 챙겨드세요 ^^';
-  }, [totalMeds, allMedsTaken, morningStatus, takenMeds]);
-
   return (
     <div className="p-4 sm:p-5 space-y-6 animate-fade-in pb-12">
-      {/* 1. 상단 보호자 안심 메시지 배너 (와이어프레임 스펙 - 글씨 크기 +5px 상향) */}
-      <section className="flex items-center gap-2.5 px-1 pt-1">
-        <span className="text-3xl select-none" role="img" aria-label="보호자">
-          {allMedsTaken ? '🎉' : '👦'}
-        </span>
-        <p className="text-[21px] sm:text-[23px] font-black text-slate-800 tracking-tight leading-snug">
-          {bannerMessage}
-        </p>
-      </section>
-
-      {/* 2. 오늘 먹을 약 대시보드 (신호등 4슬롯 + '+ 약 등록하기') */}
+      {/* 1. 오늘 먹을 약 대시보드 (신호등 4슬롯 + '+ 약 등록하기') */}
       <section>
         <TodayMedicineDashboard
           medicines={seniorDisplayMedicines}

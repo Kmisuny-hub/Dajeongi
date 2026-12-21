@@ -1,7 +1,7 @@
 import React from 'react';
 import { MedicineItem, MedicineTimeSlot, TrafficLightStatus } from '../../types';
 import { TIME_SLOTS, calculateSlotTrafficLight } from './dashboardUtils';
-import { Check, Triangle } from 'lucide-react';
+import { Circle, Triangle, X } from 'lucide-react';
 
 export interface SeniorDashboardInfo {
   name: string;
@@ -42,10 +42,10 @@ export const TodayMedicineDashboard: React.FC<TodayMedicineDashboardProps> = ({
   // 신호등 원 렌더러 (기획 정책 및 최신 와이어프레임 스펙 반영)
   const renderTrafficCircle = (status: TrafficLightStatus) => {
     switch (status) {
-      case 'GREEN': // 모든 약을 복용 완료: 초록색 동그라미 안에 하얀색 체크 표시
+      case 'GREEN': // 모든 약을 복용 완료: 초록색 동그라미 안에 하얀색 동그라미(O) 표시
         return (
           <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full mx-auto flex items-center justify-center bg-[#10b981] text-white shadow-xs">
-            <Check className="w-9 h-9 sm:w-10 sm:h-10 stroke-[3.5]" />
+            <Circle className="w-8 h-8 sm:w-9 sm:h-9 stroke-[3.5] stroke-white fill-none" />
           </div>
         );
 
@@ -56,18 +56,20 @@ export const TodayMedicineDashboard: React.FC<TodayMedicineDashboardProps> = ({
           </div>
         );
 
-      case 'RED': // 복용 시간 1시간 초과 미복용: 빨간색 동그라미 안에 하얀색 느낌표 표시
+      case 'RED': // 복용 시간 1시간 초과 미복용: 빨간색 동그라미 안에 하얀색 엑스(X) 표시
         return (
           <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full mx-auto flex items-center justify-center bg-[#ef4444] text-white shadow-xs select-none">
-            <span className="text-[34px] sm:text-[38px] font-black leading-none pb-0.5">
-              !
-            </span>
+            <X className="w-9 h-9 sm:w-10 sm:h-10 stroke-[3.5]" />
           </div>
         );
 
-      case 'GRAY': // 등록한 약이 있을 때 (아직 미도래/미복용): 진한 회색 동그라미
+      case 'GRAY': // 등록한 약이 있을 때 (아직 미도래/미복용): 흰색 원 바탕에 진회색 테두리, 진회색 볼드 '예정' 표시
         return (
-          <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full mx-auto flex items-center justify-center border-2 border-slate-600 bg-white shadow-xs" />
+          <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full mx-auto flex items-center justify-center border-2 border-slate-500 bg-white shadow-xs select-none">
+            <span className="text-[17px] sm:text-[19px] font-black text-slate-600">
+              예정
+            </span>
+          </div>
         );
 
       case 'EMPTY': // 등록한 약이 없을 때: 연한 회색 동그라미 안에 연한 회색 '없음'

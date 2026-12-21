@@ -19,6 +19,15 @@ import {
   runMedicationPipeline,
   PipelineExecutionOutput,
 } from '../../components/PillRegister/GeminiOCRService';
+import { MedAnalyzingScreen } from './components/MedAnalyzingScreen';
+
+export const clearMedicineCameraSession = () => {
+  try {
+    sessionStorage.removeItem('dajeongi_camera_paper_photo');
+    sessionStorage.removeItem('dajeongi_camera_pill_photo');
+    sessionStorage.removeItem('dajeongi_camera_ocr_output');
+  } catch {}
+};
 
 interface RegisterMedicineIntroScreenProps {
   onBackToHome: () => void;
@@ -29,24 +38,6 @@ interface RegisterMedicineIntroScreenProps {
     ocrOutput?: PipelineExecutionOutput | null
   ) => void;
 }
-
-// 촬영 세션 데이터 초기화 유틸 (외부 및 등록 완료 시 재진입 대비 호출 가능)
-export const clearMedicineCameraSession = () => {
-  try {
-    sessionStorage.removeItem('reg_show_camera_guide');
-    sessionStorage.removeItem('reg_capture_step');
-    sessionStorage.removeItem('reg_camera_target');
-    sessionStorage.removeItem('reg_paper_photo_url');
-    sessionStorage.removeItem('reg_pill_photo_url');
-    sessionStorage.removeItem('reg_paper_photo_orientation');
-    sessionStorage.removeItem('reg_pill_photo_orientation');
-    sessionStorage.removeItem('reg_last_active_time');
-    sessionStorage.removeItem('reg_is_taking_photo');
-    sessionStorage.removeItem('reg_entry_mode');
-  } catch {
-    // ignore
-  }
-};
 
 /**
  * [개발자 A 전담 영역] 약 등록하기 초입 화면
@@ -180,6 +171,7 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
   const cameraInputRef = useRef<HTMLInputElement>(null);
   // 슬롯 드롭다운 선택 메뉴 상태 ('paper': 약봉투 드롭다운 열림, 'pills': 약 실물 드롭다운 열림, null: 닫힘)
   const [dropdownTarget, setDropdownTarget] = useState<'paper' | 'pills' | null>(null);
+  const [showPhotoGuideModal, setShowPhotoGuideModal] = useState<boolean>(false);
   // 현재 촬영/사진 가져오기 진행 대상 슬롯 ('paper' | 'pills')
   const [activeSlotTarget, setActiveSlotTarget] = useState<'paper' | 'pills'>('paper');
   // 슬롯 전용 카메라 실행 input ref (capture="environment")
@@ -200,23 +192,24 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
   const [showDetailRegister, setShowDetailRegister] = useState<boolean>(false);
   // 분석중 팝업 표시 상태
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
-  // 분석중 팝업 문구 단계 (6초 간격으로 0, 1 번갈아 표시)
-  const [analyzingStep, setAnalyzingStep] = useState<number>(0);
-
-  // 분석중일 때 6초마다 문구 번갈아 표시하는 타이머
-  useEffect(() => {
-    if (!isAnalyzing) {
-      setAnalyzingStep(0);
-      return;
-    }
-    const interval = setInterval(() => {
-      setAnalyzingStep((prev) => (prev === 0 ? 1 : 0));
-    }, 6000);
-    return () => clearInterval(interval);
-  }, [isAnalyzing]);
 
   // 촬영 세션 데이터 초기화 유틸
-  const clearCameraSession = clearMedicineCameraSession;
+  const clearCameraSession = () => {
+    try {
+      sessionStorage.removeItem('reg_show_camera_guide');
+      sessionStorage.removeItem('reg_capture_step');
+      sessionStorage.removeItem('reg_camera_target');
+      sessionStorage.removeItem('reg_paper_photo_url');
+      sessionStorage.removeItem('reg_pill_photo_url');
+      sessionStorage.removeItem('reg_paper_photo_orientation');
+      sessionStorage.removeItem('reg_pill_photo_orientation');
+      sessionStorage.removeItem('reg_last_active_time');
+      sessionStorage.removeItem('reg_is_taking_photo');
+      sessionStorage.removeItem('reg_entry_mode');
+    } catch {
+      // ignore
+    }
+  };
 
   // 컴포넌트 마운트 시 30분 만료 여부 확인
   useEffect(() => {
@@ -395,7 +388,6 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
 
       const output = await runMedicationPipeline(docBlob, physBlob);
       setIsAnalyzing(false);
-      clearCameraSession();
       if (onGoToDetailRegister) {
         onGoToDetailRegister(selectedDrugs, paperPhotoUrl, pillPhotoUrl, output);
       }
@@ -592,14 +584,22 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
   };
   void handleOpenGallery;
 
-  // 초입 화면에서 [사진으로 등록하기] 카드 클릭 (항상 깨끗한 빈 상태로 초기화)
+  // 초입 화면에서 [사진으로 등록하기] 카드 클릭 (30분 이내 작업 중이던 단계가 있으면 그대로 복원)
   const handleOpenPhotoShoot = () => {
-    clearCameraSession();
-    setCaptureStep('guide');
-    setPaperPhotoUrl(null);
-    setPillPhotoUrl(null);
-    setGalleryPhotoUrls([]);
-    setGalleryPhotoOrientations({});
+    try {
+      sessionStorage.setItem('reg_entry_mode', 'camera');
+      const lastActive = sessionStorage.getItem('reg_last_active_time');
+      if (lastActive) {
+        const elapsed = Date.now() - Number(lastActive);
+        if (elapsed > SESSION_TTL_MS) {
+          clearCameraSession();
+          setCaptureStep('guide');
+          setPaperPhotoUrl(null);
+          setPillPhotoUrl(null);
+        }
+      }
+      sessionStorage.setItem('reg_last_active_time', String(Date.now()));
+    } catch {}
     setShowCameraGuide(true);
   };
 
@@ -619,28 +619,28 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
           className="hidden"
           onChange={(e) => handleSlotPhotoSelect(e, activeSlotTarget)}
         />
-        {/* 슬롯 전용 사진첩 파일 인풋: capture 속성 없이 스마트폰 사진첩(갤러리/앨범) 즉시 실행 */}
+        {/* 슬롯 전용 사진첩 파일 인풋: 스마트폰 기본 앨범/갤러리 즉시 실행 (카메라 '작업 선택' 방지) */}
         <input
           ref={slotGalleryInputRef}
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic"
           className="hidden"
           onChange={(e) => handleSlotPhotoSelect(e, activeSlotTarget)}
         />
 
-        {/* 약봉투 사진 업로드용 파일 인풋: capture 속성 없이 두어 모바일에서 [사진 보관함 / 사진 찍기 / 파일 선택] 네이티브 시트 호출 */}
+        {/* 약봉투 사진 업로드용 파일 인풋: 스마트폰 기본 앨범 즉시 실행 */}
         <input
           ref={paperInputRef}
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic"
           className="hidden"
           onChange={(e) => handleSlotPhotoSelect(e, 'paper')}
         />
-        {/* 약 실물 사진 업로드용 파일 인풋: capture 속성 없이 두어 모바일에서 [사진 보관함 / 사진 찍기 / 파일 선택] 네이티브 시트 호출 */}
+        {/* 약 실물 사진 업로드용 파일 인풋: 스마트폰 기본 앨범 즉시 실행 */}
         <input
           ref={pillInputRef}
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic"
           className="hidden"
           onChange={(e) => handleSlotPhotoSelect(e, 'pills')}
         />
@@ -655,7 +655,7 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
           onChange={handleCameraCapture}
         />
 
-        {/* 상단 GNB: '← 이전으로' & '사진 등록 안내' [표준 규격: h-[58px] min-h-[58px] max-h-[58px] px-4] */}
+        {/* 상단 GNB: '← 이전으로' & '사진 등록' [초록색 가이드 툴팁 아이콘 추가] */}
         <header className="flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 h-[58px] min-h-[58px] max-h-[58px] flex items-center justify-between shadow-2xs relative">
           <button
             type="button"
@@ -677,9 +677,33 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
             <span>이전으로</span>
           </button>
 
-          <h1 className="absolute left-1/2 -translate-x-1/2 text-[21px] sm:text-[23px] font-black text-slate-900 tracking-tight text-center pointer-events-none">
-            {captureStep === 'complete' ? '촬영 완료' : '사진 등록 안내'}
-          </h1>
+          <div className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center z-20 pointer-events-none">
+            <div className="relative flex items-center justify-center">
+              <h1 className="text-[21px] sm:text-[23px] font-black text-slate-900 tracking-tight text-center">
+                {captureStep === 'complete' ? '촬영 완료' : '사진 등록'}
+              </h1>
+              {captureStep !== 'complete' && (
+                <button
+                  type="button"
+                  onClick={() => setShowPhotoGuideModal(true)}
+                  className="absolute left-full ml-1.5 p-1 rounded-full hover:bg-emerald-100/70 active:scale-95 transition cursor-pointer flex items-center justify-center pointer-events-auto"
+                  title="사진 등록 가이드 보기"
+                  aria-label="사진 등록 가이드 보기"
+                >
+                  <svg
+                    className="w-5 h-5 sm:w-6 sm:h-6 shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <circle cx="12" cy="12" r="10" stroke="#10B981" strokeWidth="2.2" fill="#ECFDF5" />
+                    <circle cx="12" cy="7.5" r="1.3" fill="#10B981" />
+                    <path d="M12 11V16.5" stroke="#10B981" strokeWidth="2.2" strokeLinecap="round" />
+                  </svg>
+                </button>
+              )}
+            </div>
+          </div>
 
           <div className="w-16" /> {/* 좌우 밸런스용 빈 공간 */}
         </header>
@@ -697,54 +721,7 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
         {captureStep === 'guide' && (
           <>
             <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-28">
-              {/* 안내문구 텍스트 (지정 폰트 크기 및 굵기 적용) */}
-              <section className="bg-white border-2 border-slate-200 rounded-3xl p-5 sm:p-6 space-y-4 shadow-xs">
-                {/* 메인 안내: 아래 예시처럼 등록해주세요! '약봉투'와 '약 실물 전체'가 모두 있으면 가장 좋아요😉 */}
-                <div className="border-b border-slate-200 pb-3">
-                  <h2 className="text-[20px] sm:text-[21px] font-black text-slate-900 leading-snug tracking-tight">
-                    아래 예시처럼 등록해주세요!
-                  </h2>
-                  <p className="text-[19px] font-bold text-slate-800 mt-1.5 leading-snug">
-                    <span className="text-emerald-600">&apos;약봉투&apos;</span>와 <span className="text-emerald-600">&apos;약 실물 전체&apos;</span>가 모두 있으면 가장 좋아요😉
-                  </p>
-                </div>
-
-                {/* 세부 안내 항목 3가지 */}
-                <div className="space-y-4">
-                  {/* ① 밝은 곳에서 (pont: 20px, 굵은 글씨) / 어두우면 잘 안보여요 (pont: 18px) */}
-                  <div className="space-y-0.5">
-                    <h3 className="text-[20px] font-black text-slate-900 leading-snug">
-                      ① 밝은 곳에서
-                    </h3>
-                    <p className="text-[18px] font-semibold text-slate-600 pl-4 leading-snug">
-                      어두우면 잘 안보여요
-                    </p>
-                  </div>
-
-                  {/* ② 전체가 보이도록 (pont: 20px, 굵은 글씨) / 약 이름, 복용량, 복용 횟수가 (pont: 18px) 모두 보여야 해요 (pont: 18px) */}
-                  <div className="space-y-0.5">
-                    <h3 className="text-[20px] font-black text-slate-900 leading-snug">
-                      ② 전체가 보이도록
-                    </h3>
-                    <p className="text-[18px] font-semibold text-slate-600 pl-4 leading-snug">
-                      약 이름, 복용량, 복용 횟수가<br />
-                      모두 보여야 해요
-                    </p>
-                  </div>
-
-                  {/* ③ 바르게 펴놓고 촬영해주세요(pont: 20px, 굵은 글씨) / 빛 반사나 구김이 심하면 잘 안보여요 */}
-                  <div className="space-y-0.5">
-                    <h3 className="text-[20px] font-black text-slate-900 leading-snug">
-                      ③ 바르게 펴놓고 촬영해주세요
-                    </h3>
-                    <p className="text-[18px] font-semibold text-slate-600 pl-4 leading-snug">
-                      빛 반사나 구김이 심하면 잘 안보여요
-                    </p>
-                  </div>
-                </div>
-              </section>
-
-              {/* 2. 약봉투 등록 카드 */}
+              {/* 1. 약봉투 등록 카드 */}
               <section className="bg-white border-2 border-slate-200 rounded-3xl p-4 sm:p-5 shadow-xs space-y-4">
                 <div className="flex items-center gap-2">
                   <span className="w-7 h-7 rounded-full bg-amber-100 text-amber-800 font-black text-[15px] flex items-center justify-center">
@@ -755,83 +732,96 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
                   </h3>
                 </div>
 
-                {/* 약봉투 예시 사진 */}
-                <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-950 aspect-[4/3] flex items-center justify-center shadow-inner select-none">
+                {/* 약봉투 예시 사진 ('예시' 표시) */}
+                <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-950 aspect-[4/3] flex items-center justify-center shadow-inner select-none pointer-events-none">
                   <img
                     src="/images/guide/envelope.jpg"
                     alt="약봉투 예시"
                     className="w-full h-full object-contain"
                   />
-                  <div className="absolute inset-3 border-2 border-white/40 rounded-xl pointer-events-none" />
-                  <div className="absolute top-3 left-3 bg-black/40 text-white text-[13px] font-bold px-3 py-1 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-xs">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse" />
-                    <span>예시</span>
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none">
+                    <span
+                      style={{ fontFamily: "'NanumSquare', sans-serif", fontWeight: 800 }}
+                      className="text-white font-extrabold text-[63px] sm:text-[78px] tracking-normal drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)] whitespace-nowrap"
+                    >
+                      예 시
+                    </span>
                   </div>
                 </div>
 
                 {/* 1번 슬롯 (약봉투) */}
                 <div className="space-y-2.5 pt-1">
                   {paperPhotoUrl ? (
-                    <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-950 flex items-center justify-center aspect-[16/9] shadow-inner">
-                      <img
-                        src={paperPhotoUrl}
-                        alt="등록된 약봉투 사진"
-                        className="w-full h-full object-contain"
-                      />
-                      <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setDropdownTarget((prev) => (prev === 'paper' ? null : 'paper'))}
-                          className="bg-black/60 hover:bg-black/80 text-white text-[13px] font-bold px-2.5 py-1.5 rounded-xl backdrop-blur-xs transition active:scale-95 flex items-center gap-1 cursor-pointer"
-                        >
-                          <Camera className="w-3.5 h-3.5" />
-                          <span>다시 선택</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPaperPhotoUrl(null);
-                            try {
-                              sessionStorage.removeItem('reg_paper_photo_url');
-                            } catch {}
-                          }}
-                          className="bg-rose-500/80 hover:bg-rose-600 text-white p-1.5 rounded-xl backdrop-blur-xs transition active:scale-95 cursor-pointer"
-                          title="삭제"
-                        >
-                          <X className="w-4 h-4 stroke-[2.5]" />
-                        </button>
+                    <div className="space-y-2">
+                      <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-950 flex items-center justify-center aspect-[16/9] shadow-inner">
+                        <img
+                          src={paperPhotoUrl}
+                          alt="등록된 약봉투 사진"
+                          className="w-full h-full object-contain"
+                        />
+                        <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPaperPhotoUrl(null);
+                              try {
+                                sessionStorage.removeItem('reg_paper_photo_url');
+                              } catch {}
+                            }}
+                            className="bg-rose-500/80 hover:bg-rose-600 text-white p-1.5 rounded-xl backdrop-blur-xs transition active:scale-95 cursor-pointer"
+                            title="삭제"
+                          >
+                            <X className="w-4 h-4 stroke-[2.5]" />
+                          </button>
+                        </div>
+                        <div className="absolute bottom-2.5 left-2.5 bg-emerald-500/90 text-white text-[12px] font-bold px-2.5 py-1 rounded-lg backdrop-blur-xs flex items-center gap-1 shadow-sm">
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                          <span>등록 완료</span>
+                        </div>
                       </div>
-                      <div className="absolute bottom-2.5 left-2.5 bg-emerald-500/90 text-white text-[12px] font-bold px-2.5 py-1 rounded-lg backdrop-blur-xs flex items-center gap-1 shadow-sm">
-                        <Check className="w-3.5 h-3.5 stroke-[3]" />
-                        <span>등록 완료</span>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectSlotCamera('paper')}
+                          className="py-2.5 px-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl flex items-center justify-center gap-1.5 text-slate-700 font-bold text-sm active:scale-98 transition cursor-pointer"
+                        >
+                          <Camera className="w-4 h-4 text-slate-600" />
+                          <span>다시 촬영</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectSlotGallery('paper')}
+                          className="py-2.5 px-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl flex items-center justify-center gap-1.5 text-slate-700 font-bold text-sm active:scale-98 transition cursor-pointer"
+                        >
+                          <Images className="w-4 h-4 text-slate-600" />
+                          <span>사진 변경</span>
+                        </button>
                       </div>
                     </div>
                   ) : (
-                    <div className="relative">
+                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                       <button
                         type="button"
-                        onClick={() => setDropdownTarget((prev) => (prev === 'paper' ? null : 'paper'))}
-                        className="w-full border-2 border-dashed border-amber-300 hover:border-amber-400 bg-amber-50/50 hover:bg-amber-100/50 rounded-2xl py-6 sm:py-7 px-4 flex flex-col items-center justify-center gap-2.5 transition active:scale-98 cursor-pointer"
+                        onClick={() => handleSelectSlotCamera('paper')}
+                        className="py-3.5 sm:py-4 px-2 bg-emerald-50 hover:bg-emerald-100/80 border-2 border-emerald-300 hover:border-emerald-400 rounded-2xl flex items-center justify-center gap-2 text-emerald-900 font-black text-[16px] sm:text-[17px] active:scale-98 transition shadow-2xs cursor-pointer"
                       >
-                        {/* 카메라 + 사진첩 이모지 2개 나란히 */}
-                        <div className="flex items-center justify-center gap-3">
-                          <div className="w-12 h-12 rounded-2xl bg-white shadow-2xs border border-amber-200 flex items-center justify-center text-amber-700">
-                            <Camera className="w-6 h-6 stroke-[2.2]" />
-                          </div>
-                          <div className="w-12 h-12 rounded-2xl bg-white shadow-2xs border border-amber-200 flex items-center justify-center text-amber-700">
-                            <Images className="w-6 h-6 stroke-[2.2]" />
-                          </div>
-                        </div>
-                        <span className="text-[17px] sm:text-[18px] font-black text-amber-950 tracking-tight">
-                          촬영하기 또는 사진 가져오기
-                        </span>
+                        <Camera className="w-5 h-5 text-emerald-600 stroke-[2.3]" />
+                        <span>촬영하기</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectSlotGallery('paper')}
+                        className="py-3.5 sm:py-4 px-2 bg-sky-50 hover:bg-sky-100/80 border-2 border-sky-300 hover:border-sky-400 rounded-2xl flex items-center justify-center gap-2 text-sky-900 font-black text-[16px] sm:text-[17px] active:scale-98 transition shadow-2xs cursor-pointer"
+                      >
+                        <Images className="w-5 h-5 text-sky-600 stroke-[2.3]" />
+                        <span>사진 가져오기</span>
                       </button>
                     </div>
                   )}
                 </div>
               </section>
 
-              {/* 3. 약 실물 전체 등록 카드 */}
+              {/* 2. 약 실물 전체 등록 카드 */}
               <section className="bg-white border-2 border-slate-200 rounded-3xl p-4 sm:p-5 shadow-xs space-y-4">
                 <div className="flex items-center gap-2">
                   <span className="w-7 h-7 rounded-full bg-amber-100 text-amber-800 font-black text-[15px] flex items-center justify-center">
@@ -842,76 +832,89 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
                   </h3>
                 </div>
 
-                {/* 약 실물 예시 사진 */}
-                <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-950 aspect-[4/3] flex items-center justify-center shadow-inner select-none">
+                {/* 약 실물 예시 사진 ('예시' 표시) */}
+                <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-950 aspect-[4/3] flex items-center justify-center shadow-inner select-none pointer-events-none">
                   <img
                     src="/images/guide/pills.jpg"
                     alt="약 실물 예시"
                     className="w-full h-full object-contain"
                   />
-                  <div className="absolute inset-3 border-2 border-white/40 rounded-xl pointer-events-none" />
-                  <div className="absolute top-3 left-3 bg-black/40 text-white text-[13px] font-bold px-3 py-1 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-xs">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse" />
-                    <span>예시</span>
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none">
+                    <span
+                      style={{ fontFamily: "'NanumSquare', sans-serif", fontWeight: 800 }}
+                      className="text-white font-extrabold text-[63px] sm:text-[78px] tracking-normal drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)] whitespace-nowrap"
+                    >
+                      예 시
+                    </span>
                   </div>
                 </div>
 
                 {/* 2번 슬롯 (약 실물) */}
                 <div className="space-y-2.5 pt-1">
                   {pillPhotoUrl ? (
-                    <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-950 flex items-center justify-center aspect-[16/9] shadow-inner">
-                      <img
-                        src={pillPhotoUrl}
-                        alt="등록된 약 실물 사진"
-                        className="w-full h-full object-contain"
-                      />
-                      <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setDropdownTarget((prev) => (prev === 'pills' ? null : 'pills'))}
-                          className="bg-black/60 hover:bg-black/80 text-white text-[13px] font-bold px-2.5 py-1.5 rounded-xl backdrop-blur-xs transition active:scale-95 flex items-center gap-1 cursor-pointer"
-                        >
-                          <Camera className="w-3.5 h-3.5" />
-                          <span>다시 선택</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPillPhotoUrl(null);
-                            try {
-                              sessionStorage.removeItem('reg_pill_photo_url');
-                            } catch {}
-                          }}
-                          className="bg-rose-500/80 hover:bg-rose-600 text-white p-1.5 rounded-xl backdrop-blur-xs transition active:scale-95 cursor-pointer"
-                          title="삭제"
-                        >
-                          <X className="w-4 h-4 stroke-[2.5]" />
-                        </button>
+                    <div className="space-y-2">
+                      <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-950 flex items-center justify-center aspect-[16/9] shadow-inner">
+                        <img
+                          src={pillPhotoUrl}
+                          alt="등록된 약 실물 사진"
+                          className="w-full h-full object-contain"
+                        />
+                        <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPillPhotoUrl(null);
+                              try {
+                                sessionStorage.removeItem('reg_pill_photo_url');
+                              } catch {}
+                            }}
+                            className="bg-rose-500/80 hover:bg-rose-600 text-white p-1.5 rounded-xl backdrop-blur-xs transition active:scale-95 cursor-pointer"
+                            title="삭제"
+                          >
+                            <X className="w-4 h-4 stroke-[2.5]" />
+                          </button>
+                        </div>
+                        <div className="absolute bottom-2.5 left-2.5 bg-emerald-500/90 text-white text-[12px] font-bold px-2.5 py-1 rounded-lg backdrop-blur-xs flex items-center gap-1 shadow-sm">
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                          <span>등록 완료</span>
+                        </div>
                       </div>
-                      <div className="absolute bottom-2.5 left-2.5 bg-emerald-500/90 text-white text-[12px] font-bold px-2.5 py-1 rounded-lg backdrop-blur-xs flex items-center gap-1 shadow-sm">
-                        <Check className="w-3.5 h-3.5 stroke-[3]" />
-                        <span>등록 완료</span>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectSlotCamera('pills')}
+                          className="py-2.5 px-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl flex items-center justify-center gap-1.5 text-slate-700 font-bold text-sm active:scale-98 transition cursor-pointer"
+                        >
+                          <Camera className="w-4 h-4 text-slate-600" />
+                          <span>다시 촬영</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectSlotGallery('pills')}
+                          className="py-2.5 px-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl flex items-center justify-center gap-1.5 text-slate-700 font-bold text-sm active:scale-98 transition cursor-pointer"
+                        >
+                          <Images className="w-4 h-4 text-slate-600" />
+                          <span>사진 변경</span>
+                        </button>
                       </div>
                     </div>
                   ) : (
-                    <div className="relative">
+                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                       <button
                         type="button"
-                        onClick={() => setDropdownTarget((prev) => (prev === 'pills' ? null : 'pills'))}
-                        className="w-full border-2 border-dashed border-amber-300 hover:border-amber-400 bg-amber-50/50 hover:bg-amber-100/50 rounded-2xl py-6 sm:py-7 px-4 flex flex-col items-center justify-center gap-2.5 transition active:scale-98 cursor-pointer"
+                        onClick={() => handleSelectSlotCamera('pills')}
+                        className="py-3.5 sm:py-4 px-2 bg-emerald-50 hover:bg-emerald-100/80 border-2 border-emerald-300 hover:border-emerald-400 rounded-2xl flex items-center justify-center gap-2 text-emerald-900 font-black text-[16px] sm:text-[17px] active:scale-98 transition shadow-2xs cursor-pointer"
                       >
-                        {/* 카메라 + 사진첩 이모지 2개 나란히 */}
-                        <div className="flex items-center justify-center gap-3">
-                          <div className="w-12 h-12 rounded-2xl bg-white shadow-2xs border border-amber-200 flex items-center justify-center text-amber-700">
-                            <Camera className="w-6 h-6 stroke-[2.2]" />
-                          </div>
-                          <div className="w-12 h-12 rounded-2xl bg-white shadow-2xs border border-amber-200 flex items-center justify-center text-amber-700">
-                            <Images className="w-6 h-6 stroke-[2.2]" />
-                          </div>
-                        </div>
-                        <span className="text-[17px] sm:text-[18px] font-black text-amber-950 tracking-tight">
-                          촬영하기 또는 사진 가져오기
-                        </span>
+                        <Camera className="w-5 h-5 text-emerald-600 stroke-[2.3]" />
+                        <span>촬영하기</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectSlotGallery('pills')}
+                        className="py-3.5 sm:py-4 px-2 bg-sky-50 hover:bg-sky-100/80 border-2 border-sky-300 hover:border-sky-400 rounded-2xl flex items-center justify-center gap-2 text-sky-900 font-black text-[16px] sm:text-[17px] active:scale-98 transition shadow-2xs cursor-pointer"
+                      >
+                        <Images className="w-5 h-5 text-sky-600 stroke-[2.3]" />
+                        <span>사진 가져오기</span>
                       </button>
                     </div>
                   )}
@@ -1129,48 +1132,86 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
           </>
         )}
 
-        {/* 분석중 팝업 화면: [약 등록 진행하기] 버튼을 누른 후 표출 */}
-        {isAnalyzing && (
+        {/* 분석중 화면: 시안(med_analyzing.html / med_analyzing_preview.gif) 동일 애니메이션 화면 */}
+        {isAnalyzing && <MedAnalyzingScreen />}
+
+        {/* 툴팁 아이콘 클릭 시 노출되는 사진 등록 가이드 팝업 */}
+        {showPhotoGuideModal && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-            <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-[320px] w-full text-center shadow-2xl space-y-5 border border-slate-100">
-              {/* 로딩 스피너 애니메이션 */}
-              <div className="w-16 h-16 mx-auto rounded-full bg-emerald-50 border-2 border-emerald-200 flex items-center justify-center text-emerald-500 shadow-inner">
-                <Loader2 className="w-9 h-9 animate-spin stroke-[2.5]" />
+            <div className="w-full max-w-sm bg-white border-2 border-slate-200 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 animate-scale-up">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <svg
+                    className="w-5 h-5 shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <circle cx="12" cy="12" r="10" stroke="#10B981" strokeWidth="2.2" fill="#ECFDF5" />
+                    <circle cx="12" cy="7.5" r="1.3" fill="#10B981" />
+                    <path d="M12 11V16.5" stroke="#10B981" strokeWidth="2.2" strokeLinecap="round" />
+                  </svg>
+                  <h3 className="text-lg font-black text-slate-900">
+                    사진 등록 가이드
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPhotoGuideModal(false)}
+                  className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                  aria-label="닫기"
+                >
+                  <X className="w-5 h-5 stroke-[2.5]" />
+                </button>
               </div>
 
-              {/* 팝업 문구: 6초마다 어르신 안심 문구 2개 번갈아 표출 */}
-              <div className="min-h-[88px] flex flex-col justify-center">
-                {analyzingStep === 0 ? (
-                  <div key="step-0" className="space-y-1.5 animate-fade-in">
-                    <h3 className="text-[21px] font-black text-slate-900 tracking-tight">
-                      꼼꼼하게 읽고 있어요 🔍
-                    </h3>
-                    <p className="text-[15px] sm:text-[16px] font-medium text-slate-600 leading-snug">
-                      어르신의 소중한 처방전과 약을<br />
-                      하나하나 확인하고 있어요.
+              <div className="space-y-3.5 pt-1">
+                <div>
+                  <h4 className="text-[19px] sm:text-[20px] font-black text-slate-900 tracking-tight leading-snug">
+                    이렇게 등록해주세요!
+                  </h4>
+                </div>
+
+                <div className="space-y-3 pt-1">
+                  {/* ① 밝은 곳에서 */}
+                  <div className="space-y-0.5">
+                    <h5 className="text-[17px] sm:text-[18px] font-black text-slate-900 leading-snug">
+                      ① 밝은 곳에서
+                    </h5>
+                    <p className="text-[15px] font-semibold text-slate-600 pl-4 leading-snug">
+                      어두우면 글씨가 잘 안보여요
                     </p>
                   </div>
-                ) : (
-                  <div key="step-1" className="space-y-1.5 animate-fade-in">
-                    <h3 className="text-[21px] font-black text-slate-900 tracking-tight">
-                      조금만 기다려주세요 ✨
-                    </h3>
-                    <p className="text-[15px] sm:text-[16px] font-medium text-slate-600 leading-snug">
-                      글씨가 작아도 걱정 마세요,<br />
-                      보기 쉽게 바르게 정리해 드릴게요.
+
+                  {/* ② 전체가 보이도록 */}
+                  <div className="space-y-0.5">
+                    <h5 className="text-[17px] sm:text-[18px] font-black text-slate-900 leading-snug">
+                      ② 전체가 보이도록
+                    </h5>
+                    <p className="text-[15px] font-semibold text-slate-600 pl-4 leading-snug">
+                      잘린 부분 없이 화면에 쏙 담아주세요
                     </p>
                   </div>
-                )}
+
+                  {/* ③ 바르게 펴놓고 */}
+                  <div className="space-y-0.5">
+                    <h5 className="text-[17px] sm:text-[18px] font-black text-slate-900 leading-snug">
+                      ③ 바르게 펴놓고
+                    </h5>
+                    <p className="text-[15px] font-semibold text-slate-600 pl-4 leading-snug">
+                      접힌 곳 없이 펼쳐서 위에서 찍어주세요
+                    </p>
+                  </div>
+                </div>
               </div>
 
-              {/* 취소/닫기 버튼 */}
               <div className="pt-2">
                 <button
                   type="button"
-                  onClick={() => setIsAnalyzing(false)}
-                  className="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-[16px] transition active:scale-95 cursor-pointer"
+                  onClick={() => setShowPhotoGuideModal(false)}
+                  className="w-full py-3.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[17px] transition active:scale-95 shadow-md shadow-emerald-600/20 cursor-pointer"
                 >
-                  취소
+                  확인했어요
                 </button>
               </div>
             </div>
@@ -1368,48 +1409,86 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
           </button>
         </div>
 
-        {/* 분석중 팝업 화면: [약 등록 진행하기] 버튼을 누른 후 표출 */}
-        {isAnalyzing && (
+        {/* 분석중 화면: 시안(med_analyzing.html / med_analyzing_preview.gif) 동일 애니메이션 화면 */}
+        {isAnalyzing && <MedAnalyzingScreen />}
+
+        {/* 툴팁 아이콘 클릭 시 노출되는 사진 등록 가이드 팝업 */}
+        {showPhotoGuideModal && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-            <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-[320px] w-full text-center shadow-2xl space-y-5 border border-slate-100">
-              {/* 로딩 스피너 애니메이션 */}
-              <div className="w-16 h-16 mx-auto rounded-full bg-emerald-50 border-2 border-emerald-200 flex items-center justify-center text-emerald-500 shadow-inner">
-                <Loader2 className="w-9 h-9 animate-spin stroke-[2.5]" />
+            <div className="w-full max-w-sm bg-white border-2 border-slate-200 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 animate-scale-up">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <svg
+                    className="w-5 h-5 shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <circle cx="12" cy="12" r="10" stroke="#10B981" strokeWidth="2.2" fill="#ECFDF5" />
+                    <circle cx="12" cy="7.5" r="1.3" fill="#10B981" />
+                    <path d="M12 11V16.5" stroke="#10B981" strokeWidth="2.2" strokeLinecap="round" />
+                  </svg>
+                  <h3 className="text-lg font-black text-slate-900">
+                    사진 등록 가이드
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPhotoGuideModal(false)}
+                  className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                  aria-label="닫기"
+                >
+                  <X className="w-5 h-5 stroke-[2.5]" />
+                </button>
               </div>
 
-              {/* 팝업 문구: 6초마다 어르신 안심 문구 2개 번갈아 표출 */}
-              <div className="min-h-[88px] flex flex-col justify-center">
-                {analyzingStep === 0 ? (
-                  <div key="step-0" className="space-y-1.5 animate-fade-in">
-                    <h3 className="text-[21px] font-black text-slate-900 tracking-tight">
-                      꼼꼼하게 읽고 있어요 🔍
-                    </h3>
-                    <p className="text-[15px] sm:text-[16px] font-medium text-slate-600 leading-snug">
-                      어르신의 소중한 처방전과 약을<br />
-                      하나하나 확인하고 있어요.
+              <div className="space-y-3.5 pt-1">
+                <div>
+                  <h4 className="text-[19px] sm:text-[20px] font-black text-slate-900 tracking-tight leading-snug">
+                    이렇게 등록해주세요!
+                  </h4>
+                </div>
+
+                <div className="space-y-3 pt-1">
+                  {/* ① 밝은 곳에서 */}
+                  <div className="space-y-0.5">
+                    <h5 className="text-[17px] sm:text-[18px] font-black text-slate-900 leading-snug">
+                      ① 밝은 곳에서
+                    </h5>
+                    <p className="text-[15px] font-semibold text-slate-600 pl-4 leading-snug">
+                      어두우면 글씨가 잘 안보여요
                     </p>
                   </div>
-                ) : (
-                  <div key="step-1" className="space-y-1.5 animate-fade-in">
-                    <h3 className="text-[21px] font-black text-slate-900 tracking-tight">
-                      조금만 기다려주세요 ✨
-                    </h3>
-                    <p className="text-[15px] sm:text-[16px] font-medium text-slate-600 leading-snug">
-                      글씨가 작아도 걱정 마세요,<br />
-                      보기 쉽게 바르게 정리해 드릴게요.
+
+                  {/* ② 전체가 보이도록 */}
+                  <div className="space-y-0.5">
+                    <h5 className="text-[17px] sm:text-[18px] font-black text-slate-900 leading-snug">
+                      ② 전체가 보이도록
+                    </h5>
+                    <p className="text-[15px] font-semibold text-slate-600 pl-4 leading-snug">
+                      잘린 부분 없이 화면에 쏙 담아주세요
                     </p>
                   </div>
-                )}
+
+                  {/* ③ 바르게 펴놓고 */}
+                  <div className="space-y-0.5">
+                    <h5 className="text-[17px] sm:text-[18px] font-black text-slate-900 leading-snug">
+                      ③ 바르게 펴놓고
+                    </h5>
+                    <p className="text-[15px] font-semibold text-slate-600 pl-4 leading-snug">
+                      접힌 곳 없이 펼쳐서 위에서 찍어주세요
+                    </p>
+                  </div>
+                </div>
               </div>
 
-              {/* 취소/닫기 버튼 */}
               <div className="pt-2">
                 <button
                   type="button"
-                  onClick={() => setIsAnalyzing(false)}
-                  className="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-[16px] transition active:scale-95 cursor-pointer"
+                  onClick={() => setShowPhotoGuideModal(false)}
+                  className="w-full py-3.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[17px] transition active:scale-95 shadow-md shadow-emerald-600/20 cursor-pointer"
                 >
-                  취소
+                  확인했어요
                 </button>
               </div>
             </div>
@@ -1464,7 +1543,7 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
       <input
         ref={galleryInputRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic"
         multiple
         className="hidden"
         onChange={handleGallerySelect}
@@ -1473,10 +1552,6 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
       <header className="flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 h-[58px] min-h-[58px] max-h-[58px] flex items-center justify-between shadow-2xs relative">
         <button
           onClick={() => {
-            clearCameraSession();
-            setPaperPhotoUrl(null);
-            setPillPhotoUrl(null);
-            setGalleryPhotoUrls([]);
             try {
               sessionStorage.setItem('reg_entry_mode', 'intro');
             } catch {}

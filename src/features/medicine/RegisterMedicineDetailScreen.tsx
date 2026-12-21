@@ -32,6 +32,7 @@ import {
   PillLine,
 } from '../../components/PillRegister/medPipeline';
 import { PipelineExecutionOutput } from '../../components/PillRegister/GeminiOCRService';
+import { MedRegisteredScreen } from './components/MedRegisteredScreen';
 import { clearMedicineCameraSession } from './RegisterMedicineIntroScreen';
 
 interface RegisterMedicineDetailScreenProps {
@@ -68,6 +69,20 @@ export interface DrugCardItem {
 
 const CIRCLE_NUMBERS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
 
+const DEFAULT_SLOT_TIMES: Record<MedicineTimeSlot, string> = {
+  MORNING: '08:30',
+  LUNCH: '12:30',
+  DINNER: '18:30',
+  BEDTIME: '21:30',
+};
+
+const slotMap: Record<Slot, MedicineTimeSlot> = {
+  morning: 'MORNING',
+  lunch: 'LUNCH',
+  dinner: 'DINNER',
+  bedtime: 'BEDTIME',
+};
+
 type MealTiming = '식전 30분' | '식후 즉시' | '식후 30분' | '식사 무관';
 type DoseUnit = '포' | '정';
 type TimingModalTarget =
@@ -88,6 +103,37 @@ const SLOT_TIME_ORDER: Record<MedicineTimeSlot, number> = {
   LUNCH: 2,
   DINNER: 3,
   BEDTIME: 4,
+};
+
+// 시간대별 연한 파스텔 배경 및 테두리 색상 테마
+const SLOT_THEME: Record<
+  Slot,
+  {
+    containerBg: string;
+    borderColor: string;
+    headerBorder: string;
+  }
+> = {
+  morning: {
+    containerBg: 'bg-[#FFF9EA]',
+    borderColor: 'border-[#FFE6A3]',
+    headerBorder: 'border-[#FFE6A3]/80',
+  },
+  lunch: {
+    containerBg: 'bg-[#F0FAF2]',
+    borderColor: 'border-[#C8EADB]',
+    headerBorder: 'border-[#C8EADB]/80',
+  },
+  dinner: {
+    containerBg: 'bg-[#FFF4EC]',
+    borderColor: 'border-[#FFD8BF]',
+    headerBorder: 'border-[#FFD8BF]/80',
+  },
+  bedtime: {
+    containerBg: 'bg-[#F3F4FD]',
+    borderColor: 'border-[#D4D7F8]',
+    headerBorder: 'border-[#D4D7F8]/80',
+  },
 };
 
 const getEarliestTimeSlot = (slots: MedicineTimeSlot[]): MedicineTimeSlot => {
@@ -187,8 +233,26 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
   });
   const [isTitleManuallyEdited, setIsTitleManuallyEdited] = useState(false);
 
-  const [periodStartDate, setPeriodStartDate] = useState<Date>(getTodayDate);
-  const [periodDays, setPeriodDays] = useState<number>(3);
+  const [periodStartDate, setPeriodStartDate] = useState<Date>(() => {
+    if (initialOcrResult?.result?.period?.start) {
+      const normalized = initialOcrResult.result.period.start.replace(/[-.]/g, '/');
+      const parsed = new Date(normalized);
+      if (!isNaN(parsed.getTime())) {
+        return parsed;
+      }
+    }
+    return getTodayDate();
+  });
+  const [periodDays, setPeriodDays] = useState<number>(() => {
+    if (
+      initialOcrResult?.result?.period?.days &&
+      typeof initialOcrResult.result.period.days === 'number' &&
+      initialOcrResult.result.period.days > 0
+    ) {
+      return initialOcrResult.result.period.days;
+    }
+    return 3;
+  });
   const [isContinuousPeriod, setIsContinuousPeriod] = useState<boolean>(false);
   const [showDirectCalendar, setShowDirectCalendar] = useState<boolean>(false);
   const [calendarViewMonth, setCalendarViewMonth] = useState<Date>(getTodayDate);
@@ -209,14 +273,22 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
       end.setDate(end.getDate() + 2);
       return `${formatDateStr(start)} ~ ${formatDateStr(end)} (3일)`;
     }
-    // 사진으로 등록하기 진입 시: OCR 추출 결과 반영, 없으면 빈 값
+    // 사진으로 등록하기 진입 시: OCR 추출 결과 반영, 없으면 빈 값 (YYYY/MM/DD 형식)
     if (initialOcrResult?.result?.period) {
       const p = initialOcrResult.result.period;
-      if (p.start && p.end && p.days) {
-        return `${p.start} ~ ${p.end} (${p.days}일)`;
+      const startFormatted = p.start ? p.start.replace(/[-.]/g, '/') : '';
+      const endFormatted = p.end ? p.end.replace(/[-.]/g, '/') : '';
+      if (startFormatted && endFormatted && p.days) {
+        return `${startFormatted} ~ ${endFormatted} (${p.days}일)`;
       }
-      if (p.start && p.days) {
-        return `${p.start} (${p.days}일간)`;
+      if (startFormatted && p.days) {
+        const startD = new Date(startFormatted);
+        if (!isNaN(startD.getTime())) {
+          const endD = new Date(startD);
+          endD.setDate(endD.getDate() + p.days - 1);
+          return `${startFormatted} ~ ${formatDateStr(endD)} (${p.days}일)`;
+        }
+        return `${startFormatted} (${p.days}일)`;
       }
     }
     return '';
@@ -225,45 +297,19 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
   // [개발자 C 전담 로직] 4대 탭 (아침, 점심, 저녁, 자기 전) 활성 상태
   const [activeSlotTab, setActiveSlotTab] = useState<Slot>('morning');
 
-  // 스크롤 및 섹션 포커스용 Ref
+  // 시간대 섹션 스크롤 고정용 ref
   const slotSectionRef = useRef<HTMLDivElement>(null);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  // [병원 등록 플로우와 동일] 4대 시간대 (아침, 점심, 저녁, 자기 전) 각각 확인 완료 상태 Map
-  const [reviewedSlots, setReviewedSlots] = useState<Record<Slot, boolean>>({
-    morning: false,
-    lunch: false,
-    dinner: false,
-    bedtime: false,
-  });
-
-  const allSlotsReviewed = isEditing || isFromDrugSearch || SLOT_ORDER.every((s) => reviewedSlots[s]);
-  const unconfirmedSlotCount = SLOT_ORDER.filter((s) => !reviewedSlots[s]).length;
-
-  const handleToggleSlotConfirm = (slot: Slot) => {
-    const willBeConfirmed = !reviewedSlots[slot];
-    const newReviewed = {
-      ...reviewedSlots,
-      [slot]: willBeConfirmed,
-    };
-    setReviewedSlots(newReviewed);
-
-    // 확인 완료 시 다음 미확인 슬롯 탭으로 자동 이동하고 해당 섹션 상단(처음 화면)으로 자동 스크롤
-    if (willBeConfirmed) {
-      const currentIdx = SLOT_ORDER.indexOf(slot);
-      let nextUnconfirmed = SLOT_ORDER.slice(currentIdx + 1).find((s) => !newReviewed[s]);
-      if (!nextUnconfirmed) {
-        nextUnconfirmed = SLOT_ORDER.slice(0, currentIdx).find((s) => !newReviewed[s]);
-      }
-      if (nextUnconfirmed) {
-        setActiveSlotTab(nextUnconfirmed);
-        // 다음 시간대 약 섹션의 시작 부분으로 화면 부드럽게 스크롤
-        setTimeout(() => {
-          slotSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 50);
-      }
-    }
-  };
+  // 삭제 이중장치 타겟 상태 (스크롤 도중 오작동 방지)
+  interface ItemDeleteTarget {
+    type: 'slotCard' | 'slotPill' | 'drugCard' | 'morningPill';
+    title?: string;
+    slot?: Slot;
+    cardIndex?: number;
+    pillIndex?: number;
+    pillId?: string;
+  }
+  const [itemDeleteTarget, setItemDeleteTarget] = useState<ItemDeleteTarget | null>(null);
 
   // [개발자 C 전담 로직] 슬롯별 약 카드 목록 상태
   const [slotCards, setSlotCards] = useState<Record<Slot, ScheduledCard[]>>(() => {
@@ -842,29 +888,77 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
     }));
   };
 
-  // 슬롯별 새 약 카드 추가 핸들러
-  const handleAddSlotCard = (slot: Slot) => {
-    const newCard: ScheduledCard = {
-      kind: 'pouch',
-      slot,
-      title: '약국 조제약',
-      image: null,
-      imageUrl: initialPillPhotoUrl || null,
-      doseText: '1포',
-      timing: '식후 30분',
-      pills: [],
-      pillCountCheck: null,
-      hint: null,
-      hintText: null,
-      needsCheck: false,
-      needsCheckReason: null,
-      slotConfidence: 'handwritten',
-      drugIds: [],
-    };
-    setSlotCards((prev) => ({
-      ...prev,
-      [slot]: [...(prev[slot] || []), newCard],
-    }));
+  // 등록된 약이 있는 슬롯 목록 (아침, 점심, 저녁, 자기 전 순서)
+  const slotsWithMeds = useMemo(() => {
+    const filtered = SLOT_ORDER.filter((s) => (slotCards[s] || []).length > 0);
+    return filtered.length > 0 ? filtered : (['morning'] as Slot[]);
+  }, [slotCards]);
+
+  // [맞으면 눌러주세요] 확인 완료된 슬롯 목록
+  const [confirmedSlots, setConfirmedSlots] = useState<Slot[]>([]);
+
+  // activeSlotTab이 등록된 약이 있는 슬롯 중 하나가 되도록 자동 유지
+  useEffect(() => {
+    if (slotsWithMeds.length > 0 && !slotsWithMeds.includes(activeSlotTab)) {
+      setActiveSlotTab(slotsWithMeds[0]);
+    }
+  }, [slotsWithMeds, activeSlotTab]);
+
+  // 등록된 약이 있는 모든 슬롯의 [맞으면 눌러주세요] 확인 완료 여부
+  const allSlotsConfirmed = useMemo(() => {
+    return slotsWithMeds.length > 0 && slotsWithMeds.every((s) => confirmedSlots.includes(s));
+  }, [slotsWithMeds, confirmedSlots]);
+
+  // 슬롯별 시간 변경 모달 열기 핸들러 (버튼식 시간 변경)
+  const handleOpenTimeModalForSlot = (slot: Slot) => {
+    const medSlot = slotMap[slot];
+    setActiveCardIndexForSlot(null);
+    setDraftSelectedSlots([medSlot]);
+    setDraftSlotTimes({ ...slotTimes });
+    setEditingSlotForTime(medSlot);
+    const timeStr = slotTimes[medSlot] || DEFAULT_SLOT_TIMES[medSlot] || '08:30';
+    const [h24, m24] = timeStr.split(':').map((v) => parseInt(v, 10) || 0);
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    setHourInputStr(String(h12));
+    setMinuteInputStr(String(m24).padStart(2, '0'));
+    setShowSlotModal(true);
+  };
+
+  // [맞으면 눌러주세요] 클릭 핸들러: 현재 슬롯 확인 처리 후 등록된 약이 있는 다음 시간대로 순차 이동
+  const handleConfirmCurrentSlot = () => {
+    const newConfirmed = Array.from(new Set([...confirmedSlots, activeSlotTab]));
+    setConfirmedSlots(newConfirmed);
+
+    const currentIndex = slotsWithMeds.indexOf(activeSlotTab);
+    if (currentIndex >= 0 && currentIndex < slotsWithMeds.length - 1) {
+      const nextSlot = slotsWithMeds[currentIndex + 1];
+      setActiveSlotTab(nextSlot);
+      setTimeout(() => {
+        slotSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  };
+
+  // 삭제 이중장치 확인 실행 핸들러 (스크롤 중 오작동 방지)
+  const handleConfirmItemDelete = () => {
+    if (!itemDeleteTarget) return;
+
+    if (itemDeleteTarget.type === 'slotCard' && itemDeleteTarget.slot && itemDeleteTarget.cardIndex !== undefined) {
+      handleDeleteSlotCard(itemDeleteTarget.slot, itemDeleteTarget.cardIndex);
+    } else if (
+      itemDeleteTarget.type === 'slotPill' &&
+      itemDeleteTarget.slot &&
+      itemDeleteTarget.cardIndex !== undefined &&
+      itemDeleteTarget.pillIndex !== undefined
+    ) {
+      handleRemovePillFromSlotCard(itemDeleteTarget.slot, itemDeleteTarget.cardIndex, itemDeleteTarget.pillIndex);
+    } else if (itemDeleteTarget.type === 'drugCard' && itemDeleteTarget.cardIndex !== undefined) {
+      handleDeleteDrugCard(itemDeleteTarget.cardIndex);
+    } else if (itemDeleteTarget.type === 'morningPill' && itemDeleteTarget.pillId) {
+      handleDeletePill(itemDeleteTarget.pillId);
+    }
+
+    setItemDeleteTarget(null);
   };
 
   const handleOpenTimingModalForOcrCard = (cardIdx: number) => {
@@ -1081,14 +1175,6 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
 
   // 등록 및 수정 완료 핸들러 (스토어에 반영 후 오늘 먹을 약 화면으로 이동)
   const handleCompleteRegistration = () => {
-    // 사진으로 등록하기 시 4개 시간대(아침, 점심, 저녁, 자기 전)를 모두 확인해야 등록 가능 (병원 플로우 동일)
-    if (!isFromDrugSearch && !isEditing && !allSlotsReviewed) {
-      const firstUnconfirmed = SLOT_ORDER.find((s) => !reviewedSlots[s]);
-      if (firstUnconfirmed) {
-        setActiveSlotTab(firstUnconfirmed);
-      }
-      return;
-    }
     // 약 검색으로 개별 약 카드들이 등록되는 경우: 각 카드별 설정에 따라 독립적으로 복약 일정 생성
     if (isFromDrugSearch && !isEditing && drugCards.length > 0) {
       const allItemsToRegister = drugCards.flatMap((card) => {
@@ -1347,20 +1433,17 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
       </header>
 
       {/* 2. 전체 단일 스크롤 컨테이너 (사용자 요청: 상단 고정을 해제하여 스마트폰에서 전체 화면이 시원하게 스크롤되도록 통합) */}
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-44">
-        {/* 안내 배너 (신규 등록 시에만 노출, 수정 모드 시에는 이미 등록된 내용이므로 숨김) */}
+      <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-28">
+        {/* 안내 배너 (신규 등록 시에만 노출: ⚠파란색 글씨는 반드시 확인해주세요, 글씨 크기 18px) */}
         {!isEditing && (
           <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-3.5 text-center shadow-2xs">
-            <p className="text-[16px] font-bold text-rose-600 leading-snug">
-              ⚠ 파란색 글씨는 다정이가 대신 적었어요
-            </p>
-            <p className="text-[16px] font-bold text-rose-600 leading-snug mt-0.5">
-              제대로 적었는지 반드시 확인해주세요
+            <p className="text-[18px] font-bold text-rose-600 leading-snug">
+              ⚠파란색 글씨는 반드시 확인해주세요
             </p>
           </div>
         )}
 
-        {/* 다녀온 병원 or 약 이름 (수정 모드: 검정 글씨 & 회색 테두리, 변경 시 핑크색 강조) */}
+        {/* 다녀온 병원 or 약 이름 (수정 모드: 검정 글씨 & 회색 테두리, 변경 시 핑크색 강조 / 신규: 연회색 테두리 & 파란색 글씨) */}
         <div className="space-y-1.5">
           <label className="block text-[16px] font-black text-slate-800 pl-0.5">
             {isFromDrugSearch ? '약 이름' : '다녀온 병원'}
@@ -1379,14 +1462,14 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                   ? isTitleModified
                     ? 'border-rose-400 bg-rose-50/80 text-rose-950 focus:outline-none focus:ring-2 focus:ring-rose-300'
                     : 'border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-300'
-                  : 'border-sky-400 bg-sky-50/50 text-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-300'
+                  : 'border-slate-300 bg-white text-sky-600 focus:outline-none focus:ring-2 focus:ring-slate-300'
               }`}
               placeholder={isFromDrugSearch ? '약 이름을 입력해주세요' : '병원 이름을 입력해주세요'}
             />
           </div>
         </div>
 
-        {/* 복용 기간 (수정 모드: 검정 글씨 & 회색 테두리, 변경 시 핑크색 강조) */}
+        {/* 복용 기간 (수정 모드: 검정 글씨 & 회색 테두리, 변경 시 핑크색 강조 / 신규: 연회색 테두리 & 파란색 글씨) */}
         <div className="space-y-1.5">
           <label className="block text-[16px] font-black text-slate-800 pl-0.5">
             복용 기간
@@ -1399,7 +1482,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                 ? isPeriodModified
                   ? 'border-rose-400 bg-rose-50/80'
                   : 'border-slate-300 bg-white'
-                : 'border-sky-400 bg-sky-50/50'
+                : 'border-slate-300 bg-white'
             }`}
           >
             <span
@@ -1425,33 +1508,6 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
           </button>
         </div>
 
-        {/* 아침 / 점심 / 저녁 / 자기 전 4대 탭 ([사진으로 등록하기] 진입 시 복용 기간 바로 아래 배치) */}
-        {!isFromDrugSearch && !isEditing && (
-          <div ref={slotSectionRef} className="grid grid-cols-4 gap-2 pt-1 scroll-mt-2">
-            {SLOT_ORDER.map((slot) => {
-              const isActive = activeSlotTab === slot;
-              const isConfirmed = reviewedSlots[slot];
-              return (
-                <button
-                  key={slot}
-                  type="button"
-                  onClick={() => setActiveSlotTab(slot)}
-                  className={`py-3 px-1 rounded-2xl text-[17px] font-black transition active:scale-95 cursor-pointer text-center shadow-2xs relative flex items-center justify-center gap-1 ${
-                    isActive
-                      ? 'bg-[#FFD043] border-2 border-[#F5B82E] text-slate-900 ring-2 ring-[#F5B82E]/40'
-                      : isConfirmed
-                      ? 'bg-[#E7F5EC] border-2 border-[#9BD3AF] text-[#1F7A45]'
-                      : 'bg-white border-2 border-slate-200 text-slate-800 hover:bg-slate-50'
-                  }`}
-                >
-                  <span>{SLOT_KO[slot]}</span>
-                  {isConfirmed && <Check className="w-4 h-4 stroke-[3] text-[#1F7A45]" />}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
         {/* ===================== 약 카드 렌더링 영역 ===================== */}
         {/* 약 검색으로 1개 이상의 약을 등록하는 경우: 각 약별로 카드를 분리하여 표출 */}
         {isFromDrugSearch && !isEditing ? (
@@ -1473,7 +1529,13 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                   </h2>
                   <button
                     type="button"
-                    onClick={() => handleDeleteDrugCard(idx)}
+                    onClick={() =>
+                      setItemDeleteTarget({
+                        type: 'drugCard',
+                        cardIndex: idx,
+                        title: card.name.split('(')[0],
+                      })
+                    }
                     className="p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0 active:scale-95"
                     title="약 카드 삭제"
                     aria-label="약 카드 삭제"
@@ -1504,11 +1566,11 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                   )}
                 </div>
 
-                {/* 약 상세 정보 바 (이름, 제조사, 전문/일반) */}
-                <div className="rounded-2xl border-2 border-sky-400 bg-sky-50/40 p-3 flex items-center justify-between gap-2.5">
+                {/* 약 상세 정보 바 (이름, 제조사, 전문/일반) - 연회색 테두리 & 파란색 글씨 */}
+                <div className="rounded-2xl border-2 border-slate-200 bg-white p-3 flex items-center justify-between gap-2.5">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[16px] sm:text-[17px] font-black text-sky-800 leading-snug break-keep">
+                      <span className="text-[16px] sm:text-[17px] font-black text-sky-600 leading-snug break-keep">
                         {card.name}
                       </span>
                       {card.etcOtcName && (
@@ -1537,7 +1599,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                   <button
                     type="button"
                     onClick={() => handleOpenSlotModalForCard(idx)}
-                    className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 py-3.5 px-1.5 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
+                    className="w-full rounded-2xl border-2 border-slate-300 bg-white hover:bg-slate-50 py-3.5 px-1.5 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
                   >
                     <span className="text-[16px] sm:text-[17px] font-black text-sky-600 truncate">
                       {getCardSlotsLabel(card)}
@@ -1551,7 +1613,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                     onClick={() =>
                       setTimingModalTarget({ type: 'card', cardIndex: idx })
                     }
-                    className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 py-3.5 px-1 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
+                    className="w-full rounded-2xl border-2 border-slate-300 bg-white hover:bg-slate-50 py-3.5 px-1 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
                   >
                     <span className="text-[16px] sm:text-[17px] font-black text-sky-600 truncate">
                       {card.timing}
@@ -1565,7 +1627,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                     onClick={() =>
                       setDoseModalTarget({ type: 'card', cardIndex: idx })
                     }
-                    className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 py-3.5 px-2 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
+                    className="w-full rounded-2xl border-2 border-slate-300 bg-white hover:bg-slate-50 py-3.5 px-2 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
                   >
                     <span className="text-[17px] sm:text-[18px] font-black text-sky-600">
                       {card.doseCount}
@@ -1635,203 +1697,246 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
             </button>
           </div>
         ) : !isEditing ? (
-          /* [개발자 C 전담 로직] 사진으로 등록하기: 시간대 탭별 약 카드 목록 */
-          <div className="space-y-4">
-            {(slotCards[activeSlotTab] || []).length === 0 ? (
-              <div className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-dashed border-slate-200 text-center space-y-5">
-                <div className="space-y-1.5">
+          /* [개발자 C 전담 로직] 사진으로 등록하기: 시간대별 약 카드 목록 */
+          <div ref={slotSectionRef} className="space-y-3.5 scroll-mt-2">
+            {/* 상단 통합 카드: 아침 약 헤더 + 그 아래 포함된 약 ①, 약 ② 카드들 (시간대별 연한 파스텔 배경 적용) */}
+            <div
+              className={`rounded-3xl p-4 sm:p-5 border-2 shadow-xs space-y-4 transition-colors duration-300 ${SLOT_THEME[activeSlotTab].containerBg} ${SLOT_THEME[activeSlotTab].borderColor}`}
+            >
+              {/* 시간대 헤더: < 아침 약 > + 복용 시각 변경 버튼 */}
+              <div
+                className={`flex items-center justify-between pb-3 border-b ${SLOT_THEME[activeSlotTab].headerBorder}`}
+              >
+                <div className="flex items-center gap-1.5">
+                  {slotsWithMeds.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const idx = slotsWithMeds.indexOf(activeSlotTab);
+                        if (idx > 0) setActiveSlotTab(slotsWithMeds[idx - 1]);
+                      }}
+                      disabled={slotsWithMeds.indexOf(activeSlotTab) === 0}
+                      className="p-1 -ml-1 rounded-lg text-slate-500 hover:text-slate-800 disabled:opacity-20 disabled:pointer-events-none transition cursor-pointer"
+                      title="이전 시간대"
+                      aria-label="이전 시간대"
+                    >
+                      <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
+                    </button>
+                  )}
+                  <h2 className="text-[20px] sm:text-[22px] font-black text-slate-900 tracking-tight">
+                    {SLOT_KO[activeSlotTab]} 약
+                  </h2>
+                  {slotsWithMeds.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const idx = slotsWithMeds.indexOf(activeSlotTab);
+                        if (idx < slotsWithMeds.length - 1) setActiveSlotTab(slotsWithMeds[idx + 1]);
+                      }}
+                      disabled={slotsWithMeds.indexOf(activeSlotTab) === slotsWithMeds.length - 1}
+                      className="p-1 -mr-1 rounded-lg text-slate-500 hover:text-slate-800 disabled:opacity-20 disabled:pointer-events-none transition cursor-pointer"
+                      title="다음 시간대"
+                      aria-label="다음 시간대"
+                    >
+                      <ChevronRight className="w-5 h-5 stroke-[2.5]" />
+                    </button>
+                  )}
+                </div>
+
+                {/* 복용 시각 변경 버튼 */}
+                <button
+                  type="button"
+                  onClick={() => handleOpenTimeModalForSlot(activeSlotTab)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 border-slate-300 bg-white hover:bg-slate-50 text-slate-900 font-black text-[16px] sm:text-[17px] active:scale-95 transition cursor-pointer shadow-2xs"
+                  title="복용 시각 변경"
+                >
+                  <Clock className="w-4 h-4 text-slate-600 stroke-[2.5]" />
+                  <span>
+                    {slotTimes[slotMap[activeSlotTab]] || DEFAULT_SLOT_TIMES[slotMap[activeSlotTab]]}
+                  </span>
+                  <ChevronDown className="w-4 h-4 text-slate-500 stroke-[2.5]" />
+                </button>
+              </div>
+
+              {/* 시간대 내 포함된 약 목록 */}
+              {(slotCards[activeSlotTab] || []).length === 0 ? (
+                <div className="p-6 border-2 border-dashed border-slate-300/80 bg-white/70 rounded-2xl text-center space-y-2">
                   <p className="text-[17px] font-bold text-slate-400">
                     {SLOT_KO[activeSlotTab]}에 먹을 약이 없어요
                   </p>
-                  <p className="text-[15px] font-medium text-slate-400">
+                  <p className="text-[14px] font-medium text-slate-400">
                     없는게 맞는지 확인해주세요
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleAddSlotCard(activeSlotTab)}
-                  className="w-full py-4 rounded-2xl border-2 border-dashed border-amber-300 bg-[#FFFDF5] hover:bg-amber-50/60 text-[#C25E00] font-black text-[17px] flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer shadow-2xs"
-                >
-                  <Plus className="w-5 h-5 stroke-[2.5]" />
-                  <span>약 카드 추가하기</span>
-                </button>
-              </div>
-            ) : (
-              <>
-                {(slotCards[activeSlotTab] || []).map((card, cardIdx) => {
-                  const displayTitle = getPouchDisplayName(card);
-                  const cardImg = card.imageUrl || initialPillPhotoUrl || null;
-                  const isSyrup =
-                    card.kind === 'single' ||
-                    Boolean(card.title && card.title.includes('시럽')) ||
-                    displayTitle.includes('시럽');
+              ) : (
+                <div className="space-y-3.5">
+                  {(slotCards[activeSlotTab] || []).map((card, cardIdx) => {
+                    const displayTitle = getPouchDisplayName(card);
+                    const cardImg = card.imageUrl || initialPillPhotoUrl || null;
+                    const isSyrup =
+                      card.kind === 'single' ||
+                      Boolean(card.title && card.title.includes('시럽')) ||
+                      displayTitle.includes('시럽');
 
-                  return (
-                    <section
-                      key={`${card.kind}_${cardIdx}`}
-                      className="bg-white rounded-3xl p-4 sm:p-5 border-2 border-slate-200 shadow-xs space-y-4"
-                    >
-                      {/* 상단: 약 ① 소론도정 외 2개 + 우측 닫기 (X) 버튼 */}
-                      <div className="flex items-center justify-between gap-2">
-                        <h2 className="text-[19px] sm:text-[21px] font-black tracking-tight flex items-center gap-2 min-w-0">
-                          <span className="text-slate-900 shrink-0">
-                            약 {CIRCLE_NUMBERS[cardIdx] || `${cardIdx + 1}`}
-                          </span>
-                          <span className="text-sky-600 truncate">
-                            {displayTitle}
-                          </span>
-                        </h2>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteSlotCard(activeSlotTab, cardIdx)}
-                          className="p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0 active:scale-95"
-                          title="약 카드 삭제"
-                          aria-label="약 카드 삭제"
-                        >
-                          <X className="w-5 h-5 stroke-[2.5]" />
-                        </button>
-                      </div>
-
-                      {/* 실물 사진 카드 */}
-                      <div className="rounded-2xl overflow-hidden border-2 border-slate-200 bg-white shadow-inner flex flex-col items-center justify-center relative">
-                        {cardImg ? (
-                          <div className="w-full max-h-[220px] h-[180px] sm:h-[200px] flex items-center justify-center bg-slate-50 relative p-3">
-                            <img
-                              src={cardImg}
-                              alt="약 실물 사진"
-                              className="max-h-full max-w-full object-contain drop-shadow-md"
-                            />
-                          </div>
-                        ) : (
-                          <div className="w-full h-[120px] flex flex-col items-center justify-center bg-slate-50 text-slate-400 gap-1.5 p-4">
-                            <span className="text-[15px] font-bold text-slate-400">
-                              등록된 사진 없음
+                    return (
+                      <div
+                        key={`${card.kind}_${cardIdx}`}
+                        className="rounded-2xl p-3.5 sm:p-4 border-2 border-slate-200/90 bg-white space-y-3.5 shadow-2xs"
+                      >
+                        {/* 상단: 약 ① 소론도정 외 2개 + 우측 닫기 (X) 버튼 */}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 text-[14px] sm:text-[15px] font-black shrink-0">
+                              약 {CIRCLE_NUMBERS[cardIdx] || `${cardIdx + 1}`}
+                            </span>
+                            <span className="text-[17px] sm:text-[18px] font-black text-slate-900 truncate">
+                              {displayTitle}
                             </span>
                           </div>
-                        )}
-                      </div>
-
-                      {/* 약봉지 안 알약 목록 (총 N종) - 약포지 형태에만 적용 (시럽제는 알약 목록 및 약 추가 미표출) */}
-                      {!isSyrup && (
-                        <div className="space-y-2.5 pt-1">
-                          <h3 className="text-[16px] sm:text-[17px] font-black text-slate-800">
-                            약봉지 안 알약 목록 (총 {(card.pills || []).length}종)
-                          </h3>
-
-                          <div className="space-y-2">
-                            {(card.pills || []).length === 0 ? (
-                              <div className="py-6 px-4 text-center text-slate-400 font-bold text-[15px] bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200">
-                                등록된 알약이 없습니다. 아래 [약 추가] 버튼으로 알약을 등록해 주세요.
-                              </div>
-                            ) : (
-                              card.pills!.map((pill, pIdx) => (
-                                <div
-                                  key={pill.drugId || pIdx}
-                                  className="flex items-center justify-between gap-2.5 rounded-2xl border-2 border-sky-400 bg-sky-50/40 p-2.5 sm:p-3 transition"
-                                >
-                                  <input
-                                    type="text"
-                                    value={pill.name}
-                                    onChange={(e) =>
-                                      handlePillNameChangeInSlot(
-                                        activeSlotTab,
-                                        cardIdx,
-                                        pIdx,
-                                        e.target.value
-                                      )
-                                    }
-                                    className="flex-1 min-w-0 bg-transparent text-[16px] sm:text-[17px] font-black text-sky-800 focus:outline-none"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleRemovePillFromSlotCard(activeSlotTab, cardIdx, pIdx)
-                                    }
-                                    className="shrink-0 px-4 py-2 rounded-2xl border-2 border-slate-300 bg-white hover:bg-rose-50 hover:border-rose-400 hover:text-rose-600 text-slate-700 text-[15px] sm:text-[16px] font-black active:scale-95 transition shadow-2xs cursor-pointer"
-                                  >
-                                    삭제
-                                  </button>
-                                </div>
-                              ))
-                            )}
-                          </div>
-
-                          {/* [+ 약 추가] 버튼 */}
                           <button
                             type="button"
-                            onClick={() => {
-                              setOcrAddingPillTarget({ slot: activeSlotTab, cardIndex: cardIdx });
-                              setDrugSearchQuery('');
-                              setDrugSearchResults([]);
-                              setShowAddPillModal(true);
-                            }}
-                            className="w-full py-3.5 rounded-2xl border-2 border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-black text-[17px] flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer shadow-2xs"
+                            onClick={() =>
+                              setItemDeleteTarget({
+                                type: 'slotCard',
+                                slot: activeSlotTab,
+                                cardIndex: cardIdx,
+                                title: displayTitle,
+                              })
+                            }
+                            className="p-1 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0 active:scale-95"
+                            title="약 카드 삭제"
+                            aria-label="약 카드 삭제"
                           >
-                            <Plus className="w-5 h-5 stroke-[2.5]" />
-                            <span>약 추가</span>
+                            <X className="w-5 h-5 stroke-[2.5]" />
                           </button>
                         </div>
-                      )}
 
-                      {/* 하단 2열 그리드: [ 식후 30분 ∨ ] [ 1포 ∨ ] */}
-                      <div className="grid grid-cols-2 gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenTimingModalForOcrCard(cardIdx)}
-                          className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 py-3.5 px-2 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
-                        >
-                          <span className="text-[16px] sm:text-[17px] font-black text-sky-600 truncate">
-                            {card.timing || '식후 30분'}
-                          </span>
-                          <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5] shrink-0" />
-                        </button>
+                        {/* 실물 사진 카드 */}
+                        <div className="rounded-2xl overflow-hidden border-2 border-slate-200 bg-white shadow-inner flex flex-col items-center justify-center relative">
+                          {cardImg ? (
+                            <div className="w-full max-h-[220px] h-[180px] sm:h-[200px] flex items-center justify-center bg-slate-50 relative p-3">
+                              <img
+                                src={cardImg}
+                                alt="약 실물 사진"
+                                className="max-h-full max-w-full object-contain drop-shadow-md"
+                              />
+                            </div>
+                          ) : (
+                            <div className="w-full h-[120px] flex flex-col items-center justify-center bg-slate-50 text-slate-400 gap-1.5 p-4">
+                              <span className="text-[15px] font-bold text-slate-400">
+                                등록된 사진 없음
+                              </span>
+                            </div>
+                          )}
+                        </div>
 
-                        <button
-                          type="button"
-                          onClick={() => handleOpenDoseModalForOcrCard(cardIdx)}
-                          className="w-full rounded-2xl border-2 border-sky-400 bg-white hover:bg-sky-50/30 py-3.5 px-2 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
-                        >
-                          <span className="text-[17px] sm:text-[18px] font-black text-sky-600">
-                            {card.doseText || '1포'}
-                          </span>
-                          <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5]" />
-                        </button>
+                        {/* 약봉지 안 알약 목록 (총 N종) - 약포지 형태에만 적용 (시럽제는 알약 목록 및 약 추가 미표출) */}
+                        {!isSyrup && (
+                          <div className="space-y-2.5 pt-1">
+                            <h3 className="text-[15px] sm:text-[16px] font-black text-slate-800">
+                              약봉지 안 알약 목록 (총 {(card.pills || []).length}종)
+                            </h3>
+
+                            <div className="space-y-2">
+                              {(card.pills || []).length === 0 ? (
+                                <div className="py-6 px-4 text-center text-slate-400 font-bold text-[15px] bg-white rounded-2xl border-2 border-dashed border-slate-200">
+                                  등록된 알약이 없습니다. 아래 [약 추가] 버튼으로 알약을 등록해 주세요.
+                                </div>
+                              ) : (
+                                card.pills!.map((pill, pIdx) => (
+                                  <div
+                                    key={pill.drugId || pIdx}
+                                    className="flex items-center justify-between gap-2.5 rounded-2xl border-2 border-slate-200 bg-white p-2.5 sm:p-3 transition"
+                                  >
+                                    <input
+                                      type="text"
+                                      value={pill.name}
+                                      onChange={(e) =>
+                                        handlePillNameChangeInSlot(
+                                          activeSlotTab,
+                                          cardIdx,
+                                          pIdx,
+                                          e.target.value
+                                        )
+                                      }
+                                      className="flex-1 min-w-0 bg-transparent text-[16px] sm:text-[17px] font-black text-sky-600 focus:outline-none"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setItemDeleteTarget({
+                                          type: 'slotPill',
+                                          slot: activeSlotTab,
+                                          cardIndex: cardIdx,
+                                          pillIndex: pIdx,
+                                          title: pill.name,
+                                        })
+                                      }
+                                      className="shrink-0 px-4 py-2 rounded-2xl border-2 border-slate-300 bg-white hover:bg-rose-50 hover:border-rose-400 hover:text-rose-600 text-slate-700 text-[15px] sm:text-[16px] font-black active:scale-95 transition shadow-2xs cursor-pointer"
+                                    >
+                                      삭제
+                                    </button>
+                                  </div>
+                                ))
+                              )}
+                            </div>
+
+                            {/* [+ 약 추가] 버튼 */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOcrAddingPillTarget({ slot: activeSlotTab, cardIndex: cardIdx });
+                                setDrugSearchQuery('');
+                                setDrugSearchResults([]);
+                                setShowAddPillModal(true);
+                              }}
+                              className="w-full py-3.5 rounded-2xl border-2 border-emerald-400 bg-white hover:bg-emerald-50 text-emerald-800 font-black text-[16px] flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer shadow-2xs"
+                            >
+                              <Plus className="w-5 h-5 stroke-[2.5]" />
+                              <span>약 추가</span>
+                            </button>
+                          </div>
+                        )}
+
+                        {/* 하단 2열 그리드: [ 식후 30분 ∨ ] [ 1포 ∨ ] - 연회색 테두리 & 파란색 글씨 */}
+                        <div className="grid grid-cols-2 gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenTimingModalForOcrCard(cardIdx)}
+                            className="w-full rounded-2xl border-2 border-slate-300 bg-white hover:bg-slate-50 py-3.5 px-2 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
+                          >
+                            <span className="text-[16px] sm:text-[17px] font-black text-sky-600 truncate">
+                              {card.timing || '식후 30분'}
+                            </span>
+                            <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5] shrink-0" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleOpenDoseModalForOcrCard(cardIdx)}
+                            className="w-full rounded-2xl border-2 border-slate-300 bg-white hover:bg-slate-50 py-3.5 px-2 text-center transition active:scale-98 cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
+                          >
+                            <span className="text-[17px] sm:text-[18px] font-black text-sky-600">
+                              {card.doseText || '1포'}
+                            </span>
+                            <ChevronDown className="w-4 h-4 text-sky-600 stroke-[2.5]" />
+                          </button>
+                        </div>
                       </div>
-                    </section>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+              )}
 
-                {/* [+ 약 카드 추가하기] 버튼 */}
+              {/* 주황색 [맞으면 눌러주세요] 버튼 (확인 완료 전까지만 노출, 완료 시 소멸) */}
+              {!allSlotsConfirmed && (
                 <button
                   type="button"
-                  onClick={() => handleAddSlotCard(activeSlotTab)}
-                  className="w-full py-4 rounded-2xl border-2 border-dashed border-amber-300 bg-[#FFFDF5] hover:bg-amber-50/60 text-[#C25E00] font-black text-[17px] flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer shadow-2xs"
-                >
-                  <Plus className="w-5 h-5 stroke-[2.5]" />
-                  <span>약 카드 추가하기</span>
-                </button>
-              </>
-            )}
-
-            {/* 개별 시간대 확인 버튼 (병원 플로우와 동일) */}
-            <div className="pt-2">
-              {reviewedSlots[activeSlotTab] ? (
-                <button
-                  type="button"
-                  onClick={() => handleToggleSlotConfirm(activeSlotTab)}
-                  className="w-full min-h-[58px] sm:min-h-[64px] rounded-[18px] bg-[#E7F5EC] border-2 border-[#9BD3AF] text-[#1F7A45] font-extrabold text-[18px] sm:text-[19px] shadow-xs active:scale-[0.99] transition-transform cursor-pointer flex items-center justify-center gap-2"
+                  onClick={handleConfirmCurrentSlot}
+                  className="w-full py-4 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-black text-[18px] sm:text-[19px] flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer shadow-md shadow-orange-500/25"
                 >
                   <Check className="w-5 h-5 stroke-[3]" />
-                  <span>✓ [{SLOT_KO[activeSlotTab]}] 확인 완료 (다시 누르면 취소)</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => handleToggleSlotConfirm(activeSlotTab)}
-                  className="w-full min-h-[58px] sm:min-h-[64px] rounded-[18px] bg-[#BF5512] text-white font-extrabold text-[18px] sm:text-[19px] shadow-md active:bg-[#9C430B] active:scale-[0.99] transition-transform cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <Check className="w-5 h-5 stroke-[3]" />
-                  <span>✓ 네, 맞아요! [{SLOT_KO[activeSlotTab]}] 확인했어요</span>
+                  <span>맞으면 눌러주세요</span>
                 </button>
               )}
             </div>
@@ -1942,7 +2047,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                             ? isPillsModified
                               ? 'bg-rose-50/70 border-rose-400'
                               : 'bg-white border-slate-300'
-                            : 'bg-sky-50/40 border-sky-400'
+                            : 'bg-white border-slate-200'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 flex-1 min-w-0">
@@ -1955,7 +2060,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                                   ? isPillsModified
                                     ? 'border-rose-200'
                                     : 'border-slate-200'
-                                  : 'border-sky-200'
+                                  : 'border-slate-200'
                               }`}
                             />
                           ) : (
@@ -1965,7 +2070,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                                   ? isPillsModified
                                     ? 'bg-rose-100 text-rose-700'
                                     : 'bg-slate-100 text-slate-600'
-                                  : 'bg-sky-100 text-sky-600'
+                                  : 'bg-sky-50 text-sky-600'
                               }`}
                             >
                               알약
@@ -1979,7 +2084,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                                     ? isPillsModified
                                       ? 'text-rose-950'
                                       : 'text-slate-900'
-                                    : 'text-sky-800'
+                                    : 'text-sky-600'
                                 }`}
                               >
                                 {pill.name}
@@ -2005,7 +2110,13 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                         </div>
                         <button
                           type="button"
-                          onClick={() => handleDeletePill(pill.id)}
+                          onClick={() =>
+                            setItemDeleteTarget({
+                              type: 'morningPill',
+                              pillId: pill.id,
+                              title: pill.name,
+                            })
+                          }
                           className="flex-shrink-0 px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl border-2 border-slate-300 bg-white hover:bg-rose-50 hover:border-rose-400 hover:text-rose-600 text-slate-700 text-[16px] sm:text-[17px] font-black active:scale-95 transition min-w-[70px] text-center shadow-2xs cursor-pointer"
                         >
                           삭제
@@ -2070,7 +2181,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                       ? isSlotModified
                         ? 'border-rose-400 bg-rose-50/80 hover:bg-rose-100/60'
                         : 'border-slate-300 bg-white hover:bg-slate-50'
-                      : 'border-sky-400 bg-white hover:bg-sky-50/30'
+                      : 'border-slate-300 bg-white hover:bg-slate-50'
                   }`}
                 >
                   <span
@@ -2104,7 +2215,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                       ? isTimingModified
                         ? 'border-rose-400 bg-rose-50/80 hover:bg-rose-100/60'
                         : 'border-slate-300 bg-white hover:bg-slate-50'
-                      : 'border-sky-400 bg-white hover:bg-sky-50/30'
+                      : 'border-slate-300 bg-white hover:bg-slate-50'
                   }`}
                 >
                   <span
@@ -2138,7 +2249,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                       ? isDoseModified
                         ? 'border-rose-400 bg-rose-50/80 hover:bg-rose-100/60'
                         : 'border-slate-300 bg-white hover:bg-slate-50'
-                      : 'border-sky-400 bg-white hover:bg-sky-50/30'
+                      : 'border-slate-300 bg-white hover:bg-slate-50'
                   }`}
                 >
                   <span
@@ -2189,29 +2300,15 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
               <span>수정 완료하기</span>
             </button>
           </div>
-        ) : (
-          <div className="pointer-events-auto w-full flex flex-col gap-2">
-            {/* 미확인 슬롯 안내 배너 (병원 등록 플로우와 동일, 0개 되면 즉시 사라짐) */}
-            {!isFromDrugSearch && !allSlotsReviewed && (
-              <div className="bg-red-50 border border-red-200 text-[#C62828] text-[15px] font-extrabold px-4 py-2.5 rounded-xl flex items-center justify-center text-center animate-shake shadow-md">
-                ⚠ 확인하지 않은 약 일정이 {unconfirmedSlotCount}개 남았어요
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={!allSlotsReviewed}
-              onClick={handleCompleteRegistration}
-              className={`w-full py-4 rounded-2xl font-black text-[19px] sm:text-[21px] flex items-center justify-center gap-2 transition ${
-                !allSlotsReviewed
-                  ? 'bg-[#CBD5E1] text-[#94A3B8] cursor-not-allowed shadow-none'
-                  : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300 active:scale-98 cursor-pointer'
-              }`}
-            >
-              <Check className="w-6 h-6 stroke-[3]" />
-              <span>약 등록 완료하기</span>
-            </button>
-          </div>
+        ) : !isFromDrugSearch && !allSlotsConfirmed ? null : (
+          <button
+            type="button"
+            onClick={handleCompleteRegistration}
+            className="pointer-events-auto w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[19px] sm:text-[21px] shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer animate-scale-in"
+          >
+            <Check className="w-6 h-6 stroke-[3]" />
+            <span>약 등록 완료하기</span>
+          </button>
         )}
       </div>
 
@@ -2231,7 +2328,11 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h4 className="text-[19px] font-black text-slate-900 flex items-center gap-2">
                 <Clock className="w-5 h-5 text-sky-500" />
-                <span>복용 시간 설정</span>
+                <span>
+                  {!isFromDrugSearch && !isEditing
+                    ? `${SLOT_KO[activeSlotTab]} 복용 시간`
+                    : '복용 시간 설정'}
+                </span>
               </h4>
               <button
                 type="button"
@@ -2242,44 +2343,48 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
               </button>
             </div>
 
-            {/* 안내 및 선택 개수 카운트 */}
-            <div className="flex items-center justify-between px-0.5">
-              <label className="text-[15px] font-black text-slate-800">
-                복용 시간대 <span className="text-[13px] font-normal text-slate-500">(중복 선택 가능)</span>
-              </label>
-              <span className="text-[13px] font-bold text-sky-600 bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-200">
-                {draftSelectedSlots.length}개 선택됨
-              </span>
-            </div>
+            {/* 안내 및 선택 개수 카운트 (약 검색/수정 모드에서만 시간대 선택 노출) */}
+            {(isFromDrugSearch || isEditing) && (
+              <>
+                <div className="flex items-center justify-between px-0.5">
+                  <label className="text-[15px] font-black text-slate-800">
+                    복용 시간대 <span className="text-[13px] font-normal text-slate-500">(중복 선택 가능)</span>
+                  </label>
+                  <span className="text-[13px] font-bold text-sky-600 bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-200">
+                    {draftSelectedSlots.length}개 선택됨
+                  </span>
+                </div>
 
-            {/* 1) 복용 시점 4개 버튼: [아침] [점심] [저녁] [자기 전] (1클릭 토글) */}
-            <div className="grid grid-cols-4 gap-1.5">
-              {[
-                { key: 'MORNING' as MedicineTimeSlot, label: '아침' },
-                { key: 'LUNCH' as MedicineTimeSlot, label: '점심' },
-                { key: 'DINNER' as MedicineTimeSlot, label: '저녁' },
-                { key: 'BEDTIME' as MedicineTimeSlot, label: '자기 전' },
-              ].map((slot) => {
-                const isSelected = draftSelectedSlots.includes(slot.key);
-                const isFocused = editingSlotForTime === slot.key;
-                return (
-                  <button
-                    key={slot.key}
-                    type="button"
-                    onClick={() => handleToggleSlot(slot.key)}
-                    className={`py-2 rounded-xl text-[16px] font-black text-center transition active:scale-95 cursor-pointer ${
-                      isSelected
-                        ? isFocused
-                          ? 'bg-sky-500 border-2 border-sky-500 text-white shadow-xs'
-                          : 'bg-sky-100 border-2 border-sky-300 text-sky-900'
-                        : 'bg-slate-50 border-2 border-slate-200 hover:border-slate-300 text-slate-700'
-                    }`}
-                  >
-                    {slot.label}
-                  </button>
-                );
-              })}
-            </div>
+                {/* 1) 복용 시점 4개 버튼: [아침] [점심] [저녁] [자기 전] (1클릭 토글) */}
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[
+                    { key: 'MORNING' as MedicineTimeSlot, label: '아침' },
+                    { key: 'LUNCH' as MedicineTimeSlot, label: '점심' },
+                    { key: 'DINNER' as MedicineTimeSlot, label: '저녁' },
+                    { key: 'BEDTIME' as MedicineTimeSlot, label: '자기 전' },
+                  ].map((slot) => {
+                    const isSelected = draftSelectedSlots.includes(slot.key);
+                    const isFocused = editingSlotForTime === slot.key;
+                    return (
+                      <button
+                        key={slot.key}
+                        type="button"
+                        onClick={() => handleToggleSlot(slot.key)}
+                        className={`py-2 rounded-xl text-[16px] font-black text-center transition active:scale-95 cursor-pointer ${
+                          isSelected
+                            ? isFocused
+                              ? 'bg-sky-500 border-2 border-sky-500 text-white shadow-xs'
+                              : 'bg-sky-100 border-2 border-sky-300 text-sky-900'
+                            : 'bg-slate-50 border-2 border-slate-200 hover:border-slate-300 text-slate-700'
+                        }`}
+                      >
+                        {slot.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
 
             {/* 2) 중단 시계 섹션: [오전/오후] [시간] : [분] (위아래 빨간선 높이 h-[96px] 정렬 완료) */}
             <div className="flex items-start justify-center gap-2.5 pt-1">
@@ -3019,8 +3124,22 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
         </div>
       )}
 
-      {/* 5) 등록 완료 성공 안내 모달 */}
-      {showSuccessModal && (
+      {/* 5) 등록 완료 화면: 시안(med_registered.html) 기준 */}
+      {showSuccessModal && !editingMedicine && (
+        <MedRegisteredScreen
+          onConfirm={handleConfirmSuccess}
+          hospitalName={medicineTitle.trim() || '다녀온 병원'}
+          durationText={
+            intakePeriod ||
+            (isContinuousPeriod
+              ? `${formatDateStr(periodStartDate)} ~ 계속 복용`
+              : `${formatDateStr(periodStartDate)} ~ ${formatDateStr(calculatedEndDate)} (${periodDays}일)`)
+          }
+        />
+      )}
+
+      {/* 수정 모드 완료 모달 */}
+      {showSuccessModal && editingMedicine && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
           <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-[320px] w-full text-center shadow-2xl space-y-4 border border-slate-100 animate-scale-in">
             <div className="w-16 h-16 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-inner">
@@ -3028,38 +3147,9 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
             </div>
             <div className="space-y-1.5">
               <h3 className="text-[22px] font-black text-slate-900 tracking-tight">
-                {editingMedicine ? '수정을 완료했어요!' : '등록을 완료했어요!'}
+                수정을 완료했어요!
               </h3>
-              {!editingMedicine && (
-                <p className="text-[16px] font-semibold text-slate-600 leading-snug">
-                  복약 알림 일정이<br />
-                  성공적으로 등록되었어요
-                </p>
-              )}
             </div>
-
-            {/* 약 정보 요약 표 (신규 등록 시에만 표시) */}
-            {!editingMedicine && (
-              <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 text-left space-y-2 text-[15px]">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500 font-bold text-[14px]">약 이름</span>
-                  <span className="text-slate-900 font-black text-[15px] truncate max-w-[170px]">
-                    {medicineTitle.trim() ||
-                      (isFromDrugSearch && drugCards.length > 0
-                        ? drugCards.length > 1
-                          ? `${drugCards[0]?.name.split('(')[0].trim()} 외 ${drugCards.length - 1}개`
-                          : drugCards[0]?.name.split('(')[0].trim() || '등록약'
-                        : morningPills[0]?.name.split('(')[0].trim() || '처방약')}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between border-t border-slate-200/80 pt-2">
-                  <span className="text-slate-500 font-bold text-[14px]">복용 기간</span>
-                  <span className="text-slate-900 font-black text-[15px]">
-                    {isContinuousPeriod ? '계속 복용' : `${periodDays}일`}
-                  </span>
-                </div>
-              </div>
-            )}
             <button
               type="button"
               onClick={handleConfirmSuccess}
@@ -3098,6 +3188,51 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
               <button
                 type="button"
                 onClick={handleConfirmDelete}
+                className="flex-1 py-3.5 bg-rose-500 hover:bg-rose-600 text-white font-black text-[16px] rounded-xl shadow-lg shadow-rose-500/30 transition active:scale-95 cursor-pointer"
+              >
+                삭제하기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 7) 항목 개별 삭제 이중 확인 모달 (스크롤 도중 오작동 방지) */}
+      {itemDeleteTarget && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-[320px] w-full text-center shadow-2xl space-y-4 border border-slate-100 animate-scale-in">
+            <div className="w-16 h-16 mx-auto rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shadow-inner ring-4 ring-rose-50">
+              <AlertTriangle className="w-8 h-8 stroke-[2.5]" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-[20px] font-black text-slate-900 tracking-tight">
+                정말 삭제하시겠습니까?
+              </h3>
+              <p className="text-[15px] font-semibold text-slate-600 leading-snug">
+                {itemDeleteTarget.title ? (
+                  <>
+                    <span className="text-slate-900 font-bold">{itemDeleteTarget.title}</span> 항목을<br />
+                    삭제하시겠습니까?
+                  </>
+                ) : (
+                  <>
+                    선택한 항목이<br />
+                    목록에서 제거됩니다
+                  </>
+                )}
+              </p>
+            </div>
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setItemDeleteTarget(null)}
+                className="flex-1 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-[16px] transition cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmItemDelete}
                 className="flex-1 py-3.5 bg-rose-500 hover:bg-rose-600 text-white font-black text-[16px] rounded-xl shadow-lg shadow-rose-500/30 transition active:scale-95 cursor-pointer"
               >
                 삭제하기
