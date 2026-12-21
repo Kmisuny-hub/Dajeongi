@@ -136,8 +136,13 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
         if (timeA !== timeB) {
           return timeA - timeB; // 이른 시간 우선
         }
-        // 같은 시각일 경우 등록 순서(createdAt 또는 id) 유지
-        return (a.createdAt || a.id).localeCompare(b.createdAt || b.id);
+        // 같은 시각일 경우 최근 입력/등록된 약(createdAt/id 최신순)이 상위에 노출
+        const createdA = a.createdAt || '';
+        const createdB = b.createdAt || '';
+        if (createdA !== createdB) {
+          return createdB.localeCompare(createdA);
+        }
+        return (b.id || '').localeCompare(a.id || '');
       });
   }, [seniorMedicines, activeSlot]);
 

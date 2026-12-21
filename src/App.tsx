@@ -9,7 +9,7 @@ import { SeniorDashboard } from './features/dashboard/SeniorDashboard';
 import { GuardianDashboard } from './features/dashboard/GuardianDashboard';
 import { MedicineDetailScreen } from './features/medicine/MedicineDetailScreen';
 import { HospitalDetailScreen } from './features/hospital/HospitalDetailScreen';
-import { RegisterMedicineIntroScreen } from './features/medicine/RegisterMedicineIntroScreen';
+import { RegisterMedicineIntroScreen, clearMedicineCameraSession } from './features/medicine/RegisterMedicineIntroScreen';
 import { RegisterMedicineDetailScreen } from './features/medicine/RegisterMedicineDetailScreen';
 import { DrugItem } from './features/medicine/drugApiService';
 import { PipelineExecutionOutput } from './components/PillRegister/GeminiOCRService';
@@ -49,6 +49,7 @@ export const App: React.FC = () => {
   const [ocrPipelineOutput, setOcrPipelineOutput] = useState<PipelineExecutionOutput | null>(null);
   const [paperPhotoForRegister, setPaperPhotoForRegister] = useState<string | null>(null);
   const [pillPhotoForRegister, setPillPhotoForRegister] = useState<string | null>(null);
+  const [registerMedicineKey, setRegisterMedicineKey] = useState<number>(0);
 
   // 모바일 카메라 촬영 등 OS 메모리 정리로 인한 브라우저 새로고침 시에도 이전 화면을 그대로 유지하도록 복원
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(() => {
@@ -549,6 +550,12 @@ export const App: React.FC = () => {
   // 약 등록하기 액션 (C담당자 약 봉투 등록 화면으로 이동)
   const handleOpenRegisterMedicine = () => {
     setEditingMedicine(null);
+    setSelectedDrugsForRegister([]);
+    setPaperPhotoForRegister(null);
+    setPillPhotoForRegister(null);
+    setOcrPipelineOutput(null);
+    clearMedicineCameraSession();
+    setRegisterMedicineKey(Date.now());
     setCurrentScreen('register_medicine');
   };
 
@@ -573,6 +580,12 @@ export const App: React.FC = () => {
   };
 
   const handleGoHome = () => {
+    setEditingMedicine(null);
+    setSelectedDrugsForRegister([]);
+    setPaperPhotoForRegister(null);
+    setPillPhotoForRegister(null);
+    setOcrPipelineOutput(null);
+    clearMedicineCameraSession();
     setCurrentScreen('home');
   };
 
@@ -780,6 +793,7 @@ export const App: React.FC = () => {
               />
             ) : (
               <RegisterMedicineIntroScreen
+                key={`reg_intro_${registerMedicineKey}`}
                 onBackToHome={handleGoHome}
                 onGoToDetailRegister={(drugs, paperUrl, pillUrl, ocrOutput) => {
                   setSelectedDrugsForRegister(drugs);
@@ -797,6 +811,7 @@ export const App: React.FC = () => {
         {currentScreen === 'register_medicine_detail' && (
           <div className="flex-1 overflow-y-auto no-scrollbar">
             <RegisterMedicineDetailScreen
+              key={editingMedicine ? `edit_detail_${editingMedicine.id}` : `reg_detail_${registerMedicineKey}`}
               editingMedicine={editingMedicine}
               onBackToHome={handleGoHome}
               onBackToIntro={() => {
@@ -813,6 +828,12 @@ export const App: React.FC = () => {
               initialPillPhotoUrl={pillPhotoForRegister}
               onComplete={(slot) => {
                 setEditingMedicine(null);
+                setSelectedDrugsForRegister([]);
+                setPaperPhotoForRegister(null);
+                setPillPhotoForRegister(null);
+                setOcrPipelineOutput(null);
+                clearMedicineCameraSession();
+                setRegisterMedicineKey(Date.now());
                 setSelectedSlot(slot || 'MORNING');
                 setCurrentScreen('medicine_detail');
               }}
