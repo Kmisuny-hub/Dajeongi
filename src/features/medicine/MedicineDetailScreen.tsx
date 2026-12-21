@@ -112,12 +112,13 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
   const effectiveSeniorId =
     (role === 'SENIOR'
       ? (senior?.id || targetSeniorId)
-      : (targetSeniorId || senior?.id)) || 'senior_01';
+      : (targetSeniorId || senior?.id)) || '';
 
   // 현재 시니어의 약만 필터링 (storageService SSOT 격리 로드 우선)
   const sourceMedicines = allMedicines && allMedicines.length > 0 ? allMedicines : medicines;
 
   const seniorMedicines = useMemo(() => {
+    if (!effectiveSeniorId) return [];
     const fromStorage = storageService.getMedications(effectiveSeniorId);
     if (fromStorage && fromStorage.length > 0) {
       return fromStorage;

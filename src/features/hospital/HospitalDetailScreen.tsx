@@ -365,7 +365,7 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
   const effectiveSeniorId =
     (role === 'SENIOR'
       ? (senior?.id || targetSeniorId)
-      : (targetSeniorId || senior?.id)) || 'senior_01';
+      : (targetSeniorId || senior?.id)) || '';
 
   // 스토리지 변경 이벤트 리스너 (병원 등록/수정/삭제 시 즉각 리렌더링)
   const [storageUpdateTrigger, setStorageUpdateTrigger] = useState(0);
@@ -392,11 +392,10 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
   };
 
   const seniorHospitals: HospitalSchedule[] = useMemo(() => {
+    if (!effectiveSeniorId) return [];
     // 1. 중앙 스토리지에서 조회 (effectiveSeniorId 기준)
     const fromStorage = storageService.getHospitals(effectiveSeniorId);
-    // 2. 기본 활성 시니어 ID 스토리지 조회
-    const defaultFromStorage = storageService.getHospitals();
-    // 3. dajeongStore의 hospitals 목록
+    // 2. dajeongStore의 hospitals 목록
     const storeHospitals = hospitals || [];
 
     // 4. clinic_appointments 로컬스토리지 직접 조회 (OCR/STT/수동 등록 건)
@@ -438,9 +437,8 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
           seniorId: h.seniorId || effectiveSeniorId,
           date: normalizeDateStr(h.date),
         };
-        // seniorId가 없거나 일치하면 등록
+        // seniorId가 일치하면 등록
         if (
-          !h.seniorId ||
           h.seniorId === effectiveSeniorId ||
           normalizeSeniorId(h.seniorId) === normalizeSeniorId(effectiveSeniorId)
         ) {
@@ -452,12 +450,6 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
     clinicAppts.forEach((h) => {
       if (h && h.id && !mergedMap.has(h.id)) {
         mergedMap.set(h.id, h);
-      }
-    });
-
-    defaultFromStorage.forEach((h) => {
-      if (h && h.id) {
-        mergedMap.set(h.id, { ...h, date: normalizeDateStr(h.date) });
       }
     });
 
