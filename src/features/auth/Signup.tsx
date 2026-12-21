@@ -744,31 +744,18 @@ export const Signup: React.FC<SignupProps> = ({
               />
             </div>
 
-            {/* 2. 생년월일 (8자리) 필드 - 인라인 에러 및 양력/음력 1줄 구성 */}
+            {/* 2. 생년월일 (8자리) 필드 - 라벨 우측 양력/음력 토글 및 100% 가로폭 인풋 */}
             <div>
-              <label className="block text-xs font-black text-slate-800 mb-1.5">
-                생년월일 (8자리) <span className="text-orange-500">*</span>
-              </label>
-              <div className="flex items-stretch gap-2 h-12">
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={10}
-                  placeholder="예 : 1954-10-25"
-                  value={birthDate}
-                  onChange={(e) => handleBirthDateChange(e.target.value)}
-                  className={`flex-1 min-w-0 h-full px-4 rounded-2xl border-2 text-sm font-bold focus:outline-none bg-slate-50/50 transition font-sans placeholder:font-sans placeholder:text-sm placeholder:font-bold placeholder:text-slate-400 ${
-                    birthDateError
-                      ? 'border-rose-400 focus:border-rose-500'
-                      : 'border-slate-200 focus:border-orange-500'
-                  }`}
-                />
-                {/* 양력 / 음력 선택 세그먼트 버튼 (생년월일 입력창과 세로 크기 100% 동일) */}
-                <div className="flex items-center h-full bg-slate-100 p-0.5 sm:p-1 rounded-2xl border border-slate-200 shrink-0">
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-black text-slate-800">
+                  생년월일 (8자리) <span className="text-orange-500">*</span>
+                </label>
+                {/* 양력 / 음력 선택 세그먼트 버튼 */}
+                <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 shrink-0">
                   <button
                     type="button"
                     onClick={() => setCalendarType('SOLAR')}
-                    className={`h-full px-2.5 sm:px-3.5 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center whitespace-nowrap ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition active:scale-95 flex items-center justify-center whitespace-nowrap ${
                       calendarType === 'SOLAR'
                         ? 'bg-orange-500 text-white shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
@@ -779,7 +766,7 @@ export const Signup: React.FC<SignupProps> = ({
                   <button
                     type="button"
                     onClick={() => setCalendarType('LUNAR')}
-                    className={`h-full px-2.5 sm:px-3.5 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center whitespace-nowrap ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition active:scale-95 flex items-center justify-center whitespace-nowrap ${
                       calendarType === 'LUNAR'
                         ? 'bg-orange-500 text-white shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
@@ -789,6 +776,19 @@ export const Signup: React.FC<SignupProps> = ({
                   </button>
                 </div>
               </div>
+              <input
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
+                placeholder="예 : 1954-10-25"
+                value={birthDate}
+                onChange={(e) => handleBirthDateChange(e.target.value)}
+                className={`w-full h-12 px-4 rounded-2xl border-2 text-sm font-bold focus:outline-none bg-slate-50/50 transition font-sans placeholder:font-sans placeholder:text-sm placeholder:font-bold placeholder:text-slate-400 ${
+                  birthDateError
+                    ? 'border-rose-400 focus:border-rose-500'
+                    : 'border-slate-200 focus:border-orange-500'
+                }`}
+              />
               {birthDateError && (
                 <p className="text-[11px] font-bold text-rose-500 mt-1.5 pl-1">
                   ⚠ {birthDateError}

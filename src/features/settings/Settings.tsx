@@ -1160,16 +1160,16 @@ export const Settings: React.FC<SettingsProps> = ({
                 {phoneError && <p className="mt-1 text-[13px] font-bold text-rose-500">{phoneError}</p>}
               </div>
 
-              {/* 생년월일 입력 및 양력/음력 토글 */}
+              {/* 생년월일 입력 및 양력/음력 토글 (모바일 짤림 방지: 라벨 우측 배치 및 인풋 100% 폭) */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[15px] font-bold text-slate-700">생년월일</label>
+                  <label className="text-[15px] font-bold text-slate-700">생년월일 (YYYY-MM-DD)</label>
                   {role === 'SENIOR' && (
                     <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
                       <button
                         type="button"
                         onClick={() => setEditCalendarType('SOLAR')}
-                        className={`px-2.5 py-1 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
+                        className={`px-3 py-1.5 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
                           editCalendarType === 'SOLAR'
                             ? 'bg-white text-slate-900 shadow-sm font-black'
                             : 'text-slate-500'
@@ -1180,7 +1180,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       <button
                         type="button"
                         onClick={() => setEditCalendarType('LUNAR')}
-                        className={`px-2.5 py-1 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
+                        className={`px-3 py-1.5 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
                           editCalendarType === 'LUNAR'
                             ? 'bg-white text-slate-900 shadow-sm font-black'
                             : 'text-slate-500'
