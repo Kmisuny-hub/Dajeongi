@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   useDajeongStore,
   calculateKoreanAge,
@@ -316,7 +316,6 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
             <TodayMedicineDashboard
               medicines={guardianDisplayMedicines}
               onOpenRegister={onOpenRegisterMedicine}
-              onOpenDetail={onOpenMedicineDetail}
               onSlotClick={onOpenMedicineSlotDetail}
               seniorInfo={
                 mappedSenior
