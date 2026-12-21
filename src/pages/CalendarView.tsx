@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, CheckCircle2, Clock } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { storageService, getEffectiveSeniorId } from '../services/storageService';
 import { calendarService, CalendarDayData } from '../services/calendarService';
 import { HospitalSchedule, MedicineItem } from '../types';
@@ -105,7 +105,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       const dayHospitals = hospitals.filter((h) => h.date === day.dateStr);
 
       // 복약 일정 점검
-      const calendarDay: CalendarDayData | undefined = calendarService.getDaySchedule(currentSeniorId, day.dateStr);
+      const calendarDay: CalendarDayData | undefined = calendarService.getDayData(day.dateStr, currentSeniorId);
       let hasMeds = false;
       let allMedsTaken = false;
 
