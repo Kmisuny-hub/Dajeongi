@@ -881,7 +881,7 @@ export const Settings: React.FC<SettingsProps> = ({
             </p>
             <p className="text-[16px] text-slate-500 whitespace-nowrap">
               {role === 'SENIOR'
-                ? `${profileBirthDate.replace(/-/g, '.')} (${profileCalendarType === 'LUNAR' ? '음력' : '양력'})`
+                ? `${profileBirthDate.replace(/-/g, '.')}`
                 : `${authGuardianInfo.birthDate.replace(/-/g, '.')}`}
             </p>
           </div>
