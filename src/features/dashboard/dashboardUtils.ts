@@ -149,6 +149,22 @@ export interface HospitalDashboardAnalysis {
 }
 
 /**
+ * 날짜 문자열 정규화 헬퍼: 'YYYY/MM/DD' 또는 'YYYY.MM.DD' -> 'YYYY-MM-DD'
+ */
+export function normalizeDateStr(rawDate?: string | null): string {
+  if (!rawDate) return '';
+  const cleaned = rawDate.trim().replace(/[./]/g, '-');
+  const parts = cleaned.split('-');
+  if (parts.length === 3) {
+    const y = parts[0].padStart(4, '20');
+    const m = parts[1].padStart(2, '0');
+    const d = parts[2].padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return cleaned;
+}
+
+/**
  * 병원 일정 대시보드 상태 및 안내 문구 분석
  */
 export function analyzeHospitalDashboard(
@@ -159,11 +175,16 @@ export function analyzeHospitalDashboard(
   const weekDateSet = new Set(weekDays.map((w) => w.fullDate));
   const todayStr = `${baseDate.getFullYear()}-${String(baseDate.getMonth() + 1).padStart(2, '0')}-${String(baseDate.getDate()).padStart(2, '0')}`;
 
+  const normalizedHospitals = hospitals.map((h) => ({
+    ...h,
+    date: normalizeDateStr(h.date),
+  }));
+
   // 이번 주 스케줄 매핑 (달력 표시용)
   const weeklySchedules: HospitalSchedule[] = [];
   const todaySchedules: HospitalSchedule[] = [];
 
-  hospitals.forEach((h) => {
+  normalizedHospitals.forEach((h) => {
     if (weekDateSet.has(h.date)) {
       weeklySchedules.push(h);
       const targetDay = weekDays.find((w) => w.fullDate === h.date);
@@ -184,14 +205,14 @@ export function analyzeHospitalDashboard(
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 
   // 오늘 이후 미래 일정 전체 중 가장 가까운 것 찾기 (과거 일정은 절대 미래 일정에 포함하지 않음)
-  const futureSchedules = hospitals
+  const futureSchedules = normalizedHospitals
     .filter((h) => h.date >= todayStr)
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 
   const closestFutureSchedule = futureSchedules.length > 0 ? futureSchedules[0] : null;
 
   // 전체 데이터 유무 확인
-  if (hospitals.length === 0) {
+  if (normalizedHospitals.length === 0) {
     return {
       stateType: 'NO_SCHEDULE_AT_ALL',
       weekDays,
