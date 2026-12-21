@@ -226,9 +226,12 @@ export function saveRegisteredUser(user: RegisteredUser): void {
       (u) => u.phone.replace(/\D/g, '') === cleanPhone
     );
 
+    const cleanBirth = user.birthDate.replace(/\D/g, '');
+    const compositeId = cleanPhone && cleanBirth ? `${cleanPhone}_${cleanBirth}` : `user_${Date.now()}`;
+
     const newUser: RegisteredUser = {
       ...user,
-      id: user.id || (existingIdx >= 0 ? users[existingIdx].id : `user_${Date.now()}`),
+      id: user.id || (existingIdx >= 0 ? users[existingIdx].id : compositeId),
       createdAt:
         user.createdAt ||
         (existingIdx >= 0 ? users[existingIdx].createdAt : new Date().toISOString()),
