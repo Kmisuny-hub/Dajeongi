@@ -128,7 +128,6 @@ export const Settings: React.FC<SettingsProps> = ({
     senior,
     updateSeniorProfile,
     seniors,
-    addSenior,
     removeSenior,
     settings,
     updateSettings,
