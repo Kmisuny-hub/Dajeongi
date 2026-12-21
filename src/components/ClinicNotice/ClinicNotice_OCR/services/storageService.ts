@@ -56,7 +56,7 @@ function syncToDajeongStore(appointments: ClinicAppointment[]) {
         fastingRequired: isFasting,
         fastingNote: isFasting ? '★주의★ 금식 및 준비 지침이 있습니다' : undefined,
         memo: memoText,
-        registeredBy: 'SENIOR',
+        registeredBy: 'SENIOR' as const,
       };
     });
 

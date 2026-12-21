@@ -705,7 +705,9 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                         )}
                         {cell.hasSchedule && (
                           <span
-                            className="inline-flex items-center gap-0.5 text-[11px] font-black px-1.5 py-0.2 rounded-md bg-sky-100 text-sky-800 border border-sky-300 select-none"
+                            className={`inline-flex items-center gap-0.5 text-[11px] font-black px-1.5 py-0.2 rounded-md bg-sky-100 text-sky-800 border border-sky-300 select-none ${
+                              isPast ? 'opacity-60' : ''
+                            }`}
                             title="🏥 병원 예약 일정"
                           >
                             <span>🏥</span>
