@@ -94,9 +94,21 @@ export function getEffectiveSeniorId(explicitId?: string | null): string {
   if (typeof window !== 'undefined') {
     const active = localStorage.getItem(STORAGE_KEYS.ACTIVE_SENIOR_ID);
     if (active && active !== 'senior_01' && active !== 'senior_02') return active;
-    const userRole = localStorage.getItem(STORAGE_KEYS.USER_ROLE);
-    const userId = localStorage.getItem(STORAGE_KEYS.CURRENT_USER_ID);
-    if (userRole === 'SENIOR' && userId && userId !== 'senior_01' && userId !== 'senior_02') return userId;
+
+    const currentUserId =
+      localStorage.getItem('dajeongi_current_user_id') ||
+      localStorage.getItem(STORAGE_KEYS.CURRENT_USER_ID);
+    const userRole =
+      localStorage.getItem('dajeong_user_role_v4') ||
+      localStorage.getItem(STORAGE_KEYS.USER_ROLE);
+    if (
+      userRole === 'SENIOR' &&
+      currentUserId &&
+      currentUserId !== 'senior_01' &&
+      currentUserId !== 'senior_02'
+    ) {
+      return currentUserId;
+    }
 
     // 현재 로그인된 user_info 정보로부터 복합 ID (전화번호_생년월일) 도출
     const userInfoRaw = localStorage.getItem('user_info');
@@ -118,6 +130,31 @@ export function getEffectiveSeniorId(explicitId?: string | null): string {
         }
       } catch {}
     }
+
+    // dajeong_auth_session 세션 체크
+    const authSessionRaw = localStorage.getItem('dajeong_auth_session');
+    if (authSessionRaw) {
+      try {
+        const parsedAuth = JSON.parse(authSessionRaw);
+        if (parsedAuth.role === 'SENIOR' && parsedAuth.phone && parsedAuth.birthDate) {
+          const cleanP = parsedAuth.phone.replace(/\D/g, '');
+          const cleanB = parsedAuth.birthDate.replace(/\D/g, '');
+          return `${cleanP}_${cleanB}`;
+        }
+      } catch {}
+    }
+
+    // dajeong_senior_status_v4 체크
+    const seniorRaw = localStorage.getItem('dajeong_senior_status_v4');
+    if (seniorRaw) {
+      try {
+        const parsedSenior = JSON.parse(seniorRaw);
+        if (parsedSenior?.id && parsedSenior.id !== 'senior_01' && parsedSenior.id !== 'senior_02') {
+          return parsedSenior.id;
+        }
+      } catch {}
+    }
+
     if (userRole === 'GUARDIAN') {
       return '';
     }
@@ -499,7 +536,7 @@ export const storageService = {
           const parsed = JSON.parse(scopedRaw) as (HospitalSchedule & { seniorId?: string })[];
           if (Array.isArray(parsed)) {
             return parsed
-              .filter((h) => h && h.seniorId === targetId)
+              .filter((h) => h && (h.seniorId === targetId || !h.seniorId))
               .map((h) => ({ ...h, seniorId: targetId }));
           }
         } catch {}
@@ -511,11 +548,30 @@ export const storageService = {
       []
     );
     const matching = legacyAll
-      .filter((h) => h && h.seniorId === targetId)
+      .filter((h) => h && (h.seniorId === targetId || !h.seniorId))
       .map((h) => ({ ...h, seniorId: targetId }));
     if (matching.length > 0) {
       setStoredItem(scopedKey, matching);
       return matching;
+    }
+
+    // 하위 호환: dajeong_hospital_schedules_v4 스토어에서 targetId 기준 병합 조회
+    if (typeof window !== 'undefined') {
+      const v4Raw = localStorage.getItem('dajeong_hospital_schedules_v4');
+      if (v4Raw) {
+        try {
+          const parsedV4 = JSON.parse(v4Raw);
+          if (Array.isArray(parsedV4)) {
+            const v4Matching = parsedV4
+              .filter((h: any) => h && (h.seniorId === targetId || !h.seniorId))
+              .map((h: any) => ({ ...h, seniorId: targetId }));
+            if (v4Matching.length > 0) {
+              setStoredItem(scopedKey, v4Matching);
+              return v4Matching;
+            }
+          }
+        } catch {}
+      }
     }
 
     return [];
@@ -528,6 +584,10 @@ export const storageService = {
 
   saveHospital(hospital: HospitalSchedule & { seniorId?: string }, userId?: string | null): void {
     const targetId = getEffectiveSeniorId(userId || hospital.seniorId);
+    if (!targetId) {
+      console.warn('[storageService] saveHospital: targetId is empty');
+      return;
+    }
     const scopedKey = getUserScopedKey(targetId, 'hospitals');
     const itemWithSenior = { ...hospital, seniorId: targetId };
 
@@ -552,6 +612,21 @@ export const storageService = {
       legacy.unshift(itemWithSenior);
     }
     setStoredItem(STORAGE_KEYS.LEGACY_HOSPITALS, legacy);
+
+    // DAEJEONG_HOSPITALS_KEY ('dajeong_hospital_schedules_v4') 동기화
+    if (typeof window !== 'undefined') {
+      try {
+        const v4Raw = localStorage.getItem('dajeong_hospital_schedules_v4');
+        const v4List: any[] = v4Raw ? JSON.parse(v4Raw) : [];
+        const v4Idx = v4List.findIndex((h: any) => h.id === hospital.id);
+        if (v4Idx >= 0) {
+          v4List[v4Idx] = { ...v4List[v4Idx], ...itemWithSenior };
+        } else {
+          v4List.unshift(itemWithSenior);
+        }
+        localStorage.setItem('dajeong_hospital_schedules_v4', JSON.stringify(v4List));
+      } catch {}
+    }
 
     this.addLog({
       seniorId: targetId,
@@ -585,6 +660,23 @@ export const storageService = {
       STORAGE_KEYS.LEGACY_HOSPITALS,
       legacy.filter((h) => h.id !== id)
     );
+
+    if (typeof window !== 'undefined') {
+      try {
+        const v4Raw = localStorage.getItem('dajeong_hospital_schedules_v4');
+        if (v4Raw) {
+          const v4List: any[] = JSON.parse(v4Raw);
+          localStorage.setItem(
+            'dajeong_hospital_schedules_v4',
+            JSON.stringify(v4List.filter((h: any) => h.id !== id))
+          );
+        }
+      } catch {}
+    }
+
+    try {
+      calendarService.removeHospitalSchedule(targetId, id);
+    } catch {}
 
     if (target) {
       this.addLog({

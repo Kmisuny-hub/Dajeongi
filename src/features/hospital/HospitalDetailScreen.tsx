@@ -4,7 +4,7 @@ import { useDajeongStore } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { TopGnb } from '../../components/common/TopGnb';
-import { storageService } from '../../services/storageService';
+import { storageService, getEffectiveSeniorId } from '../../services/storageService';
 
 interface HospitalDetailScreenProps {
   onBackToHome: () => void;
@@ -362,10 +362,11 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
 }) => {
   const { role, senior, seniors } = useDajeongStore();
   const { targetSeniorId } = useActiveSenior();
-  const effectiveSeniorId =
+  const rawSeniorId =
     (role === 'SENIOR'
       ? (senior?.id || targetSeniorId)
       : (targetSeniorId || senior?.id)) || '';
+  const effectiveSeniorId = getEffectiveSeniorId(rawSeniorId);
 
   // 스토리지 변경 이벤트 리스너 (병원 등록/수정/삭제 시 즉각 리렌더링)
   const [storageUpdateTrigger, setStorageUpdateTrigger] = useState(0);
