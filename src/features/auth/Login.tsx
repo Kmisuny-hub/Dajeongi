@@ -4,6 +4,7 @@ import {
   useDajeongStore,
   calculateKoreanAge,
   findRegisteredUser,
+  getRegisteredUsers,
   RegisteredUser,
 } from '../../store/dajeongStore';
 
@@ -255,6 +256,20 @@ export const Login: React.FC<LoginProps> = ({
         connectSeniorByPairCode(matchedUser.pairCode);
       }
     } else {
+      // 시니어 로그인 시: 매핑된 자녀가 등록되어 있다면 보호자명 자동 연동
+      let mappedGuardianName = '';
+      if (matchedUser.pairCode) {
+        try {
+          const regUsers = getRegisteredUsers();
+          const childUser = regUsers.find(
+            (u) => u.role === 'GUARDIAN' && u.pairCode === matchedUser.pairCode
+          );
+          if (childUser) {
+            mappedGuardianName = childUser.name;
+          }
+        } catch {}
+      }
+
       updateSeniorProfile({
         name: matchedName,
         birthDate: matchedUser.birthDate,
@@ -262,6 +277,7 @@ export const Login: React.FC<LoginProps> = ({
         phone: matchedUser.phone,
         age: calculatedAge,
         pairCode: matchedUser.pairCode,
+        ...(mappedGuardianName ? { guardianName: mappedGuardianName } : {}),
       });
     }
 

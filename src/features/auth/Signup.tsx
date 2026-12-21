@@ -599,13 +599,16 @@ export const Signup: React.FC<SignupProps> = ({
 
   // 가입 완료 팝업 "시작하기" 버튼 클릭 시 (사용자 데이터 최종 저장 후 홈 이동)
   const handleFinishModal = () => {
+    const cleanParentCode = parentInviteCode.replace(/\D/g, '');
+    const finalPairCode = selectedRole === 'SENIOR' ? seniorPairCode : (cleanParentCode || undefined);
+
     const userInfo: RegisteredUser = {
       name: name.trim(),
       birthDate: birthDate,
       calendarType: calendarType,
       phone: phone,
       role: selectedRole,
-      pairCode: selectedRole === 'SENIOR' ? seniorPairCode : parentInviteCode,
+      pairCode: finalPairCode,
       createdAt: new Date().toISOString(),
     };
 
@@ -622,6 +625,7 @@ export const Signup: React.FC<SignupProps> = ({
           birthDate,
           phone,
           calendarType,
+          pairCode: finalPairCode,
           loginAt: new Date().toISOString(),
         })
       );
