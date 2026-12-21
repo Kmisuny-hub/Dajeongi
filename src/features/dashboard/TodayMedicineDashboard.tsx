@@ -15,7 +15,6 @@ export interface SeniorDashboardInfo {
 interface TodayMedicineDashboardProps {
   medicines: MedicineItem[];
   onOpenRegister: () => void;
-  onOpenDetail?: (id: string) => void;
   onSlotClick?: (slot: MedicineTimeSlot) => void;
   isSeniorView?: boolean;
   seniorInfo?: SeniorDashboardInfo;
@@ -31,7 +30,6 @@ interface TodayMedicineDashboardProps {
 export const TodayMedicineDashboard: React.FC<TodayMedicineDashboardProps> = ({
   medicines,
   onOpenRegister,
-  onOpenDetail,
   onSlotClick,
   seniorInfo,
 }) => {

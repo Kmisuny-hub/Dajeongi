@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useDajeongStore, isMedicineForSenior } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { storageService } from '../../services/storageService';
@@ -96,7 +96,6 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
         <TodayMedicineDashboard
           medicines={seniorDisplayMedicines}
           onOpenRegister={onOpenRegisterMedicine}
-          onOpenDetail={onOpenMedicineDetail}
           onSlotClick={onOpenMedicineSlotDetail}
         />
       </section>
