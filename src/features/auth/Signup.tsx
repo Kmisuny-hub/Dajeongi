@@ -764,11 +764,11 @@ export const Signup: React.FC<SignupProps> = ({
                   }`}
                 />
                 {/* 양력 / 음력 선택 세그먼트 버튼 (생년월일 입력창과 세로 크기 100% 동일) */}
-                <div className="flex items-center h-full bg-slate-100 p-1 rounded-2xl border border-slate-200 shrink-0">
+                <div className="flex items-center h-full bg-slate-100 p-0.5 sm:p-1 rounded-2xl border border-slate-200 shrink-0">
                   <button
                     type="button"
                     onClick={() => setCalendarType('SOLAR')}
-                    className={`h-full px-3.5 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center ${
+                    className={`h-full px-2.5 sm:px-3.5 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center whitespace-nowrap ${
                       calendarType === 'SOLAR'
                         ? 'bg-orange-500 text-white shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
@@ -779,7 +779,7 @@ export const Signup: React.FC<SignupProps> = ({
                   <button
                     type="button"
                     onClick={() => setCalendarType('LUNAR')}
-                    className={`h-full px-3.5 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center ${
+                    className={`h-full px-2.5 sm:px-3.5 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center whitespace-nowrap ${
                       calendarType === 'LUNAR'
                         ? 'bg-orange-500 text-white shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'

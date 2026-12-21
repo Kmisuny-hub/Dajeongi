@@ -326,7 +326,7 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
 
           {/* 안심리포트 대시보드 (복약 캘린더 히트맵) */}
           <section>
-            <SafeReportCard useMock />
+            <SafeReportCard />
           </section>
         </>
       )}

@@ -1165,11 +1165,11 @@ export const Settings: React.FC<SettingsProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="text-[15px] font-bold text-slate-700">생년월일</label>
                   {role === 'SENIOR' && (
-                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
                       <button
                         type="button"
                         onClick={() => setEditCalendarType('SOLAR')}
-                        className={`px-2.5 py-1 rounded-lg text-[13px] font-bold transition ${
+                        className={`px-2.5 py-1 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
                           editCalendarType === 'SOLAR'
                             ? 'bg-white text-slate-900 shadow-sm font-black'
                             : 'text-slate-500'
@@ -1180,7 +1180,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       <button
                         type="button"
                         onClick={() => setEditCalendarType('LUNAR')}
-                        className={`px-2.5 py-1 rounded-lg text-[13px] font-bold transition ${
+                        className={`px-2.5 py-1 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
                           editCalendarType === 'LUNAR'
                             ? 'bg-white text-slate-900 shadow-sm font-black'
                             : 'text-slate-500'
