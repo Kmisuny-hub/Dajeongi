@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   useDajeongStore,
   calculateKoreanAge,
@@ -110,13 +110,30 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
 
   const effectiveSeniorId = mappedSenior?.id || senior?.id || activeSeniorId || targetSeniorId || 'senior_01';
   const sourceMedicines = allMedicines && allMedicines.length > 0 ? allMedicines : medicines;
+
+  // 실시간 스토리지 변경 이벤트 구독
+  const [storageUpdateTrigger, setStorageUpdateTrigger] = useState(0);
+  useEffect(() => {
+    const handleUpdate = () => setStorageUpdateTrigger((prev) => prev + 1);
+    window.addEventListener('dajeongi_store_update', handleUpdate);
+    window.addEventListener('dajeongi_storage_updated', handleUpdate);
+    return () => {
+      window.removeEventListener('dajeongi_store_update', handleUpdate);
+      window.removeEventListener('dajeongi_storage_updated', handleUpdate);
+    };
+  }, []);
+
   const guardianDisplayMedicines = useMemo(() => {
     const fromStorage = storageService.getMedications(effectiveSeniorId);
     if (fromStorage && fromStorage.length > 0) {
       return fromStorage;
     }
     return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
-  }, [sourceMedicines, effectiveSeniorId]);
+  }, [sourceMedicines, effectiveSeniorId, storageUpdateTrigger]);
+
+  const handleToggleTaken = useCallback((medId: string) => {
+    storageService.cancelMedicationTaken(medId, effectiveSeniorId);
+  }, [effectiveSeniorId]);
 
   // 실시간 Firestore/로컬 배터리 상태 리스너 구독 (배터리 %, 충전 아이콘, 마지막 확인 N분 전)
   const [liveBattery, setLiveBattery] = useState<SeniorBatteryStatus | null>(null);
@@ -305,6 +322,7 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
               onOpenRegister={onOpenRegisterMedicine}
               onOpenDetail={onOpenMedicineDetail}
               onSlotClick={onOpenMedicineSlotDetail}
+              onToggleTaken={handleToggleTaken}
               seniorInfo={
                 mappedSenior
                   ? {

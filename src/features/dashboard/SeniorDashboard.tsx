@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useDajeongStore, isMedicineForSenior } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { storageService } from '../../services/storageService';
@@ -36,27 +36,63 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
 
   const effectiveSeniorId = targetSeniorId || activeSeniorId || senior?.id || 'senior_01';
   const sourceMedicines = allMedicines && allMedicines.length > 0 ? allMedicines : medicines;
+
+  // 실시간 스토리지 변경 이벤트 구독
+  const [storageUpdateTrigger, setStorageUpdateTrigger] = useState(0);
+  useEffect(() => {
+    const handleUpdate = () => setStorageUpdateTrigger((prev) => prev + 1);
+    window.addEventListener('dajeongi_store_update', handleUpdate);
+    window.addEventListener('dajeongi_storage_updated', handleUpdate);
+    return () => {
+      window.removeEventListener('dajeongi_store_update', handleUpdate);
+      window.removeEventListener('dajeongi_storage_updated', handleUpdate);
+    };
+  }, []);
+
   const seniorDisplayMedicines = useMemo(() => {
     const fromStorage = storageService.getMedications(effectiveSeniorId);
     if (fromStorage && fromStorage.length > 0) {
       return fromStorage;
     }
     return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
-  }, [sourceMedicines, effectiveSeniorId]);
+  }, [sourceMedicines, effectiveSeniorId, storageUpdateTrigger]);
+
+  // 실수 되돌리기 (Undo) 핸들러
+  const handleToggleTaken = useCallback((medId: string) => {
+    storageService.cancelMedicationTaken(medId, effectiveSeniorId);
+  }, [effectiveSeniorId]);
 
   const morningStatus = calculateSlotTrafficLight('MORNING', seniorDisplayMedicines);
+  const totalMeds = seniorDisplayMedicines.length;
+  const takenMeds = seniorDisplayMedicines.filter((m) => m.isTaken).length;
+  const allMedsTaken = totalMeds > 0 && takenMeds === totalMeds;
+
+  // 상단 보호자/어르신 안심 멘트 결정
+  const bannerMessage = useMemo(() => {
+    if (totalMeds === 0) {
+      return '오늘 예정된 복약 일정이 없어요 😊';
+    }
+    if (allMedsTaken) {
+      return '오늘 약을 모두 챙겨드셨어요! 👏';
+    }
+    if (morningStatus === 'RED') {
+      return '아침 약을 아직 드시지 않았어요!';
+    }
+    if (takenMeds > 0) {
+      return '약 복용을 잘 진행하고 계세요 ^^';
+    }
+    return '오늘 약을 잘 챙겨드세요 ^^';
+  }, [totalMeds, allMedsTaken, morningStatus, takenMeds]);
 
   return (
     <div className="p-4 sm:p-5 space-y-6 animate-fade-in pb-12">
       {/* 1. 상단 보호자 안심 메시지 배너 (와이어프레임 스펙 - 글씨 크기 +5px 상향) */}
       <section className="flex items-center gap-2.5 px-1 pt-1">
         <span className="text-3xl select-none" role="img" aria-label="보호자">
-          👦
+          {allMedsTaken ? '🎉' : '👦'}
         </span>
         <p className="text-[21px] sm:text-[23px] font-black text-slate-800 tracking-tight leading-snug">
-          {morningStatus === 'RED'
-            ? '아침 약을 아직 드시지 않았어요!'
-            : '아침 약을 잘 챙겨 드셨어요 ^^'}
+          {bannerMessage}
         </p>
       </section>
 
@@ -67,6 +103,7 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
           onOpenRegister={onOpenRegisterMedicine}
           onOpenDetail={onOpenMedicineDetail}
           onSlotClick={onOpenMedicineSlotDetail}
+          onToggleTaken={handleToggleTaken}
         />
       </section>
 
