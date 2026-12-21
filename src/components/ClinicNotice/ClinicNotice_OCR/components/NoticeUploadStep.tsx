@@ -6,6 +6,7 @@
  */
 
 import React, { useRef, useState } from 'react';
+import { Camera, Images, X } from 'lucide-react';
 import { normalizeNoticeImage, NormalizedImageResult } from '../services/imageProcessor';
 
 interface NoticeUploadStepProps {
@@ -21,7 +22,11 @@ export const NoticeUploadStep: React.FC<NoticeUploadStepProps> = ({
   onBack,
   isLoading = false,
 }) => {
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+
+  // 가이드 팝업 상태
+  const [showGuideModal, setShowGuideModal] = useState<boolean>(false);
 
   // 화질 경고 모달 상태
   const [qualityWarning, setQualityWarning] = useState<{
@@ -68,8 +73,8 @@ export const NoticeUploadStep: React.FC<NoticeUploadStepProps> = ({
   const handleRetake = () => {
     setQualityWarning({ show: false, type: 'blur', file: null, normalized: null });
     setPreviewUrl(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-    fileInputRef.current?.click();
+    if (cameraInputRef.current) cameraInputRef.current.value = '';
+    cameraInputRef.current?.click();
   };
 
   const handleProceedAnyway = () => {
@@ -82,68 +87,60 @@ export const NoticeUploadStep: React.FC<NoticeUploadStepProps> = ({
 
   return (
     <div className="flex flex-col min-h-full bg-[#F5F7FA] text-[#1F2638] font-sans pb-10">
-      {/* 상단 네비게이션 헤더 */}
-      <div className="h-16 border-b border-[#E3E8EF] bg-white flex items-center px-4 sticky top-0 z-10">
+      {/* 히든 파일 인풋 (1: 카메라 즉시 촬영, 2: 사진첩 앨범 즉시 열기) */}
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={handleFileChange}
+      />
+      <input
+        ref={galleryInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/jpg,image/webp,image/heic,image/heif,image/*"
+        className="hidden"
+        onChange={handleFileChange}
+      />
+
+      {/* 상단 네비게이션 헤더: ← 이전으로 | 사진 등록 ⓘ */}
+      <div className="h-16 border-b border-[#E3E8EF] bg-white flex items-center px-4 sticky top-0 z-10 justify-between">
         {onBack && (
           <button
             type="button"
             onClick={onBack}
-            className="flex items-center gap-1.5 min-h-[44px] text-[18px] font-bold text-[#475569] active:opacity-70"
+            className="flex items-center gap-1.5 min-h-[44px] text-[18px] font-bold text-[#475569] active:opacity-70 cursor-pointer"
           >
             ← 이전으로
           </button>
         )}
-        <div className="flex-1 text-center text-[20px] font-extrabold pr-12">
-          사진 등록 안내
+
+        <div className="flex items-center justify-center gap-1.5 flex-1 pr-14">
+          <span className="text-[20px] font-extrabold text-[#1F2638]">사진 등록</span>
+          <button
+            type="button"
+            onClick={() => setShowGuideModal(true)}
+            className="w-5 h-5 rounded-full border-2 border-emerald-500 text-emerald-600 flex items-center justify-center text-xs font-black hover:bg-emerald-50 active:scale-90 transition cursor-pointer"
+            title="사진 등록 가이드"
+            aria-label="사진 등록 가이드 보기"
+          >
+            i
+          </button>
         </div>
       </div>
 
       <div className="p-4 flex flex-col gap-4 flex-1 max-w-[480px] mx-auto w-full">
-        {/* 안내 카드 */}
-        <div className="bg-white border-[1.5px] border-[#E3E8EF] rounded-[24px] p-5 flex flex-col gap-4 shadow-sm">
-          <div>
-            <div className="text-[23px] font-extrabold leading-tight">
-              아래 예시처럼 찍어주세요!
-            </div>
-            <div className="text-[18px] font-bold text-[#334155] mt-1.5">
-              진료 후 <span className="text-[#2E8B57]">안내문 1장</span>이면 돼요!
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-3.5 pt-1 border-t border-[#F1F5F9]">
-            <div>
-              <div className="text-[20px] font-extrabold text-[#1F2638]">① 밝은 곳에서</div>
-              <div className="text-[16px] font-medium text-[#475569] pl-6 mt-0.5">
-                어두우면 글씨가 잘 안 보여요
-              </div>
-            </div>
-            <div>
-              <div className="text-[20px] font-extrabold text-[#1F2638]">② 종이 전체가 보이도록</div>
-              <div className="text-[16px] font-medium text-[#475569] pl-6 mt-0.5">
-                병원 이름, 예약 날짜, 시간이 모두 보여야 해요
-              </div>
-            </div>
-            <div>
-              <div className="text-[20px] font-extrabold text-[#1F2638]">③ 바르게 펴놓고 촬영해주세요</div>
-              <div className="text-[16px] font-medium text-[#475569] pl-6 mt-0.5">
-                빛 반사나 구김이 심하면 잘 안 보여요
-              </div>
-            </div>
-          </div>
-        </div>
-
         {/* 사진 업로드 카드 */}
-        <div className="bg-white border-[1.5px] border-[#E3E8EF] rounded-[24px] p-5 flex flex-col gap-3.5 shadow-sm">
-          <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-full bg-[#FBF3B4] text-[#6B5300] text-[18px] font-extrabold flex items-center justify-center">
-              1
-            </span>
-            <span className="text-[20px] font-extrabold">안내문 사진</span>
-          </div>
+        <div className="bg-white border-[1.5px] border-[#E3E8EF] rounded-[24px] p-5 flex flex-col gap-4 shadow-sm">
+          {/* 예시 사진 제목 (숫자 없이 '진료 후 안내문') */}
+          <h3 className="text-[19px] sm:text-[20px] font-black text-slate-900 tracking-tight">
+            진료 후 안내문
+          </h3>
 
-          {/* 사진 미리보기 or 예시 영역 */}
+          {/* 사진 미리보기 or 예시 영역 (검정 베젤 + 중앙 흰색 볼드 '예 시') */}
           {previewUrl ? (
-            <div className="aspect-[4/3] rounded-[18px] overflow-hidden bg-black flex items-center justify-center border border-[#CBD5E1]">
+            <div className="aspect-[4/3] rounded-[18px] overflow-hidden bg-black flex items-center justify-center border-2 border-slate-800">
               <img
                 src={previewUrl}
                 alt="안내문 미리보기"
@@ -151,52 +148,130 @@ export const NoticeUploadStep: React.FC<NoticeUploadStepProps> = ({
               />
             </div>
           ) : (
-            <div className="aspect-[4/3] rounded-[18px] bg-[#E9EDF3] flex flex-col items-center justify-center text-[#475569] font-bold text-[17px] border border-[#CBD5E1]">
-              <span>📄 안내문 예시 사진</span>
-              <span className="text-[14px] text-[#64748B] font-medium mt-1">(개인정보는 자동으로 가려져요)</span>
+            <div className="relative aspect-[4/3] rounded-[18px] bg-slate-950 overflow-hidden flex items-center justify-center border-2 border-slate-900 shadow-md select-none">
+              <img
+                src="/images/guide/hospital_guide.jpg"
+                alt="안내문 예시"
+                className="w-full h-full object-contain opacity-70"
+              />
+              <div className="absolute inset-2 border border-white/20 rounded-xl pointer-events-none" />
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <span
+                  className="text-[63px] sm:text-[78px] font-extrabold text-white tracking-normal select-none"
+                  style={{
+                    fontFamily: "'NanumSquare', 'Pretendard', sans-serif",
+                    fontWeight: 800,
+                    textShadow: '0 2px 10px rgba(0, 0, 0, 0.8)',
+                  }}
+                >
+                  예 시
+                </span>
+              </div>
             </div>
           )}
 
-          {/* 숨겨진 input 엘리먼트 (사진 촬영/앨범 선택 통합) */}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleFileChange}
-          />
-
-          {/* 2가지 등록 방법 버튼: 사진으로 선택하기 & 직접 선택하기 */}
+          {/* 2가지 등록 버튼: 촬영하기 & 사진 가져오기 (단 1회 클릭 직통 실행) */}
           <div className="grid grid-cols-2 gap-3 mt-1">
-            {/* 1. 사진으로 선택하기 (이모티콘 2개: 카메라 + 앨범) */}
+            {/* 1. 📷 촬영하기 버튼 */}
             <button
               type="button"
               disabled={isLoading}
-              onClick={() => fileInputRef.current?.click()}
-              className="min-h-[100px] rounded-[20px] bg-[#FFFBEF] border-[2.5px] border-[#F2C94C] text-[#5A2A0C] font-extrabold text-[19px] flex flex-col items-center justify-center gap-1.5 active:scale-[0.98] transition-transform shadow-xs"
+              onClick={() => cameraInputRef.current?.click()}
+              className="min-h-[58px] rounded-2xl border-2 border-[#86EFAC] bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#14532D] font-black text-[17px] sm:text-[18px] flex items-center justify-center gap-2 active:scale-[0.98] transition shadow-xs cursor-pointer"
             >
-              <div className="flex items-center gap-1 text-2xl">
-                <span>📷</span>
-                <span>🖼️</span>
-              </div>
-              <span>사진으로 선택하기</span>
+              <Camera className="w-5 h-5 text-[#16A34A] stroke-[2.4]" />
+              <span>촬영하기</span>
             </button>
 
-            {/* 2. 직접 선택하기 (이모티콘 1개) */}
+            {/* 2. 🖼️ 사진 가져오기 버튼 */}
             <button
               type="button"
               disabled={isLoading}
-              onClick={onManualInput}
-              className="min-h-[100px] rounded-[20px] bg-[#F0FDF4] border-[2.5px] border-[#86EFAC] text-[#14532D] font-extrabold text-[19px] flex flex-col items-center justify-center gap-1.5 active:scale-[0.98] transition-transform shadow-xs"
+              onClick={() => {
+                if (galleryInputRef.current) {
+                  galleryInputRef.current.value = '';
+                  galleryInputRef.current.click();
+                }
+              }}
+              className="min-h-[58px] rounded-2xl border-2 border-[#93C5FD] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1E40AF] font-black text-[17px] sm:text-[18px] flex items-center justify-center gap-2 active:scale-[0.98] transition shadow-xs cursor-pointer"
             >
-              <div className="text-2xl">
-                <span>✍️</span>
-              </div>
-              <span>직접 선택하기</span>
+              <Images className="w-5 h-5 text-[#2563EB] stroke-[2.4]" />
+              <span>사진 가져오기</span>
             </button>
           </div>
         </div>
       </div>
+
+      {/* 사진 등록 가이드 팝업 모달 */}
+      {showGuideModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="w-full max-w-[360px] bg-white rounded-[28px] p-6 space-y-5 shadow-2xl animate-scale-up border border-slate-100">
+            {/* 상단 헤더 */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2 text-slate-900 font-black text-[19px]">
+                <span className="w-6 h-6 rounded-full border-2 border-emerald-500 text-emerald-600 flex items-center justify-center text-xs font-black">
+                  i
+                </span>
+                <span>사진 등록 가이드</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGuideModal(false)}
+                className="p-1 rounded-full text-slate-400 hover:text-slate-600 transition cursor-pointer"
+              >
+                <X className="w-5 h-5 stroke-[2.5]" />
+              </button>
+            </div>
+
+            {/* 본문 가이드 */}
+            <div className="space-y-4 text-left">
+              <h3 className="text-[20px] font-black text-slate-900">
+                이렇게 등록해주세요!
+              </h3>
+
+              <div className="space-y-3.5">
+                <div className="space-y-0.5">
+                  <h4 className="text-[17px] font-black text-slate-900">
+                    ① 밝은 곳에서
+                  </h4>
+                  <p className="text-[15px] font-semibold text-slate-600 pl-4">
+                    어두우면 글씨가 잘 안보여요
+                  </p>
+                </div>
+
+                <div className="space-y-0.5">
+                  <h4 className="text-[17px] font-black text-slate-900">
+                    ② 전체가 보이도록
+                  </h4>
+                  <p className="text-[15px] font-semibold text-slate-600 pl-4">
+                    잘린 부분 없이 화면에 쏙 담아주세요
+                  </p>
+                </div>
+
+                <div className="space-y-0.5">
+                  <h4 className="text-[17px] font-black text-slate-900">
+                    ③ 바르게 펴놓고
+                  </h4>
+                  <p className="text-[15px] font-semibold text-slate-600 pl-4">
+                    접힌 곳 없이 펼쳐서 위에서 찍어주세요
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* 확인했어요 버튼 */}
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setShowGuideModal(false)}
+                className="w-full py-4 rounded-2xl bg-[#00B86B] hover:bg-[#009E5B] text-white font-black text-[18px] shadow-md active:scale-[0.98] transition cursor-pointer flex items-center justify-center"
+              >
+                확인했어요
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 화질 경고 모달 (사진이 흐리거나 어두울 때) */}
       {qualityWarning.show && (

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>분석 중 화면 (C안)</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;800;900&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; background: #E9EBF0; }
+  .screen { width: 390px; height: 844px; margin: 0 auto; box-sizing: border-box; background: #FBEFE2; font-family: 'Pretendard', 'Noto Sans KR', sans-serif; color: #1B2333; position: relative; overflow: hidden; }
+
+  /* 말풍선 */
+  .bubble { position: absolute; left: 24px; right: 24px; top: 150px; background: #FFFFFF; border-radius: 28px; padding: 28px 20px 30px; box-shadow: 0 8px 24px rgba(160,100,40,0.12); display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .bubble-tail { position: absolute; bottom: -20px; left: 160px; }
+  .msg-box { position: relative; width: 100%; height: 44px; }
+  .msg { position: absolute; inset: 0; margin: 0; text-align: center; font-size: 28px; line-height: 44px; font-weight: 900; opacity: 0; transition: opacity 0.6s ease; }
+  .msg.is-active { opacity: 1; }
+  .dots { display: flex; gap: 10px; }
+  .dot { width: 14px; height: 14px; border-radius: 7px; background: #D4692F; animation: dot 1.2s ease-in-out infinite; }
+  .dot:nth-child(2) { animation-delay: .2s; }
+  .dot:nth-child(3) { animation-delay: .4s; }
+
+  /* 다정이 + 안내문 + 돋보기 */
+  .character { position: absolute; left: 96px; top: 360px; width: 200px; height: auto; animation: sway 4s ease-in-out infinite; }
+  .paper { position: absolute; left: 22px; top: 580px; width: 346px; height: 300px; box-sizing: border-box; background: #FFFFFF; border: 2px solid #EBD9C3; border-radius: 18px; padding: 24px 26px; transform: rotate(-3deg); display: flex; flex-direction: column; gap: 14px; }
+  .paper .row-head { display: flex; align-items: center; gap: 10px; }
+  .paper .logo { width: 22px; height: 22px; border-radius: 6px; background: #D4692F; }
+  .paper .title { width: 120px; height: 11px; border-radius: 6px; background: #4A5263; }
+  .paper .line { height: 10px; border-radius: 5px; background: #E3E6EC; }
+  .paper .line.highlight { height: 16px; background: #FBE6A6; }
+  .magnifier { position: absolute; left: 118px; top: 556px; width: 160px; height: 120px; animation: sweep 4s ease-in-out infinite; }
+
+  @keyframes dot { 0%,100% { transform: translateY(0); opacity: .35 } 40% { transform: translateY(-8px); opacity: 1 } }
+  @keyframes sweep { 0%,100% { transform: translate(-60px,0) rotate(-6deg) } 50% { transform: translate(50px,6px) rotate(5deg) } }
+  @keyframes sway { 0%,100% { transform: translateX(-5px) rotate(-2deg) } 50% { transform: translateX(5px) rotate(2deg) } }
+  @media (prefers-reduced-motion: reduce) { .dot, .magnifier, .character { animation: none; } }
+</style>
+</head>
+<body>
+<main class="screen">
+
+  <div class="bubble">
+    <div class="msg-box" aria-live="polite">
+      <p class="msg is-active">안내문을 읽고 있어요</p>
+      <p class="msg">끄지 말고 기다려주세요</p>
+    </div>
+    <div class="dots" aria-hidden="true"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+    <svg class="bubble-tail" width="36" height="22" viewBox="0 0 36 22" aria-hidden="true"><path d="M0 0 H36 L18 22 Z" fill="#FFFFFF"/></svg>
+  </div>
+
+  <img class="character" src="./assets/dajeong_curious.png" alt="돋보기를 들고 안내문을 들여다보는 다정이">
+
+  <div class="paper" aria-hidden="true">
+    <div class="row-head"><div class="logo"></div><div class="title"></div></div>
+    <div class="line" style="width: 100%"></div>
+    <div class="line highlight" style="width: 72%"></div>
+    <div class="line" style="width: 90%"></div>
+    <div class="line" style="width: 60%"></div>
+  </div>
+
+  <div class="magnifier" aria-hidden="true">
+    <svg width="160" height="120" viewBox="0 0 160 120">
+      <line x1="72" y1="54" x2="120" y2="20" stroke="#B4602B" stroke-width="13" stroke-linecap="round"/>
+      <circle cx="46" cy="78" r="34" fill="rgba(255,255,255,0.4)" stroke="#6E4322" stroke-width="8"/>
+      <path d="M28 66 A20 20 0 0 1 40 56" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="124" cy="18" r="14" fill="#F9D3B1" stroke="#3B2A1E" stroke-width="3"/>
+      <path d="M116 14 Q121 11 126 13 M115 20 Q120 17 125 19" fill="none" stroke="#3B2A1E" stroke-width="2.2" stroke-linecap="round"/>
+    </svg>
+  </div>
+</main>
+
+<script>
+  // 문구 2개를 6초마다 번갈아 보여줌
+  const msgs = document.querySelectorAll('.msg');
+  let i = 0;
+  setInterval(() => {
+    msgs[i].classList.remove('is-active');
+    i = (i + 1) % msgs.length;
+    msgs[i].classList.add('is-active');
+  }, 6000);
+</script>
+</body>
+</html>

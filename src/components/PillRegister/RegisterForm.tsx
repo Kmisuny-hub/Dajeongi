@@ -114,6 +114,9 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
   const [newCardTiming, setNewCardTiming] = useState<string>('식후 30분');
   const [newCardDose, setNewCardDose] = useState<string>('1포');
 
+  // 스크롤 이동용 Ref
+  const navTabsRef = React.useRef<HTMLElement>(null);
+
   // '확인 필수' 상세 안내 팝업 상태
   const [activeNeedsCheckReason, setActiveNeedsCheckReason] = useState<string | null>(null);
 
@@ -337,9 +340,10 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
         {/* ───────────────────────────────────────────────────────────── */}
         {/* 3. 이동 탭 영역 (아침, 점심, 저녁, 자기 전)                     */}
         {/* ───────────────────────────────────────────────────────────── */}
-        <nav className="flex items-center justify-between gap-1.5 sm:gap-2">
+        <nav ref={navTabsRef} className="flex items-center justify-between gap-1.5 sm:gap-2 scroll-mt-2">
           {SLOT_ORDER.map((slot) => {
             const isActive = activeSlot === slot;
+            const isReviewed = reviewedSlots[slot];
             const slotLabel = SLOT_KO[slot]; // '아침', '점심', '저녁', '자기 전'
 
             return (
@@ -347,13 +351,16 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
                 key={slot}
                 type="button"
                 onClick={() => onSlotChange(slot)}
-                className={`flex-1 py-2.5 px-2 rounded-full text-center text-sm sm:text-base transition active:scale-95 shadow-2xs ${
+                className={`flex-1 py-2.5 px-2 rounded-2xl text-center text-sm sm:text-base transition active:scale-95 shadow-2xs relative flex items-center justify-center gap-1 ${
                   isActive
                     ? 'bg-[#FEF7A7] border-2 border-slate-700 font-black text-slate-900 shadow-sm'
+                    : isReviewed
+                    ? 'bg-[#E7F5EC] border-2 border-[#9BD3AF] font-black text-[#1F7A45]'
                     : 'bg-white border-2 border-slate-300 font-bold text-slate-700 hover:border-slate-400'
                 }`}
               >
-                {slotLabel}
+                <span>{slotLabel}</span>
+                {isReviewed && <Check className="w-4 h-4 stroke-[3] text-[#1F7A45]" />}
               </button>
             );
           })}
@@ -542,36 +549,49 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
             <span>[{currentSlotLabel}]에 약 카드 추가하기</span>
           </button>
 
-          {/* 현재 시간대 확인 완료 버튼 */}
+          {/* 현재 시간대 확인 완료 버튼 (병원 플로우 동일) */}
           <button
             type="button"
-            onClick={() => onConfirmCurrentSlot(activeSlot)}
-            className={`w-full py-4 font-black text-lg rounded-2xl shadow transition flex items-center justify-center gap-2 active:scale-98 ${
+            onClick={() => {
+              onConfirmCurrentSlot(activeSlot);
+              setTimeout(() => {
+                navTabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }, 50);
+            }}
+            className={`w-full min-h-[58px] sm:min-h-[64px] font-extrabold text-[18px] sm:text-[19px] rounded-[18px] shadow transition flex items-center justify-center gap-2 active:scale-98 ${
               isCurrentSlotReviewed
-                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                : 'bg-orange-500 hover:bg-orange-600 text-white'
+                ? 'bg-[#E7F5EC] border-2 border-[#9BD3AF] text-[#1F7A45]'
+                : 'bg-[#BF5512] text-white active:bg-[#9C430B]'
             }`}
           >
-            <Check className="w-6 h-6 stroke-[3]" />
+            <Check className="w-5 h-5 stroke-[3]" />
             <span>
               {isCurrentSlotReviewed
-                ? `[${currentSlotLabel}] 확인 완료됨 (다시 확인하기)`
-                : `네, 맞아요! [${currentSlotLabel}] 확인 완료`}
+                ? `✓ [${currentSlotLabel}] 확인 완료 (다시 누르면 취소)`
+                : `✓ 네, 맞아요! [${currentSlotLabel}] 확인했어요`}
             </span>
           </button>
 
-          {/* 최종 복용 일정 등록 완료 버튼 (전체 완료 또는 즉시 완료) */}
+          {/* 미확인 슬롯 안내 배너 */}
+          {!allSlotsReviewed && (
+            <div className="bg-red-50 border border-red-200 text-[#C62828] text-[15px] font-extrabold px-4 py-2.5 rounded-xl flex items-center justify-center text-center animate-shake">
+              ⚠ 확인하지 않은 약 일정이 {SLOT_ORDER.filter((s) => !reviewedSlots[s]).length}개 남았어요
+            </div>
+          )}
+
+          {/* 최종 복용 일정 등록 완료 버튼 (병원 플로우 동일) */}
           <button
             type="button"
+            disabled={!allSlotsReviewed}
             onClick={onFinalSubmit}
-            className={`w-full py-4 font-black text-lg rounded-2xl shadow-touch flex items-center justify-center gap-2 active:scale-98 transition ${
+            className={`w-full min-h-[64px] font-extrabold text-[20px] rounded-[20px] flex items-center justify-center gap-2 transition ${
               allSlotsReviewed
-                ? 'bg-gradient-to-r from-orange-600 to-amber-500 text-white animate-bounce-subtle'
-                : 'bg-slate-800 hover:bg-slate-900 text-white'
+                ? 'bg-gradient-to-r from-[#E86E25] to-[#EB782E] text-white shadow-lg active:scale-[0.99] cursor-pointer'
+                : 'bg-[#CBD5E1] text-[#94A3B8] cursor-not-allowed shadow-none'
             }`}
           >
             <Check className="w-6 h-6 stroke-[3]" />
-            <span>최종 복용 일정 등록 완료</span>
+            <span>약 등록 완료하기</span>
           </button>
         </section>
       </main>

@@ -1,25 +1,54 @@
 /**
  * =================================================================
  * [ClinicNotice_OCR] NoticeCompleteStep.tsx
- * 6. 병원 일정 등록 완료 화면 (3번째 약 복용 완료 화면 UI 완벽 융합)
+ * 병원 등록 완료 화면 (B안 - 다정이 캐릭터 아바타 + 등록 요약 카드)
  * =================================================================
  */
 
 import React, { useEffect } from 'react';
-import { ClinicAppointment } from '../types';
-import { formatTimeKorean } from '../validationUtils';
 import confetti from 'canvas-confetti';
+import dajeongHappyImg from '../../../HospitalRegister/assets/dajeong_happy.png';
 
 interface NoticeCompleteStepProps {
-  appointments: ClinicAppointment[] | any[];
+  appointments: any[];
   onFinish?: () => void;
   onComplete?: (items: any[]) => void;
   onGoCalendar?: () => void;
   onRegisterMore?: () => void;
 }
 
+/**
+ * 날짜 문자열을 '7월 5일 (월)' 형식으로 변환
+ */
+function formatShortKoreanDate(dateStr?: string): string {
+  if (!dateStr) return '7월 5일 (월)';
+  try {
+    const clean = dateStr.replace(/\./g, '-').replace(/\//g, '-');
+    const parts = clean.split('-').map((v) => parseInt(v, 10));
+    let y = new Date().getFullYear();
+    let m = 7;
+    let d = 5;
+
+    if (parts.length === 3) {
+      y = parts[0];
+      m = parts[1];
+      d = parts[2];
+    } else if (parts.length === 2) {
+      m = parts[0];
+      d = parts[1];
+    }
+
+    const dateObj = new Date(y, m - 1, d);
+    const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
+    const dayOfWeek = dayNames[dateObj.getDay()] || '';
+    return `${m}월 ${d}일 (${dayOfWeek})`;
+  } catch {
+    return dateStr;
+  }
+}
+
 export const NoticeCompleteStep: React.FC<NoticeCompleteStepProps> = ({
-  appointments,
+  appointments = [],
   onFinish,
   onComplete,
   onGoCalendar,
@@ -32,12 +61,12 @@ export const NoticeCompleteStep: React.FC<NoticeCompleteStepProps> = ({
         spread: 60,
         origin: { y: 0.6 },
       });
-    } catch (err) {
+    } catch {
       // ignore
     }
   }, []);
 
-  const handleFinish = () => {
+  const handleConfirm = () => {
     if (onGoCalendar) {
       onGoCalendar();
     } else if (onComplete) {
@@ -47,79 +76,161 @@ export const NoticeCompleteStep: React.FC<NoticeCompleteStepProps> = ({
     }
   };
 
-  const firstAppt = appointments[0] || {};
+  // 등록 데이터 추출 (예약 리스트 중 첫 번째/가장 빠른 항목 기준)
+  const sortedAppts = [...appointments].sort((a, b) => {
+    const dateA = a.date || a.visitDate || '';
+    const dateB = b.date || b.visitDate || '';
+    return dateA.localeCompare(dateB);
+  });
+
+  const firstAppt = sortedAppts[0] || {};
   const hospitalName =
-    firstAppt.hospital_name || firstAppt.hospitalName || '병원';
+    firstAppt.hospital_name || firstAppt.hospitalName || '분당서울대학교병원';
   const departmentName =
     firstAppt.department || firstAppt.departmentName || '진료과';
 
-  // 일정 요약 텍스트
-  let scheduleSummary = '';
-  if (appointments.length === 1) {
-    scheduleSummary = `${firstAppt.date || ''} ${
-      firstAppt.time ? `(${formatTimeKorean(firstAppt.time)})` : ''
-    }`.trim();
-  } else if (appointments.length > 1) {
-    scheduleSummary = `${firstAppt.date || ''} 외 ${appointments.length - 1}건`;
-  } else {
-    scheduleSummary = '등록 완료';
-  }
+  // 날짜 포맷팅: 가장 빠른 날짜 표출 + '외 N개' (2개 이상인 경우)
+  const rawDate = firstAppt.date || firstAppt.visitDate;
+  const baseDateFormatted = formatShortKoreanDate(rawDate);
+  const extraCount = sortedAppts.length - 1;
+  const dateSummary =
+    extraCount > 0
+      ? `${baseDateFormatted} 외 ${extraCount}개`
+      : baseDateFormatted;
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#F8FAFC] text-[#1F2638] font-sans">
-      <div className="p-6 flex flex-col items-center justify-center gap-6 flex-1 max-w-[420px] mx-auto w-full my-auto">
-        {/* 성공 체크 원형 아이콘 (3번째 사진 스타일) */}
-        <div className="w-24 h-24 rounded-full bg-[#D1F0DB] flex items-center justify-center shadow-xs">
-          <svg
-            className="w-12 h-12 text-[#1E7E34]"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            strokeWidth={3}
+    <div className="w-full min-h-screen bg-[#E9EBF0] flex items-center justify-center font-['Pretendard','Noto_Sans_KR',sans-serif]">
+      <main className="w-full max-w-[390px] h-[844px] min-h-[844px] box-border bg-[#F5F6FA] text-[#1B2333] flex flex-col items-center px-[24px] pt-[140px] pb-[28px] relative overflow-hidden shadow-xl mx-auto">
+        {/* 1. 아바타 영역 (원형 배경 + 웃는 다정이 + 우하단 체크 배지) */}
+        <div className="relative w-[140px] h-[140px] flex-shrink-0">
+          <div className="absolute inset-0 rounded-[70px] bg-[#DCEFE0] overflow-hidden">
+            <img
+              src={dajeongHappyImg}
+              alt="웃고 있는 다정이"
+              className="absolute left-[22px] top-[18px] w-[100px] h-auto"
+            />
+          </div>
+          <div
+            className="absolute -right-[4px] -bottom-[2px] w-[48px] h-[48px] box-border rounded-[24px] bg-[#2F8A4E] border-[4px] border-[#F5F6FA] flex items-center justify-center shadow-sm"
+            aria-hidden="true"
           >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-          </svg>
-        </div>
-
-        {/* 타이틀 및 서브텍스트 */}
-        <div className="text-center flex flex-col gap-2">
-          <h2 className="text-[28px] font-extrabold text-[#1F2638] tracking-tight">
-            병원 일정 등록 완료!
-          </h2>
-          <p className="text-[16px] text-[#475569] font-medium leading-relaxed px-2">
-            등록하신 병원 방문 일정이 어르신의 병원 일정에 성공적으로 추가되었습니다.
-          </p>
-        </div>
-
-        {/* 요약 정보 카드 (3번째 사진 레이아웃과 100% 일치) */}
-        <div className="w-full bg-white border border-[#E2E8F0] rounded-[24px] p-6 flex flex-col gap-4 shadow-sm">
-          <div className="flex justify-between items-center text-[16px]">
-            <span className="font-bold text-[#64748B]">등록된 병원</span>
-            <span className="font-extrabold text-[#1F2638] text-right">{hospitalName}</span>
-          </div>
-
-          <div className="flex justify-between items-center text-[16px]">
-            <span className="font-bold text-[#64748B]">진료과</span>
-            <span className="font-extrabold text-[#1F2638] text-right">{departmentName}</span>
-          </div>
-
-          <div className="flex justify-between items-center text-[16px]">
-            <span className="font-bold text-[#64748B]">예약 일정</span>
-            <span className="font-extrabold text-[#1F2638] text-right">{scheduleSummary}</span>
+            <svg width="24" height="24" viewBox="0 0 24 24">
+              <path
+                d="M5 12.5l4.5 4.5L19 7.5"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="3.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </div>
         </div>
 
-        {/* 주황색 병원 일정 상세 정보 확인하기 단일 버튼 */}
-        <div className="w-full mt-2">
-          <button
-            type="button"
-            onClick={handleFinish}
-            className="w-full min-h-[64px] rounded-[20px] bg-[#E86E25] text-white font-extrabold text-[20px] shadow-md active:bg-[#D45E17] active:scale-[0.99] transition-all flex items-center justify-center"
-          >
-            병원 일정 상세 정보 확인하기
-          </button>
-        </div>
-      </div>
+        {/* 2. 메인 헤더 타이틀 */}
+        <h1 className="mt-[28px] mb-0 text-center text-[32px] leading-[44px] font-[900] tracking-tight text-[#1B2333]">
+          병원 등록이<br />
+          완료되었습니다!
+        </h1>
+
+        {/* 3. 등록 정보 요약 카드 */}
+        <section className="mt-[36px] w-full box-border bg-white border border-[#E3E7EF] rounded-[26px] px-[22px] py-[16px] flex flex-col gap-[12px] shadow-sm">
+          {/* 병원 이름 */}
+          <div className="flex items-center gap-[16px]">
+            <div
+              className="w-[48px] h-[48px] flex-shrink-0 rounded-[14px] bg-[#FDEBDD] flex items-center justify-center"
+              aria-hidden="true"
+            >
+              <svg width="26" height="26" viewBox="0 0 24 24">
+                <path
+                  d="M4 20V8l8-4 8 4v12z"
+                  fill="none"
+                  stroke="#C2591F"
+                  strokeWidth="2.2"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M12 9v6M9 12h6"
+                  stroke="#C2591F"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </div>
+            <span className="text-[22px] leading-[32px] font-[700] text-[#1B2333] break-keep break-words flex-1">
+              {hospitalName}
+            </span>
+          </div>
+
+          {/* 진료과 */}
+          <div className="flex items-center gap-[16px]">
+            <div
+              className="w-[48px] h-[48px] flex-shrink-0 rounded-[14px] bg-[#E4F2E8] flex items-center justify-center"
+              aria-hidden="true"
+            >
+              <svg width="26" height="26" viewBox="0 0 24 24">
+                <path
+                  d="M6 3v6a4 4 0 0 0 8 0V3M10 13v3a4 4 0 0 0 8 0v-2"
+                  fill="none"
+                  stroke="#2F7D45"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                <circle
+                  cx="18"
+                  cy="12"
+                  r="2"
+                  fill="none"
+                  stroke="#2F7D45"
+                  strokeWidth="2.2"
+                />
+              </svg>
+            </div>
+            <span className="text-[22px] leading-[32px] font-[700] text-[#1B2333] break-keep break-words flex-1">
+              {departmentName}
+            </span>
+          </div>
+
+          {/* 예약 일자 */}
+          <div className="flex items-center gap-[16px]">
+            <div
+              className="w-[48px] h-[48px] flex-shrink-0 rounded-[14px] bg-[#FFF1C9] flex items-center justify-center"
+              aria-hidden="true"
+            >
+              <svg width="26" height="26" viewBox="0 0 24 24">
+                <rect
+                  x="3.5"
+                  y="5"
+                  width="17"
+                  height="15.5"
+                  rx="3"
+                  fill="none"
+                  stroke="#8A5A12"
+                  strokeWidth="2"
+                />
+                <path
+                  d="M3.5 10h17M8 3v4M16 3v4"
+                  stroke="#8A5A12"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </div>
+            <span className="text-[22px] leading-[32px] font-[700] text-[#1B2333] break-keep flex-1">
+              {dateSummary}
+            </span>
+          </div>
+        </section>
+
+        {/* 4. 확인 버튼 */}
+        <button
+          type="button"
+          onClick={handleConfirm}
+          className="mt-auto w-full h-[68px] border-0 rounded-[22px] bg-[#CF6529] hover:bg-[#B8541F] active:scale-[0.99] text-white font-['Pretendard','Noto_Sans_KR',sans-serif] text-[24px] font-[800] cursor-pointer shadow-md transition-all flex items-center justify-center"
+        >
+          확인
+        </button>
+      </main>
     </div>
   );
 };
