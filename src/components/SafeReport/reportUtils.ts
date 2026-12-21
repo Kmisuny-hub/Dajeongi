@@ -49,20 +49,22 @@ export const TIME_SLOT_DEFS: { slot: MedicineTimeSlot; label: string; defaultTim
  * 3) 파싱 실패 시 fallback (오래된 날짜로 간주하여 누락 방지)
  */
 export function getMedicineCreatedAt(med: MedicineItem): Date {
+  // 1순위: createdAt ISO 문자열 (명시적인 등록일자 최우선)
+  if (med.createdAt && typeof med.createdAt === 'string') {
+    const d = new Date(med.createdAt);
+    if (!isNaN(d.getTime())) {
+      return d;
+    }
+  }
+
+  // 2순위: id 내 타임스탬프 (ms 단위: 13자리 이상)
   if (med.id && typeof med.id === 'string') {
-    const match = med.id.match(/^med_(\d+)/);
+    const match = med.id.match(/^med_(\d{10,15})/);
     if (match && match[1]) {
       const ts = parseInt(match[1], 10);
       if (!isNaN(ts) && ts > 0) {
         return new Date(ts);
       }
-    }
-  }
-
-  if (med.createdAt && typeof med.createdAt === 'string') {
-    const d = new Date(med.createdAt);
-    if (!isNaN(d.getTime())) {
-      return d;
     }
   }
 

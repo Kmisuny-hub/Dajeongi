@@ -173,14 +173,21 @@ export function getUserScopedKey(
 }
 
 // ============================================================================
-// 1951-01-01 / 010-1111-1111 계정 판별 헬퍼
+// 1951-01-01 / 010-1111-1111 계정 판별 헬퍼 (01011111111 / 19510101 / 19540101 / 일할매님 / 김다정 대응)
 // ============================================================================
 export function isTest19510101Account(targetId?: string | null): boolean {
   if (targetId) {
     const cleanId = targetId.replace(/\D/g, '');
-    if (cleanId === '0101111111119510101' || cleanId === '1951010101011111111') return true;
-    if (targetId.includes('01011111111') && targetId.includes('19510101')) return true;
-    if (targetId.includes('010-1111-1111') && targetId.includes('1951-01-01')) return true;
+    if (
+      cleanId.includes('01011111111') ||
+      cleanId.includes('19510101') ||
+      cleanId.includes('19540101') ||
+      targetId.includes('010-1111-1111') ||
+      targetId.includes('1951-01-01') ||
+      targetId.includes('1954-01-01')
+    ) {
+      return true;
+    }
   }
   if (typeof window !== 'undefined') {
     try {
@@ -189,21 +196,30 @@ export function isTest19510101Account(targetId?: string | null): boolean {
         const u = JSON.parse(userInfoRaw);
         const p = (u.phone || '').replace(/\D/g, '');
         const b = (u.birthDate || '').replace(/\D/g, '');
-        if (p === '01011111111' && b === '19510101') return true;
+        const n = u.name || '';
+        if (p === '01011111111' || b === '19510101' || b === '19540101' || n === '일할매님' || n === '김다정') {
+          return true;
+        }
       }
       const authRaw = localStorage.getItem('dajeong_auth_session');
       if (authRaw) {
         const a = JSON.parse(authRaw);
         const p = (a.phone || '').replace(/\D/g, '');
         const b = (a.birthDate || '').replace(/\D/g, '');
-        if (p === '01011111111' && b === '19510101') return true;
+        const n = a.name || '';
+        if (p === '01011111111' || b === '19510101' || b === '19540101' || n === '일할매님' || n === '김다정') {
+          return true;
+        }
       }
       const seniorRaw = localStorage.getItem('dajeong_senior_status_v4');
       if (seniorRaw) {
         const s = JSON.parse(seniorRaw);
         const p = (s.phone || '').replace(/\D/g, '');
         const b = (s.birthDate || '').replace(/\D/g, '');
-        if (p === '01011111111' && b === '19510101') return true;
+        const n = s.name || '';
+        if (p === '01011111111' || b === '19510101' || b === '19540101' || n === '일할매님' || n === '김다정') {
+          return true;
+        }
       }
     } catch {}
   }
@@ -393,21 +409,27 @@ export const storageService = {
 
     // 1951-01-01 / 010-1111-1111 테스트 계정 전용 복약 데이터 반환 및 격리 저장 보장
     if (is1951Test) {
-      const testId = '01011111111_19510101';
+      const testId = targetId || '01011111111_19510101';
       const scopedKey = getUserScopedKey(testId, 'medications');
+      const preparedMeds = TEST_MEDS_19510101.map((m) => ({ ...m, seniorId: testId }));
       if (typeof window !== 'undefined') {
         const scopedRaw = localStorage.getItem(scopedKey);
         if (scopedRaw) {
           try {
             const parsed = JSON.parse(scopedRaw) as MedicineItem[];
-            if (Array.isArray(parsed) && parsed.length > 0) {
+            // 12월 1일~22일 히스토리가 온전히 들어있는 경우에만 사용, 부족하면 갱신
+            if (
+              Array.isArray(parsed) &&
+              parsed.length >= 3 &&
+              parsed.some((m) => m.history && m.history.length >= 20)
+            ) {
               return parsed.map((m) => ({ ...m, seniorId: testId }));
             }
           } catch {}
         }
-        setStoredItem(scopedKey, TEST_MEDS_19510101);
+        setStoredItem(scopedKey, preparedMeds);
       }
-      return TEST_MEDS_19510101;
+      return preparedMeds;
     }
 
     if (!targetId) return [];
