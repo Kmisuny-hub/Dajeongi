@@ -49,11 +49,9 @@ function syncToDajeongStore(appointments: ClinicAppointment[]) {
     const activeSeniorId = getEffectiveSeniorId();
 
     const newHospItems = appointments.map((appt) => {
-      const memoText = appt.title
-        ? appt.memo
-          ? `${appt.title} - ${appt.memo}`
-          : appt.title
-        : appt.memo || '진료 및 검사';
+      const memoText = Array.isArray(appt.memo)
+        ? appt.memo.join(' ')
+        : (appt.memo as unknown as string) || '진료 및 검사';
 
       const isFasting = /금식|조영제|채혈|내시경/i.test(memoText);
       const normDate = normalizeDateStr(appt.date);
@@ -61,7 +59,7 @@ function syncToDajeongStore(appointments: ClinicAppointment[]) {
       return {
         id: appt.id,
         seniorId: activeSeniorId,
-        hospitalName: appt.hospitalName || appt.hospital_name || '병원',
+        hospitalName: appt.hospitalName || '병원',
         department: appt.departmentName || appt.department || '일반진료',
         date: normDate,
         time: appt.time || '',
