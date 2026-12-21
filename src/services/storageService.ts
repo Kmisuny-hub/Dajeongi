@@ -199,20 +199,159 @@ export const storageService = {
     // 2) 레거시 전역 키에서 targetId 일치 데이터만 엄격 조회 및 마이그레이션
     const legacyAll = getStoredItem<MedicineItem[]>(STORAGE_KEYS.LEGACY_MEDICATIONS, []);
     const matching = legacyAll
-      .filter((m) => m && m.seniorId === targetId)
+      .filter((m) => m && (m.seniorId === targetId || !m.seniorId))
       .map((m) => ({ ...m, seniorId: targetId }));
     if (matching.length > 0) {
       setStoredItem(scopedKey, matching);
       return matching;
     }
 
-    // 3) 없으면 빈 배열 반환 (Empty State 보장)
+    // 3) v9 레거시 키('dajeong_medicines_v9')에서 데이터 조회 및 자동 마이그레이션
+    if (typeof window !== 'undefined') {
+      const v9Raw = localStorage.getItem('dajeong_medicines_v9');
+      if (v9Raw) {
+        try {
+          const parsedV9 = JSON.parse(v9Raw) as MedicineItem[];
+          if (Array.isArray(parsedV9) && parsedV9.length > 0) {
+            const matched = parsedV9.filter(
+              (m) => m && (m.seniorId === targetId || m.seniorId === 'senior_01' || !m.seniorId)
+            );
+            const toReturn = (matched.length > 0 ? matched : parsedV9).map((m) => ({
+              ...m,
+              seniorId: targetId,
+            }));
+            setStoredItem(scopedKey, toReturn);
+            return toReturn;
+          }
+        } catch {}
+      }
+    }
+
+    // 4) 없으면 빈 배열 반환 (Empty State 보장)
     return [];
   },
 
   getMedicationById(id: string, userId?: string | null): MedicineItem | undefined {
     const meds = this.getMedications(userId);
     return meds.find((item) => item.id === id);
+  },
+
+  /**
+   * 현재 시간 기준 다음에 발생하게 될 알람 정보 계산
+   * - 1순위: 아직 미복용(!isTaken) 상태이며 현재 시각 이후에 예정된 가장 빠른 약
+   * - 2순위: 미복용(!isTaken) 상태이지만 현재 시각 이전인 지연 복약
+   * - 3순위: 오늘 약을 모두 복용했거나 전체 완료 시, 현재 시각 이후의 가장 가까운 슬롯 약
+   * - 4순위: 다음 날 첫 번째 슬롯 약 (예: 내일 아침 약)
+   */
+  getNextScheduledMedication(userId?: string | null): {
+    slot: '아침' | '점심' | '저녁' | '취침전';
+    timeSlot: MedicineTimeSlot;
+    scheduledTime: string;
+    med: MedicineItem | null;
+    allMatchingMeds: MedicineItem[];
+  } {
+    const meds = this.getMedications(userId);
+
+    const slotDefaultTimes: Record<MedicineTimeSlot, string> = {
+      MORNING: '08:30',
+      LUNCH: '12:30',
+      DINNER: '18:30',
+      BEDTIME: '21:30',
+    };
+
+    const slotLabels: Record<MedicineTimeSlot, '아침' | '점심' | '저녁' | '취침전'> = {
+      MORNING: '아침',
+      LUNCH: '점심',
+      DINNER: '저녁',
+      BEDTIME: '취침전',
+    };
+
+    if (!meds || meds.length === 0) {
+      return {
+        slot: '아침',
+        timeSlot: 'MORNING',
+        scheduledTime: '08:30',
+        med: null,
+        allMatchingMeds: [],
+      };
+    }
+
+    const now = new Date();
+    const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+    const medsWithTime = meds.map((m) => {
+      const timeStr = m.scheduledTime || slotDefaultTimes[m.timeSlot] || '08:30';
+      const [hh, mm] = timeStr.split(':').map((v) => parseInt(v, 10) || 0);
+      return {
+        med: m,
+        minutes: hh * 60 + mm,
+        timeStr,
+        slotLabel: slotLabels[m.timeSlot] || '아침',
+      };
+    });
+
+    // 1순위: 미복용(!isTaken) 상태이며 현재 시각 이후(>= currentMinutes) 예정인 약 (오름차순)
+    const upcomingUntaken = medsWithTime
+      .filter((item) => !item.med.isTaken && item.minutes >= currentMinutes)
+      .sort((a, b) => a.minutes - b.minutes);
+
+    if (upcomingUntaken.length > 0) {
+      const chosen = upcomingUntaken[0];
+      const allMatching = meds.filter((m) => m.timeSlot === chosen.med.timeSlot);
+      return {
+        slot: chosen.slotLabel,
+        timeSlot: chosen.med.timeSlot,
+        scheduledTime: chosen.timeStr,
+        med: chosen.med,
+        allMatchingMeds: allMatching,
+      };
+    }
+
+    // 2순위: 미복용(!isTaken) 상태이지만 현재 시각 이전인 지연 약 (늦은 시간대 우선)
+    const overdueUntaken = medsWithTime
+      .filter((item) => !item.med.isTaken)
+      .sort((a, b) => b.minutes - a.minutes);
+
+    if (overdueUntaken.length > 0) {
+      const chosen = overdueUntaken[0];
+      const allMatching = meds.filter((m) => m.timeSlot === chosen.med.timeSlot);
+      return {
+        slot: chosen.slotLabel,
+        timeSlot: chosen.med.timeSlot,
+        scheduledTime: chosen.timeStr,
+        med: chosen.med,
+        allMatchingMeds: allMatching,
+      };
+    }
+
+    // 3순위: 오늘 약이 모두 완료된 경우, 현재 시각 이후의 가장 가까운 일정
+    const upcomingAny = medsWithTime
+      .filter((item) => item.minutes >= currentMinutes)
+      .sort((a, b) => a.minutes - b.minutes);
+
+    if (upcomingAny.length > 0) {
+      const chosen = upcomingAny[0];
+      const allMatching = meds.filter((m) => m.timeSlot === chosen.med.timeSlot);
+      return {
+        slot: chosen.slotLabel,
+        timeSlot: chosen.med.timeSlot,
+        scheduledTime: chosen.timeStr,
+        med: chosen.med,
+        allMatchingMeds: allMatching,
+      };
+    }
+
+    // 4순위: 다음 날 첫 번째 약
+    const sortedAll = [...medsWithTime].sort((a, b) => a.minutes - b.minutes);
+    const chosen = sortedAll[0];
+    const allMatching = meds.filter((m) => m.timeSlot === chosen.med.timeSlot);
+    return {
+      slot: chosen.slotLabel,
+      timeSlot: chosen.med.timeSlot,
+      scheduledTime: chosen.timeStr,
+      med: chosen.med,
+      allMatchingMeds: allMatching,
+    };
   },
 
   saveMedication(med: MedicineItem, userId?: string | null): void {
