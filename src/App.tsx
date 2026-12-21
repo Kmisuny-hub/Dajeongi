@@ -27,7 +27,7 @@ import { DevPageSwitcher } from './components/DevPageSwitcher';
 import { MedicationAlarmModal } from './components/MedicationAlarmModal';
 import { InAppPushBanner } from './components/InAppPushBanner';
 import { initSeniorBatteryMonitor } from './services/batteryService';
-import { storageService } from './services/storageService';
+import { storageService, getEffectiveSeniorId } from './services/storageService';
 import { calendarService } from './services/calendarService';
 
 export type AppScreen =
@@ -135,6 +135,7 @@ export const App: React.FC = () => {
   const [isAlarmOpen, setIsAlarmOpen] = useState(false);
   const [alarmStep, setAlarmStep] = useState<0 | 1 | 2>(0);
   const [alarmMode, setAlarmMode] = useState<'queue' | 'single'>('queue');
+  const [alarmTimeSlot, setAlarmTimeSlot] = useState<string>('아침');
   const timerIds = useRef<number[]>([]);
   const [isPushBannerOpen, setIsPushBannerOpen] = useState(false);
   const pushBannerTimerRef = useRef<number | null>(null);
@@ -157,13 +158,67 @@ export const App: React.FC = () => {
     );
   };
 
+  // 로그인된 아이디의 등록 약 정보 기반 동적 푸시 데이터 생성 헬퍼
+  const getDynamicMedicinePushData = (requestedSlot?: string) => {
+    const targetUserId = getEffectiveSeniorId(senior?.id);
+    const meds = storageService.getMedications(targetUserId);
+    const seniorName = senior?.name || userName || '어르신';
+
+    const slotLabelMap: Record<MedicineTimeSlot, string> = {
+      MORNING: '아침',
+      LUNCH: '점심',
+      DINNER: '저녁',
+      BEDTIME: '취침전',
+    };
+
+    let targetSlotLabel = requestedSlot || '아침';
+    let matchingMeds: MedicineItem[] = [];
+
+    if (requestedSlot) {
+      matchingMeds = meds.filter(
+        (m) => slotLabelMap[m.timeSlot] === requestedSlot || m.timeSlot === requestedSlot
+      );
+    } else {
+      // 1순위: 미복용 약 중 가장 빠른 시간대
+      const untakenMeds = meds.filter((m) => !m.isTaken);
+      if (untakenMeds.length > 0) {
+        const firstUntaken = untakenMeds[0];
+        targetSlotLabel = slotLabelMap[firstUntaken.timeSlot] || '아침';
+        matchingMeds = meds.filter((m) => m.timeSlot === firstUntaken.timeSlot);
+      } else if (meds.length > 0) {
+        targetSlotLabel = slotLabelMap[meds[0].timeSlot] || '아침';
+        matchingMeds = [meds[0]];
+      }
+    }
+
+    if (matchingMeds.length > 0) {
+      const firstMed = matchingMeds[0];
+      const count = matchingMeds.length;
+      const medNameSummary =
+        count > 1 ? `${firstMed.name} 외 ${count - 1}개` : firstMed.name;
+      const hospInfo = firstMed.hospitalName ? `${firstMed.hospitalName} ` : '';
+
+      return {
+        title: `[복약 알림] ${seniorName}님 ${targetSlotLabel} 복약 시간`,
+        body: `${hospInfo}${medNameSummary} 드실 시간이에요! 터치하여 복약 확인해 주세요.`,
+        slot: targetSlotLabel,
+      };
+    }
+
+    return {
+      title: `[복약 알림] ${seniorName}님 ${targetSlotLabel} 복약 시간`,
+      body: '약 드실 시간이에요! 터치하여 확인해 주세요.',
+      slot: targetSlotLabel,
+    };
+  };
+
   const [pushBannerData, setPushBannerData] = useState<{ title: string; body: string }>({
     title: '[복약 알림] 어머님 복용 알림 시간',
     body: '약 드실 시간이에요! 터치하여 확인해 주세요.',
   });
 
   // 3초 뒤 상단 가상 인앱 푸시 배너 출현 스케줄링 (커스텀 제목 및 내용 지원)
-  const handleTriggerPushBanner = (title?: string, body?: string) => {
+  const handleTriggerPushBanner = (title?: string, body?: string, timeSlot?: string) => {
     // 배터리 20% 미만 푸시는 자녀(보호자)에게만 발송되며, 시니어에게는 발송되지 않음
     if (isBatteryPushNotification(title, body) && roleRef.current === 'SENIOR') {
       console.log('[Push] 배터리 부족 알림은 자녀(보호자)에게만 발송되며 시니어에게는 발송되지 않습니다.');
@@ -172,11 +227,16 @@ export const App: React.FC = () => {
 
     if (title && body) {
       setPushBannerData({ title, body });
+      if (timeSlot) {
+        setAlarmTimeSlot(timeSlot);
+      }
     } else {
+      const dynamic = getDynamicMedicinePushData(timeSlot);
       setPushBannerData({
-        title: '[복약 알림] 어머님 복용 알림 시간',
-        body: '약 드실 시간이에요! 터치하여 확인해 주세요.',
+        title: dynamic.title,
+        body: dynamic.body,
       });
+      setAlarmTimeSlot(dynamic.slot);
     }
 
     if (pushBannerTimerRef.current) {
@@ -215,12 +275,16 @@ export const App: React.FC = () => {
   // 브라우저 시스템 네이티브 푸시(Notification) 클릭 이벤트 리스너 연동
   useEffect(() => {
     const handleNativePushClick = (e: Event) => {
-      const customEvent = e as CustomEvent<{ target: string }>;
+      const customEvent = e as CustomEvent<{ target: string; timeSlot?: string }>;
       const target = customEvent.detail?.target;
+      const slot = customEvent.detail?.timeSlot;
       if (target === 'home') {
         setIsAlarmOpen(false);
         handleGoHome();
       } else if (target === 'alarm') {
+        if (slot) {
+          setAlarmTimeSlot(slot);
+        }
         setAlarmStep(0);
         setIsAlarmOpen(true);
       }
@@ -230,10 +294,11 @@ export const App: React.FC = () => {
 
     // 인앱 가상 푸시 배너 즉시 발송 이벤트 리스너 연동
     const handleTriggerCustomPush = (e: Event) => {
-      const customEvent = e as CustomEvent<{ title?: string; body?: string }>;
+      const customEvent = e as CustomEvent<{ title?: string; body?: string; timeSlot?: string }>;
       if (customEvent.detail) {
         const title = customEvent.detail.title || '';
         const body = customEvent.detail.body || '';
+        const slot = customEvent.detail.timeSlot;
 
         // 배터리 20% 미만 푸시는 자녀(보호자)에게만 발송되며, 시니어에게는 발송되지 않음
         if (isBatteryPushNotification(title, body) && roleRef.current === 'SENIOR') {
@@ -242,9 +307,12 @@ export const App: React.FC = () => {
         }
 
         setPushBannerData({
-          title,
-          body,
+          title: title || getDynamicMedicinePushData(slot).title,
+          body: body || getDynamicMedicinePushData(slot).body,
         });
+        if (slot) {
+          setAlarmTimeSlot(slot);
+        }
         setIsPushBannerOpen(true);
       }
     };
@@ -254,7 +322,93 @@ export const App: React.FC = () => {
       window.removeEventListener('dajeong_push_click', handleNativePushClick);
       window.removeEventListener('dajeong_trigger_inapp_push', handleTriggerCustomPush);
     };
-  }, []);
+  }, [senior?.id, senior?.name, userName]);
+
+  // 등록된 약의 예정 시각(scheduledTime)과 현재 시각 대조하여 정시 자동 푸시 발송 스케줄러
+  const lastPushedKeyRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (currentScreen === 'splash' || currentScreen === 'login' || currentScreen === 'signup') {
+      return;
+    }
+
+    const checkScheduledMedicines = () => {
+      try {
+        const targetUserId = getEffectiveSeniorId(senior?.id);
+        const meds = storageService.getMedications(targetUserId);
+        if (!meds || meds.length === 0) return;
+
+        const now = new Date();
+        const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const todayStr = now.toISOString().split('T')[0];
+
+        const slotMap: Record<MedicineTimeSlot, string> = {
+          MORNING: '아침',
+          LUNCH: '점심',
+          DINNER: '저녁',
+          BEDTIME: '취침전',
+        };
+
+        // 현재 시각과 일치하며 오늘 미복용 상태인 약 탐색
+        const dueMeds = meds.filter(
+          (m) => !m.isTaken && m.scheduledTime && m.scheduledTime === currentTimeStr
+        );
+
+        if (dueMeds.length > 0) {
+          const firstDue = dueMeds[0];
+          const pushKey = `${todayStr}_${firstDue.id}_${currentTimeStr}`;
+
+          // 중복 발송 방지 (같은 날짜, 같은 약, 같은 시각 1회만)
+          if (!lastPushedKeyRef.current.has(pushKey)) {
+            lastPushedKeyRef.current.add(pushKey);
+
+            const slotLabel = slotMap[firstDue.timeSlot] || '아침';
+            const seniorName = senior?.name || userName || '어르신';
+            const hospText = firstDue.hospitalName ? `${firstDue.hospitalName} ` : '';
+            const medNames =
+              dueMeds.length > 1
+                ? `${firstDue.name} 외 ${dueMeds.length - 1}개`
+                : firstDue.name;
+
+            const title = `[복약 알림] ${seniorName}님 ${slotLabel} 복약 시간`;
+            const body = `${hospText}${medNames} 드실 시간이에요! 터치하여 복약 확인해 주세요.`;
+
+            // 1. 인앱 가상 푸시 배너 발송
+            setPushBannerData({ title, body });
+            setAlarmTimeSlot(slotLabel);
+            setIsPushBannerOpen(true);
+
+            // 2. 브라우저 시스템 네이티브 푸시 발송
+            if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+              try {
+                const n = new Notification(title, {
+                  body,
+                  icon: '/static/images/dajeongi_character.png',
+                });
+                n.onclick = () => {
+                  window.focus();
+                  setAlarmTimeSlot(slotLabel);
+                  setAlarmStep(0);
+                  setIsAlarmOpen(true);
+                  n.close();
+                };
+              } catch (err) {
+                console.warn('[Push] Native notification error:', err);
+              }
+            }
+          }
+        }
+      } catch (err) {
+        console.error('[PushScheduler] Error checking scheduled meds:', err);
+      }
+    };
+
+    const intervalId = window.setInterval(checkScheduledMedicines, 20000);
+    checkScheduledMedicines();
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [currentScreen, senior?.id, senior?.name, userName]);
 
   // 10초(정시) -> 20초(1차 리알람) -> 30초(2차 리알람) 시뮬레이터 가상 스케줄링
   const handleTriggerAlarm = (timers: { first: number; second: number; third: number }) => {
@@ -284,14 +438,30 @@ export const App: React.FC = () => {
   const handleCompleteAlarm = () => {
     try {
       // 1) 중앙 스토리지(storageService) 기반 실시간 복약 완료 처리
-      const targetUserId = senior?.id || localStorage.getItem('dajeongi_active_senior_id') || '01087654321_19540101';
+      const targetUserId = getEffectiveSeniorId(senior?.id);
       const storedMeds = storageService.getMedications(targetUserId);
       const now = new Date();
       const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
       const todayStr = now.toISOString().split('T')[0];
 
-      storedMeds.forEach((m) => {
-        // 아침 약 및 당일 미복용 약 완료 처리
+      const slotMap: Record<string, MedicineTimeSlot> = {
+        '아침': 'MORNING',
+        '점심': 'LUNCH',
+        '저녁': 'DINNER',
+        '취침전': 'BEDTIME',
+        '취침 전': 'BEDTIME',
+      };
+      const targetSlot = slotMap[alarmTimeSlot];
+
+      let medsToComplete = targetSlot
+        ? storedMeds.filter((m) => m.timeSlot === targetSlot)
+        : storedMeds.filter((m) => !m.isTaken);
+
+      if (medsToComplete.length === 0) {
+        medsToComplete = storedMeds;
+      }
+
+      medsToComplete.forEach((m) => {
         storageService.recordMedicationTaken(m.id, true, timeStr, targetUserId);
         calendarService.markMedicationTakenInCalendar(targetUserId, todayStr, m.id, true, timeStr);
       });
@@ -302,7 +472,7 @@ export const App: React.FC = () => {
         const meds: MedicineItem[] = JSON.parse(raw);
         const dateStr = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
         const updated = meds.map((m) => {
-          if (m.timeSlot === 'MORNING') {
+          if (!targetSlot || m.timeSlot === targetSlot) {
             return {
               ...m,
               isTaken: true,
@@ -500,6 +670,7 @@ export const App: React.FC = () => {
         userName={senior?.name || userName || '어르신'}
         step={alarmStep}
         onStepChange={(s) => setAlarmStep(s)}
+        timeSlot={alarmTimeSlot}
         mode={alarmMode}
         onModeChange={(m) => setAlarmMode(m)}
       />
