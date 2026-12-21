@@ -56,7 +56,7 @@ const getAlarmAudioSrc = (step: 0 | 1 | 2 = 0): string => {
   return `/static/audio/${voice}_${step}.mp3`;
 };
 
-const CHARACTER_IMAGE_URL = '/static/images/dajeongi_character.png';
+const CHARACTER_IMAGE_URL = '/static/images/dajeongi_character_transparent.png';
 
 /**
  * [시니어 직관성 극대화: 딤드 배경 및 도식화 배지 적용 모달]
@@ -220,7 +220,6 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
 
   const hasNextSubInBox = activeBox ? currentSubIndex < activeBox.items.length - 1 : false;
   const isFinalBox = currentBoxIndex === resolvedBoxes.length - 1;
-  const isFinalMedicine = isFinalBox && !hasNextSubInBox;
 
   // 모달이 열리거나 모드가 바뀔 때마다 초기화
   useEffect(() => {
@@ -383,20 +382,6 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
 
   const hasPhoto = Boolean(currentMed.imageUrl) && !imageError[currentMed.id];
 
-  // 다음 안내 서브 가이드 문구 계산
-  const getSubGuideText = () => {
-    if (isFinalMedicine) {
-      return '알람 끄고 홈으로 돌아가기 ✨';
-    }
-    if (hasNextSubInBox) {
-      const nextItem = activeBox.items[currentSubIndex + 1];
-      const typeLabel = nextItem?.subType || '시럽';
-      return `다음 약(${typeLabel}) 확인하기 ▶`;
-    }
-    const nextBoxNum = currentBoxIndex + 2;
-    return `${nextBoxNum}번째 약 확인하기 ▶`;
-  };
-
   return (
     <div
       className="fixed inset-0 z-[10000] flex flex-col justify-between items-center p-3 sm:p-5 text-white select-none transition-all animate-in fade-in duration-200 overflow-y-auto no-scrollbar"
@@ -407,7 +392,7 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
       }}
     >
       {/* 1. 상단 헤더: 타이틀 배지 및 닫기(X) 버튼 */}
-      <div className="w-full max-w-md flex items-center justify-between">
+      <div className="w-full max-w-md flex items-center justify-between shrink-0">
         <div className="flex items-center gap-1.5 text-xs text-slate-300 font-bold bg-slate-800/90 px-3 py-1.5 rounded-full border border-slate-700 shadow-sm">
           <span className="w-2.5 h-2.5 rounded-full bg-orange-400 animate-ping" />
           <span>💊 순차 복약 알림</span>
@@ -423,17 +408,17 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
         </button>
       </div>
 
-      {/* 2. 중앙 메인 컨텐츠 영역 (세로 스크롤 없이 한 화면에 컴팩트 Fit) */}
-      <div className="w-full max-w-md flex flex-col items-center text-center mt-2 sm:mt-3 mb-auto py-1 space-y-2 sm:space-y-2.5">
-        {/* ① [상단 텍스트 알림 문구] - 1줄 구성 (저녁 약 드실 시간이에요!) */}
-        <div className="flex items-center justify-center text-center pt-1 pb-0.5">
+      {/* 2. 중앙 메인 컨텐츠 영역 (세로 공간을 유연하게 활용하여 최대 크기 사진 표시) */}
+      <div className="w-full max-w-md flex-1 flex flex-col items-center text-center my-1.5 sm:my-2.5 space-y-2 min-h-0">
+        {/* ① [상단 텍스트 알림 문구] - 1줄 구성 */}
+        <div className="flex items-center justify-center text-center shrink-0 pt-0.5">
           <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight drop-shadow-md">
             <span className="text-orange-400 font-black">{timeSlot}</span> 약 드실 시간이에요!
           </h2>
         </div>
 
         {/* ② [상단 세트 네비게이터 바] - 1번째 약, 2번째 약, 3번째 약 */}
-        <div className="flex items-center justify-center gap-1.5 py-0">
+        <div className="flex items-center justify-center gap-1.5 shrink-0 py-0">
           {resolvedBoxes.map((box, idx) => {
             const isCurrent = idx === currentBoxIndex;
             const isCompleted = idx < currentBoxIndex;
@@ -476,9 +461,9 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
         </div>
 
         {/* ③ [소속 병원명 & 실물 사진 대조 카드] */}
-        <div className="w-full bg-white border-2 border-orange-300 rounded-3xl p-3.5 sm:p-4 shadow-2xl text-slate-900 space-y-2.5 text-left">
+        <div className="w-full flex-1 flex flex-col bg-white border-2 border-orange-300 rounded-3xl p-3.5 sm:p-4 shadow-2xl text-slate-900 min-h-0 text-left">
           {/* 카드 상단: 좌측 처방 병원명 & 우측 [도식화 추천 배지: 총 2개 / 🧡 🤍] */}
-          <div className="flex items-center justify-between pb-1.5 border-b border-orange-200">
+          <div className="flex items-center justify-between pb-1.5 border-b border-orange-200 shrink-0">
             <div className="flex items-center gap-1.5 text-slate-950 font-black text-base sm:text-lg">
               <span className="text-lg sm:text-xl">🏥</span>
               <span>{activeBox.hospitalName}</span>
@@ -501,8 +486,8 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
             </div>
           </div>
 
-          {/* 실물 약 사진 영역 (기존보다 0.3배 확대) */}
-          <div className="w-full h-44 sm:h-48 rounded-2xl overflow-hidden bg-orange-50/50 border-2 border-orange-200 flex items-center justify-center relative shadow-inner">
+          {/* 실물 약 사진 영역: flex-1 + min-h-[160px] max-h-[38vh]로 한 화면 내 최대 크기 표출 & object-contain으로 잘림 방지 */}
+          <div className="w-full flex-1 min-h-[160px] max-h-[38vh] my-1.5 sm:my-2 rounded-2xl overflow-hidden bg-orange-50/60 border-2 border-orange-200 flex items-center justify-center relative shadow-inner">
             {hasPhoto ? (
               <img
                 src={currentMed.imageUrl}
@@ -510,113 +495,121 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
                 onError={() => {
                   setImageError((prev) => ({ ...prev, [currentMed.id]: true }));
                 }}
-                className="w-full h-full object-contain p-1"
+                className="w-full h-full object-contain p-1.5"
               />
             ) : (
-              /* 사진 미등록 시: 파란 모자를 쓴 다정이 아기 캐릭터 이미지 표출 */
-              <div className="flex flex-col items-center justify-center p-2 text-center space-y-1">
-                <img
-                  src={CHARACTER_IMAGE_URL}
-                  alt="파란 모자를 쓴 다정이 캐릭터"
-                  className="w-28 h-28 sm:w-32 sm:h-32 object-contain drop-shadow-md"
-                />
-                <span className="text-[11px] font-bold text-slate-500">
-                  약 봉투의 이름을 확인해 주세요
-                </span>
+              /* 사진 미등록 시: 다정이 캐릭터 복약 응원 모션 */
+              <div className="flex flex-col items-center justify-center p-3 text-center space-y-2.5 select-none">
+                {/* 상단 반짝이는 응원 말풍선 배지: 폰트 사이즈 확대 */}
+                <div className="inline-flex items-center gap-1.5 px-4 py-1.5 sm:py-2 rounded-full bg-white/95 border-2 border-orange-300 text-orange-600 font-black text-sm sm:text-base shadow-sm animate-pulse">
+                  <span className="text-base sm:text-lg">✨</span>
+                  <span>다정이가 복약을 응원해요!</span>
+                  <span className="text-base sm:text-lg">🧡</span>
+                </div>
+
+                {/* 다정이 손흔들기 응원 캐릭터 + 통통 튀는 바운스 모션 */}
+                <div className="relative flex items-center justify-center py-1">
+                  <img
+                    src={CHARACTER_IMAGE_URL}
+                    alt="복약을 응원하는 다정이 캐릭터"
+                    className="w-28 h-28 sm:w-36 sm:h-36 object-contain drop-shadow-lg animate-bounce duration-1000"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = '/static/images/dajeongi_character.png';
+                    }}
+                  />
+                  {/* 주변 응원 반짝이 이모지 데코레이션 */}
+                  <span className="absolute -top-1 -right-2 text-base animate-ping">💊</span>
+                  <span className="absolute -bottom-1 -left-2 text-base animate-pulse">🧡</span>
+                </div>
               </div>
             )}
           </div>
 
           {/* ④ 대표 약품명 */}
-          <div className="pt-0.5">
+          <div className="pt-0.5 shrink-0">
             <h3 className="text-xl sm:text-2xl font-black text-black tracking-tight leading-snug">
               {currentMed.name}
             </h3>
           </div>
         </div>
-
-        {/* ⑤ [메인 조작 버튼] */}
-        <div className="w-full max-w-md mx-auto pt-0.5">
-          <button
-            type="button"
-            onClick={handleNextMedicine}
-            className="w-full py-3.5 sm:py-4 px-5 rounded-2xl bg-orange-500 hover:bg-orange-600 active:scale-95 text-white shadow-xl transition flex flex-col items-center justify-center gap-0.5 border-2 border-orange-300 cursor-pointer"
-          >
-            <span className="text-xl sm:text-2xl font-black leading-tight tracking-tight">
-              먹었으면 눌러주세요
-            </span>
-            {!isFinalMedicine && (
-              <span className="text-xs sm:text-sm font-bold text-orange-100 tracking-wide flex items-center gap-1">
-                {getSubGuideText()}
-              </span>
-            )}
-          </button>
-        </div>
       </div>
 
-      {/* 3. 하단 시뮬레이터 수동 단계 & 데이터 모드 전환 버튼 바 (시연 편의) */}
-      <div className="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-2xl p-2 flex items-center justify-between gap-1 text-xs">
-        <div className="flex items-center gap-1">
-          <span className="text-[10px] text-slate-400 font-bold mr-0.5 hidden xs:inline">모드:</span>
-          <button
-            type="button"
-            onClick={() => toggleMode('queue')}
-            className={`px-2 py-1 rounded-lg font-bold text-[10px] transition cursor-pointer ${
-              activeMode === 'queue'
-                ? 'bg-amber-500 text-white shadow-xs'
-                : 'bg-slate-800 text-slate-400 hover:text-white'
-            }`}
-          >
-            3세트 큐
-          </button>
-          <button
-            type="button"
-            onClick={() => toggleMode('single')}
-            className={`px-2 py-1 rounded-lg font-bold text-[10px] transition cursor-pointer ${
-              activeMode === 'single'
-                ? 'bg-amber-500 text-white shadow-xs'
-                : 'bg-slate-800 text-slate-400 hover:text-white'
-            }`}
-          >
-            단일 1개
-          </button>
-        </div>
+      {/* 3. 하단 GNB 메뉴 위치에 배치된 메인 조작 버튼 & 시뮬레이터 바 */}
+      <div className="w-full max-w-md shrink-0 space-y-2 mt-auto pt-1 pb-1">
+        <button
+          type="button"
+          onClick={handleNextMedicine}
+          className="w-full py-4 sm:py-4.5 px-5 rounded-2xl bg-orange-500 hover:bg-orange-600 active:scale-95 text-white shadow-xl transition flex items-center justify-center border-2 border-orange-300 cursor-pointer"
+        >
+          <span className="text-2xl sm:text-[26px] font-black leading-tight tracking-tight">
+            먹었으면 눌러주세요
+          </span>
+        </button>
 
-        <div className="flex items-center gap-1">
-          <span className="text-[10px] text-slate-400 font-bold mr-0.5 hidden xs:inline">단계:</span>
-          <button
-            type="button"
-            onClick={() => changeStep(0)}
-            className={`px-2 py-1 rounded-lg font-bold text-[10px] transition cursor-pointer ${
-              currentStep === 0
-                ? 'bg-orange-500 text-white'
-                : 'bg-slate-800 text-slate-400 hover:text-white'
-            }`}
-          >
-            정시
-          </button>
-          <button
-            type="button"
-            onClick={() => changeStep(1)}
-            className={`px-2 py-1 rounded-lg font-bold text-[10px] transition cursor-pointer ${
-              currentStep === 1
-                ? 'bg-orange-500 text-white'
-                : 'bg-slate-800 text-slate-400 hover:text-white'
-            }`}
-          >
-            1차
-          </button>
-          <button
-            type="button"
-            onClick={() => changeStep(2)}
-            className={`px-2 py-1 rounded-lg font-bold text-[10px] transition cursor-pointer ${
-              currentStep === 2
-                ? 'bg-orange-500 text-white'
-                : 'bg-slate-800 text-slate-400 hover:text-white'
-            }`}
-          >
-            2차
-          </button>
+        {/* 하단 시뮬레이터 수동 단계 & 데이터 모드 전환 버튼 바 (시연 편의) */}
+        <div className="w-full bg-slate-900/90 border border-slate-800 rounded-2xl p-2 flex items-center justify-between gap-1 text-xs">
+          <div className="flex items-center gap-1">
+            <span className="text-[10px] text-slate-400 font-bold mr-0.5 hidden xs:inline">모드:</span>
+            <button
+              type="button"
+              onClick={() => toggleMode('queue')}
+              className={`px-2 py-1 rounded-lg font-bold text-[10px] transition cursor-pointer ${
+                activeMode === 'queue'
+                  ? 'bg-amber-500 text-white shadow-xs'
+                  : 'bg-slate-800 text-slate-400 hover:text-white'
+              }`}
+            >
+              3세트 큐
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleMode('single')}
+              className={`px-2 py-1 rounded-lg font-bold text-[10px] transition cursor-pointer ${
+                activeMode === 'single'
+                  ? 'bg-amber-500 text-white shadow-xs'
+                  : 'bg-slate-800 text-slate-400 hover:text-white'
+              }`}
+            >
+              단일 1개
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <span className="text-[10px] text-slate-400 font-bold mr-0.5 hidden xs:inline">단계:</span>
+            <button
+              type="button"
+              onClick={() => changeStep(0)}
+              className={`px-2 py-1 rounded-lg font-bold text-[10px] transition cursor-pointer ${
+                currentStep === 0
+                  ? 'bg-orange-500 text-white'
+                  : 'bg-slate-800 text-slate-400 hover:text-white'
+              }`}
+            >
+              정시
+            </button>
+            <button
+              type="button"
+              onClick={() => changeStep(1)}
+              className={`px-2 py-1 rounded-lg font-bold text-[10px] transition cursor-pointer ${
+                currentStep === 1
+                  ? 'bg-orange-500 text-white'
+                  : 'bg-slate-800 text-slate-400 hover:text-white'
+              }`}
+            >
+              1차
+            </button>
+            <button
+              type="button"
+              onClick={() => changeStep(2)}
+              className={`px-2 py-1 rounded-lg font-bold text-[10px] transition cursor-pointer ${
+                currentStep === 2
+                  ? 'bg-orange-500 text-white'
+                  : 'bg-slate-800 text-slate-400 hover:text-white'
+              }`}
+            >
+              2차
+            </button>
+          </div>
         </div>
       </div>
     </div>
