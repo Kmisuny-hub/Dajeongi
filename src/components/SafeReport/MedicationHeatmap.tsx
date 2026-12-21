@@ -2,11 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { MedicineItem } from '../../types';
 import {
   calculateMonthHeatmap,
-  calculateDaysToNextLevel,
   DayHeatmapData,
   TIME_SLOT_DEFS,
 } from './reportUtils';
-import { ChevronLeft, ChevronRight, Check, Triangle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Check, Circle, Triangle, X } from 'lucide-react';
 
 interface MedicationHeatmapProps {
   medicines: MedicineItem[];
@@ -29,7 +28,6 @@ export const MedicationHeatmap: React.FC<MedicationHeatmapProps> = ({
 }) => {
   const currentRealYear = baseDate.getFullYear();
   const currentRealMonth = baseDate.getMonth() + 1;
-  const currentRealDate = baseDate.getDate();
 
   // 현재 보고 있는 달력의 연도와 월 (시니어가 바뀌어도 보고 있던 달 유지)
   const [viewYear, setViewYear] = useState<number>(currentRealYear);
@@ -90,10 +88,8 @@ export const MedicationHeatmap: React.FC<MedicationHeatmapProps> = ({
     : null;
 
   // =========================================================================
-  // [1] 복약 성취도 및 멘트 / N일 계산
+  // [1] 복약 성취도 및 멘트
   // =========================================================================
-  const isCurrentViewingMonth =
-    viewYear === currentRealYear && viewMonth === currentRealMonth;
   const isPastMonth =
     viewYear < currentRealYear ||
     (viewYear === currentRealYear && viewMonth < currentRealMonth);
@@ -101,32 +97,6 @@ export const MedicationHeatmap: React.FC<MedicationHeatmapProps> = ({
   // 성취도 퍼센트 (다 드신 날 ÷ 약 드실 날 × 100, 반올림)
   const achievementRate =
     daysWithData > 0 ? Math.round((fullDays / daysWithData) * 100) : 0;
-
-  // 이번 달 남은 날 수 (오늘 이후 이번 달 말일까지의 일수)
-  const lastDateOfViewMonth = new Date(viewYear, viewMonth, 0).getDate();
-  const remainingDaysInMonth = isCurrentViewingMonth
-    ? Math.max(0, lastDateOfViewMonth - currentRealDate)
-    : 0;
-
-  // 다음 목표 구간에 도달하기 위한 최소 일수 N 계산
-  let nextTargetLevel = 0;
-  if (achievementRate >= 60 && achievementRate < 90) {
-    nextTargetLevel = 90;
-  } else if (achievementRate >= 50 && achievementRate < 60) {
-    nextTargetLevel = 60;
-  } else if (achievementRate >= 20 && achievementRate < 50) {
-    nextTargetLevel = 50;
-  }
-
-  const neededDays =
-    nextTargetLevel > 0
-      ? calculateDaysToNextLevel(fullDays, daysWithData, nextTargetLevel)
-      : null;
-
-  const canReachNextInMonth =
-    isCurrentViewingMonth &&
-    neededDays !== null &&
-    neededDays <= remainingDaysInMonth;
 
   // 1줄: 멘트 (구간별 이모티콘)
   let headlineMessage = '';
@@ -165,7 +135,7 @@ export const MedicationHeatmap: React.FC<MedicationHeatmapProps> = ({
       : 'hover:opacity-90';
 
     switch (day.level) {
-      case 'FULL': // 다 챙겼어요: #10b981 + 흰색 체크
+      case 'FULL': // 다 챙겼어요: #10b981 + 흰색 동그라미(O)
         return {
           bgClass: `${ringClass}`,
           textClass: 'font-bold text-white',
@@ -173,10 +143,10 @@ export const MedicationHeatmap: React.FC<MedicationHeatmapProps> = ({
             backgroundColor: '#10b981',
             color: '#ffffff',
           },
-          iconType: 'CHECK' as const,
+          iconType: 'CIRCLE' as const,
         };
 
-      case 'PARTIAL': // 조금 남았어요: #f97316 + 흰색 세모
+      case 'PARTIAL': // 조금 남았어요: #f97316 + 흰색 세모(△)
         return {
           bgClass: `${ringClass}`,
           textClass: 'font-bold text-white',
@@ -187,7 +157,17 @@ export const MedicationHeatmap: React.FC<MedicationHeatmapProps> = ({
           iconType: 'TRIANGLE' as const,
         };
 
-      case 'NONE': // 못 드신 날: 미래/약이 없던 날과 동일하게 흰 배경 + 연한 테두리 + 연한 회색 글자 (아이콘 없음)
+      case 'NONE': // 못 드신 날 (안 먹었어요): #ef4444 + 흰색 엑스(X)
+        return {
+          bgClass: `${ringClass}`,
+          textClass: 'font-bold text-white',
+          customStyle: {
+            backgroundColor: '#ef4444',
+            color: '#ffffff',
+          },
+          iconType: 'X' as const,
+        };
+
       case 'NO_DATA': // 데이터 없음 또는 미래
       default:
         return {
@@ -233,14 +213,6 @@ export const MedicationHeatmap: React.FC<MedicationHeatmapProps> = ({
               {isPastMonth
                 ? `지난달 ${fullDays}일 챙겼어요`
                 : `이번 달 ${fullDays}일째 챙기고 있어요`}
-              {canReachNextInMonth && (
-                <>
-                  {' · '}
-                  <span className="text-[#10b981] font-bold">
-                    {neededDays}일만 더!
-                  </span>
-                </>
-              )}
             </p>
           </>
         )}
@@ -279,10 +251,10 @@ export const MedicationHeatmap: React.FC<MedicationHeatmapProps> = ({
         </button>
       </div>
 
-      {/* 3. 7열 달력 그리드 (일요일 시작) */}
-      <div className="space-y-1.5 mt-2">
+      {/* 3. 7열 달력 그리드 (일요일 시작) - 모바일/갤럭시26 가로폭 최적화 및 상하 겹침 완전 방지 */}
+      <div className="space-y-1 sm:space-y-1.5 mt-2">
         {/* 요일 헤더 */}
-        <div className="grid grid-cols-7 gap-1.5 text-center text-[15px] sm:text-[16px] font-bold py-1">
+        <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center text-[13px] sm:text-[15px] font-bold py-1">
           <div className="text-rose-500 font-black">일</div>
           <div className="text-slate-700">월</div>
           <div className="text-slate-700">화</div>
@@ -292,8 +264,8 @@ export const MedicationHeatmap: React.FC<MedicationHeatmapProps> = ({
           <div className="text-sky-600 font-black">토</div>
         </div>
 
-        {/* 날짜 셀 그리드 (최소 44px 터치 영역, 간격 ~6px) */}
-        <div className="grid grid-cols-7 gap-1.5">
+        {/* 날짜 셀 그리드 (aspect-square 1:1 비율 및 유동적 축소 지원) */}
+        <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
           {days.map((day, idx) => {
             const { bgClass, textClass, customStyle, iconType } = getCellStyles(day);
             const isClickable = day.isCurrentMonth;
@@ -305,7 +277,7 @@ export const MedicationHeatmap: React.FC<MedicationHeatmapProps> = ({
                 disabled={!isClickable}
                 onClick={() => handleDateClick(day)}
                 style={customStyle}
-                className={`relative w-full aspect-square min-h-[44px] min-w-[44px] rounded-xl flex flex-col items-center justify-center transition-all ${bgClass} ${
+                className={`relative w-full aspect-square h-auto rounded-lg sm:rounded-xl flex flex-col items-center justify-center p-0.5 sm:p-1 transition-all overflow-hidden ${bgClass} ${
                   isClickable ? 'cursor-pointer active:scale-95' : 'cursor-default'
                 }`}
                 title={
@@ -316,24 +288,28 @@ export const MedicationHeatmap: React.FC<MedicationHeatmapProps> = ({
               >
                 {day.isCurrentMonth && (
                   <>
-                    <span className={`text-[15px] sm:text-[16px] leading-tight ${textClass}`}>
+                    <span className={`text-[12px] sm:text-[14px] leading-tight font-bold ${textClass}`}>
                       {day.dayNumber}
                     </span>
 
-                    {/* 흰색 이모티콘 (체크 / 세모 / 느낌표) */}
-                    {iconType === 'CHECK' && (
-                      <div className="flex items-center justify-center -mt-0.5">
-                        <Check className="w-3.5 h-3.5 stroke-[3.5] text-white" />
+                    {/* 흰색 이모티콘 (동그라미 O / 세모 △ / 엑스 ✕) */}
+                    {iconType === 'CIRCLE' && (
+                      <div className="flex items-center justify-center mt-0.5">
+                        <Circle className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 stroke-[3.5] stroke-white fill-none text-white" />
                       </div>
                     )}
 
                     {iconType === 'TRIANGLE' && (
-                      <div className="flex items-center justify-center -mt-0.5">
-                        <Triangle className="w-3 h-3 stroke-[3] stroke-white fill-none text-white" />
+                      <div className="flex items-center justify-center mt-0.5">
+                        <Triangle className="w-2 h-2 sm:w-3 sm:h-3 stroke-[3] stroke-white fill-none text-white" />
                       </div>
                     )}
 
-
+                    {iconType === 'X' && (
+                      <div className="flex items-center justify-center mt-0.5">
+                        <X className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 stroke-[3.5] text-white" />
+                      </div>
+                    )}
                   </>
                 )}
               </button>
@@ -342,25 +318,34 @@ export const MedicationHeatmap: React.FC<MedicationHeatmapProps> = ({
         </div>
       </div>
 
-      {/* 4. 하단 범례 ("다 먹었어요", "일부 먹었어요" 2개만 가운데 정렬) */}
-      <div className="flex items-center justify-center gap-4 sm:gap-6 pt-3 text-xs sm:text-sm font-bold text-slate-600">
+      {/* 4. 하단 범례 ("다 먹었어요", "일부 먹었어요", "안 먹었어요" 신호등 규칙) */}
+      <div className="flex items-center justify-center gap-3.5 sm:gap-5 pt-3 text-xs sm:text-sm font-bold text-slate-600">
         <div className="flex items-center gap-1.5">
           <span
-            className="w-4 h-4 rounded-md flex items-center justify-center text-white flex-shrink-0"
+            className="w-4 h-4 rounded-full flex items-center justify-center text-white flex-shrink-0"
             style={{ backgroundColor: '#10b981' }}
           >
-            <Check className="w-2.5 h-2.5 stroke-[3.5]" />
+            <Circle className="w-2.5 h-2.5 stroke-[3.5] stroke-white fill-none" />
           </span>
           <span>다 먹었어요</span>
         </div>
         <div className="flex items-center gap-1.5">
           <span
-            className="w-4 h-4 rounded-md flex items-center justify-center text-white flex-shrink-0"
+            className="w-4 h-4 rounded-full flex items-center justify-center text-white flex-shrink-0"
             style={{ backgroundColor: '#f97316' }}
           >
             <Triangle className="w-2.5 h-2.5 stroke-[3] stroke-white fill-none" />
           </span>
           <span>일부 먹었어요</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span
+            className="w-4 h-4 rounded-full flex items-center justify-center text-white flex-shrink-0"
+            style={{ backgroundColor: '#ef4444' }}
+          >
+            <X className="w-2.5 h-2.5 stroke-[3.5]" />
+          </span>
+          <span>안 먹었어요</span>
         </div>
       </div>
 

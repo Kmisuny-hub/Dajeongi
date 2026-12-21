@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 844" width="390" height="844" fill="none">
+  <defs>
+    <style>
+      @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css');
+      text {
+        font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+      }
+    </style>
+    <filter id="modal-shadow" x="-10%" y="-10%" width="120%" height="125%" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="16" stdDeviation="24" flood-color="#000000" flood-opacity="0.3" />
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#000000" flood-opacity="0.15" />
+    </filter>
+    <filter id="btn-emerald-shadow" x="-5%" y="-5%" width="110%" height="120%" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#059669" flood-opacity="0.25" />
+    </filter>
+  </defs>
+
+  <!-- ================= DIMMED BACKDROP ================= -->
+  <rect width="390" height="844" fill="#000000" fill-opacity="0.6" />
+
+  <!-- ================= MODAL DIALOG CONTAINER ================= -->
+  <!-- Centered modal card: width=342, height=442, left=(390-342)/2=24, top=(844-442)/2=201 -->
+  <g id="modal-card" transform="translate(24, 201)" filter="url(#modal-shadow)">
+    <rect width="342" height="442" rx="28" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2" />
+
+    <!-- ===== 1. MODAL HEADER ===== -->
+    <g transform="translate(20, 20)">
+      <!-- Green Info Icon -->
+      <g transform="translate(0, 1)">
+        <circle cx="11" cy="11" r="10" fill="#ECFDF5" />
+        <circle cx="11" cy="11" r="8.5" fill="none" stroke="#10B981" stroke-width="1.8" />
+        <circle cx="11" cy="7.8" r="1.1" fill="#10B981" />
+        <line x1="11" y1="10.2" x2="11" y2="14.8" stroke="#10B981" stroke-width="1.8" stroke-linecap="round" />
+      </g>
+      <!-- Title -->
+      <text x="30" y="18" fill="#0F172A" font-size="19" font-weight="900" letter-spacing="-0.3">사진 등록 가이드</text>
+
+      <!-- Close (X) button -->
+      <g transform="translate(276, 2)" cursor="pointer">
+        <circle cx="12" cy="12" r="12" fill="#F8FAFC" />
+        <path d="M7 7L17 17M17 7L7 17" stroke="#94A3B8" stroke-width="2.2" stroke-linecap="round" />
+      </g>
+    </g>
+
+    <!-- Header Divider Line -->
+    <line x1="20" y1="62" x2="322" y2="62" stroke="#F1F5F9" stroke-width="1.5" />
+
+    <!-- ===== 2. MODAL BODY ===== -->
+    <g transform="translate(22, 82)">
+      <!-- Subtitle -->
+      <text x="0" y="18" fill="#0F172A" font-size="20" font-weight="900" letter-spacing="-0.4">이렇게 등록해주세요!</text>
+
+      <!-- Guide Items List -->
+      <g transform="translate(0, 42)">
+        <!-- ① 밝은 곳에서 -->
+        <g transform="translate(0, 0)">
+          <text x="0" y="16" fill="#0F172A" font-size="18" font-weight="900" letter-spacing="-0.3">① 밝은 곳에서</text>
+          <text x="18" y="38" fill="#475569" font-size="15" font-weight="600" letter-spacing="-0.2">어두우면 글씨가 잘 안보여요</text>
+        </g>
+
+        <!-- ② 전체가 보이도록 -->
+        <g transform="translate(0, 68)">
+          <text x="0" y="16" fill="#0F172A" font-size="18" font-weight="900" letter-spacing="-0.3">② 전체가 보이도록</text>
+          <text x="18" y="38" fill="#475569" font-size="15" font-weight="600" letter-spacing="-0.2">잘린 부분 없이 화면에 쏙 담아주세요</text>
+        </g>
+
+        <!-- ③ 바르게 펴놓고 -->
+        <g transform="translate(0, 136)">
+          <text x="0" y="16" fill="#0F172A" font-size="18" font-weight="900" letter-spacing="-0.3">③ 바르게 펴놓고</text>
+          <text x="18" y="38" fill="#475569" font-size="15" font-weight="600" letter-spacing="-0.2">접힌 곳 없이 펼쳐서 위에서 찍어주세요</text>
+        </g>
+      </g>
+    </g>
+
+    <!-- ===== 3. MODAL FOOTER BUTTON ===== -->
+    <g transform="translate(22, 368)" filter="url(#btn-emerald-shadow)" cursor="pointer">
+      <rect width="298" height="52" rx="18" fill="#10B981" />
+      <text x="149" y="32" fill="#FFFFFF" font-size="17" font-weight="900" text-anchor="middle" letter-spacing="-0.3">확인했어요</text>
+    </g>
+  </g>
+</svg>

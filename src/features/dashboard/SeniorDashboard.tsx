@@ -3,7 +3,6 @@ import { useDajeongStore, isMedicineForSenior } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { TodayMedicineDashboard } from './TodayMedicineDashboard';
 import { WeeklyHospitalDashboard } from './WeeklyHospitalDashboard';
-import { calculateSlotTrafficLight } from './dashboardUtils';
 import { SafeReportCard } from '../../components/SafeReport';
 
 import { MedicineTimeSlot } from '../../types';
@@ -18,7 +17,6 @@ interface SeniorDashboardProps {
 
 /**
  * [개발자 A 전담 영역] 시니어 홈 대시보드 화면
- * - 상단: 보호자 안심 멘트 ("👦 아침 약을 잘 챙겨 드셨어요 ^^")
  * - 약 대시보드: '오늘 먹을 약' 신호등 4슬롯 + 대형 '+ 약 등록하기'
  * - 병원 대시보드: '병원 일정' 캘린더(월~토, 오늘 연한 빨강 음영, 🍀) + 일정 텍스트 + 대형 '+ 병원 등록하기'
  * - (와이어프레임 명세에 따라 상세 카드 및 불필요한 기능 제거 완료)
@@ -39,23 +37,9 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
     return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
   }, [sourceMedicines, effectiveSeniorId]);
 
-  const morningStatus = calculateSlotTrafficLight('MORNING', seniorDisplayMedicines);
-
   return (
     <div className="p-4 sm:p-5 space-y-6 animate-fade-in pb-12">
-      {/* 1. 상단 보호자 안심 메시지 배너 (와이어프레임 스펙 - 글씨 크기 +5px 상향) */}
-      <section className="flex items-center gap-2.5 px-1 pt-1">
-        <span className="text-3xl select-none" role="img" aria-label="보호자">
-          👦
-        </span>
-        <p className="text-[21px] sm:text-[23px] font-black text-slate-800 tracking-tight leading-snug">
-          {morningStatus === 'RED'
-            ? '아침 약을 아직 드시지 않았어요!'
-            : '아침 약을 잘 챙겨 드셨어요 ^^'}
-        </p>
-      </section>
-
-      {/* 2. 오늘 먹을 약 대시보드 (신호등 4슬롯 + '+ 약 등록하기') */}
+      {/* 1. 오늘 먹을 약 대시보드 (신호등 4슬롯 + '+ 약 등록하기') */}
       <section>
         <TodayMedicineDashboard
           medicines={seniorDisplayMedicines}

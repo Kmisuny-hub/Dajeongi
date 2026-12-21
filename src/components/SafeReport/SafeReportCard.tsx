@@ -62,7 +62,7 @@ export const SafeReportCard: React.FC<SafeReportCardProps> = ({
   }
 
   return (
-    <div className="bg-white border-2 border-slate-300 rounded-3xl p-5 shadow-xs space-y-4">
+    <div className="bg-white border-2 border-slate-300 rounded-3xl p-4 sm:p-5 shadow-xs space-y-4">
       {/* 1. 카드 헤더: 안심리포트 타이틀 및 서브텍스트 */}
       <div className="space-y-0.5">
         <div className="flex items-center justify-between">
