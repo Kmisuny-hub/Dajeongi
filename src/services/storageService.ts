@@ -94,9 +94,21 @@ export function getEffectiveSeniorId(explicitId?: string | null): string {
   if (typeof window !== 'undefined') {
     const active = localStorage.getItem(STORAGE_KEYS.ACTIVE_SENIOR_ID);
     if (active && active !== 'senior_01' && active !== 'senior_02') return active;
-    const userRole = localStorage.getItem(STORAGE_KEYS.USER_ROLE);
-    const userId = localStorage.getItem(STORAGE_KEYS.CURRENT_USER_ID);
-    if (userRole === 'SENIOR' && userId && userId !== 'senior_01' && userId !== 'senior_02') return userId;
+
+    const currentUserId =
+      localStorage.getItem('dajeongi_current_user_id') ||
+      localStorage.getItem(STORAGE_KEYS.CURRENT_USER_ID);
+    const userRole =
+      localStorage.getItem('dajeong_user_role_v4') ||
+      localStorage.getItem(STORAGE_KEYS.USER_ROLE);
+    if (
+      userRole === 'SENIOR' &&
+      currentUserId &&
+      currentUserId !== 'senior_01' &&
+      currentUserId !== 'senior_02'
+    ) {
+      return currentUserId;
+    }
 
     // 현재 로그인된 user_info 정보로부터 복합 ID (전화번호_생년월일) 도출
     const userInfoRaw = localStorage.getItem('user_info');
@@ -118,6 +130,31 @@ export function getEffectiveSeniorId(explicitId?: string | null): string {
         }
       } catch {}
     }
+
+    // dajeong_auth_session 세션 체크
+    const authSessionRaw = localStorage.getItem('dajeong_auth_session');
+    if (authSessionRaw) {
+      try {
+        const parsedAuth = JSON.parse(authSessionRaw);
+        if (parsedAuth.role === 'SENIOR' && parsedAuth.phone && parsedAuth.birthDate) {
+          const cleanP = parsedAuth.phone.replace(/\D/g, '');
+          const cleanB = parsedAuth.birthDate.replace(/\D/g, '');
+          return `${cleanP}_${cleanB}`;
+        }
+      } catch {}
+    }
+
+    // dajeong_senior_status_v4 체크
+    const seniorRaw = localStorage.getItem('dajeong_senior_status_v4');
+    if (seniorRaw) {
+      try {
+        const parsedSenior = JSON.parse(seniorRaw);
+        if (parsedSenior?.id && parsedSenior.id !== 'senior_01' && parsedSenior.id !== 'senior_02') {
+          return parsedSenior.id;
+        }
+      } catch {}
+    }
+
     if (userRole === 'GUARDIAN') {
       return '';
     }
@@ -134,6 +171,183 @@ export function getUserScopedKey(
 ): string {
   return `dajeongi_${userId}_${category}`;
 }
+
+// ============================================================================
+// 1951-01-01 / 010-1111-1111 계정 판별 헬퍼 (01011111111 / 19510101 / 19540101 / 일할매님 / 김다정 대응)
+// ============================================================================
+export function isTest19510101Account(targetId?: string | null): boolean {
+  if (targetId) {
+    const cleanId = targetId.replace(/\D/g, '');
+    if (
+      cleanId.includes('01011111111') ||
+      cleanId.includes('19510101') ||
+      cleanId.includes('19540101') ||
+      targetId.includes('010-1111-1111') ||
+      targetId.includes('1951-01-01') ||
+      targetId.includes('1954-01-01')
+    ) {
+      return true;
+    }
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const userInfoRaw = localStorage.getItem('user_info');
+      if (userInfoRaw) {
+        const u = JSON.parse(userInfoRaw);
+        const p = (u.phone || '').replace(/\D/g, '');
+        const b = (u.birthDate || '').replace(/\D/g, '');
+        const n = u.name || '';
+        if (p === '01011111111' || b === '19510101' || b === '19540101' || n === '일할매님' || n === '김다정') {
+          return true;
+        }
+      }
+      const authRaw = localStorage.getItem('dajeong_auth_session');
+      if (authRaw) {
+        const a = JSON.parse(authRaw);
+        const p = (a.phone || '').replace(/\D/g, '');
+        const b = (a.birthDate || '').replace(/\D/g, '');
+        const n = a.name || '';
+        if (p === '01011111111' || b === '19510101' || b === '19540101' || n === '일할매님' || n === '김다정') {
+          return true;
+        }
+      }
+      const seniorRaw = localStorage.getItem('dajeong_senior_status_v4');
+      if (seniorRaw) {
+        const s = JSON.parse(seniorRaw);
+        const p = (s.phone || '').replace(/\D/g, '');
+        const b = (s.birthDate || '').replace(/\D/g, '');
+        const n = s.name || '';
+        if (p === '01011111111' || b === '19510101' || b === '19540101' || n === '일할매님' || n === '김다정') {
+          return true;
+        }
+      }
+    } catch {}
+  }
+  return false;
+}
+
+// ============================================================================
+// 1951-01-01 / 010-1111-1111 계정 전용 안심리포트 12월 테스트 복약 데이터
+// (12/1 ~ 12/22: 다먹었어요(FULL/초록), 일부 먹었어요(PARTIAL/주황), 안먹었어요(NONE/빨강) 균형 분배)
+// ============================================================================
+const TEST_MEDS_19510101: MedicineItem[] = [
+  {
+    id: 'med_19510101_morning',
+    seniorId: '01011111111_19510101',
+    name: '혈압·위장약',
+    hospitalName: '서울아산병원 순환기내과',
+    timeSlot: 'MORNING',
+    scheduledTime: '08:30',
+    isTaken: true,
+    takenAt: '08:32',
+    pills: ['노란색 원형 알약 1정', '흰색 타원형 1정'],
+    dosageText: '1포 (노바스크정 외 1개)',
+    precautions: '식후 30분, 따뜻한 물과 함께 복용',
+    registeredBy: 'SENIOR',
+    createdAt: '2026-11-30T00:00:00.000Z',
+    history: [
+      { date: '2026-12-01', time: '08:30', isTaken: true },
+      { date: '2026-12-02', time: '08:25', isTaken: true },
+      { date: '2026-12-03', time: '08:35', isTaken: true },
+      { date: '2026-12-04', time: '08:31', isTaken: true },
+      { date: '2026-12-05', time: '08:30', isTaken: false },
+      { date: '2026-12-06', time: '08:20', isTaken: true },
+      { date: '2026-12-07', time: '08:40', isTaken: true },
+      { date: '2026-12-08', time: '08:30', isTaken: true },
+      { date: '2026-12-09', time: '08:33', isTaken: true },
+      { date: '2026-12-10', time: '08:28', isTaken: true },
+      { date: '2026-12-11', time: '08:30', isTaken: false },
+      { date: '2026-12-12', time: '08:30', isTaken: true },
+      { date: '2026-12-13', time: '08:45', isTaken: true },
+      { date: '2026-12-14', time: '08:32', isTaken: true },
+      { date: '2026-12-15', time: '08:29', isTaken: true },
+      { date: '2026-12-16', time: '08:30', isTaken: true },
+      { date: '2026-12-17', time: '08:30', isTaken: false },
+      { date: '2026-12-18', time: '08:35', isTaken: true },
+      { date: '2026-12-19', time: '08:30', isTaken: false },
+      { date: '2026-12-20', time: '08:22', isTaken: true },
+      { date: '2026-12-21', time: '08:30', isTaken: true },
+      { date: '2026-12-22', time: '08:32', isTaken: true },
+    ],
+  },
+  {
+    id: 'med_19510101_lunch',
+    seniorId: '01011111111_19510101',
+    name: '당뇨약',
+    hospitalName: '서울아산병원 내분비내과',
+    timeSlot: 'LUNCH',
+    scheduledTime: '12:30',
+    isTaken: true,
+    takenAt: '12:35',
+    pills: ['흰색 원형 알약 1정'],
+    dosageText: '1포 (다이아벡스정 500mg)',
+    precautions: '식사 직후 복용',
+    registeredBy: 'SENIOR',
+    createdAt: '2026-11-30T00:00:00.000Z',
+    history: [
+      { date: '2026-12-01', time: '12:30', isTaken: true },
+      { date: '2026-12-02', time: '12:35', isTaken: true },
+      { date: '2026-12-03', time: '12:40', isTaken: true },
+      { date: '2026-12-04', time: '12:30', isTaken: true },
+      { date: '2026-12-05', time: '12:30', isTaken: false },
+      { date: '2026-12-06', time: '12:28', isTaken: true },
+      { date: '2026-12-07', time: '12:33', isTaken: true },
+      { date: '2026-12-08', time: '12:30', isTaken: false },
+      { date: '2026-12-09', time: '12:31', isTaken: true },
+      { date: '2026-12-10', time: '12:30', isTaken: true },
+      { date: '2026-12-11', time: '12:30', isTaken: false },
+      { date: '2026-12-12', time: '12:36', isTaken: true },
+      { date: '2026-12-13', time: '12:30', isTaken: false },
+      { date: '2026-12-14', time: '12:30', isTaken: true },
+      { date: '2026-12-15', time: '12:25', isTaken: true },
+      { date: '2026-12-16', time: '12:32', isTaken: true },
+      { date: '2026-12-17', time: '12:30', isTaken: false },
+      { date: '2026-12-18', time: '12:30', isTaken: true },
+      { date: '2026-12-19', time: '12:40', isTaken: true },
+      { date: '2026-12-20', time: '12:30', isTaken: true },
+      { date: '2026-12-21', time: '12:30', isTaken: false },
+      { date: '2026-12-22', time: '12:35', isTaken: true },
+    ],
+  },
+  {
+    id: 'med_19510101_dinner',
+    seniorId: '01011111111_19510101',
+    name: '관절·소염진통제',
+    hospitalName: '바른정형외과의원',
+    timeSlot: 'DINNER',
+    scheduledTime: '18:30',
+    isTaken: false,
+    pills: ['분홍색 장방형 알약 1정', '주황색 캡슐 1정'],
+    dosageText: '1포 (세레브렉스캡슐 외 1개)',
+    precautions: '저녁 식후 즉시 복용',
+    registeredBy: 'SENIOR',
+    createdAt: '2026-11-30T00:00:00.000Z',
+    history: [
+      { date: '2026-12-01', time: '18:30', isTaken: true },
+      { date: '2026-12-02', time: '18:35', isTaken: true },
+      { date: '2026-12-03', time: '18:30', isTaken: false },
+      { date: '2026-12-04', time: '18:32', isTaken: true },
+      { date: '2026-12-05', time: '18:30', isTaken: false },
+      { date: '2026-12-06', time: '18:40', isTaken: true },
+      { date: '2026-12-07', time: '18:30', isTaken: true },
+      { date: '2026-12-08', time: '18:30', isTaken: false },
+      { date: '2026-12-09', time: '18:30', isTaken: true },
+      { date: '2026-12-10', time: '18:25', isTaken: true },
+      { date: '2026-12-11', time: '18:30', isTaken: false },
+      { date: '2026-12-12', time: '18:30', isTaken: true },
+      { date: '2026-12-13', time: '18:45', isTaken: true },
+      { date: '2026-12-14', time: '18:30', isTaken: true },
+      { date: '2026-12-15', time: '18:38', isTaken: true },
+      { date: '2026-12-16', time: '18:30', isTaken: true },
+      { date: '2026-12-17', time: '18:30', isTaken: false },
+      { date: '2026-12-18', time: '18:31', isTaken: true },
+      { date: '2026-12-19', time: '18:30', isTaken: true },
+      { date: '2026-12-20', time: '18:30', isTaken: true },
+      { date: '2026-12-21', time: '18:30', isTaken: false },
+      { date: '2026-12-22', time: '18:30', isTaken: false },
+    ],
+  },
+];
 
 export const storageService = {
   // ============================================================================
@@ -191,6 +405,33 @@ export const storageService = {
 
   getMedications(userId?: string | null): MedicineItem[] {
     const targetId = getEffectiveSeniorId(userId);
+    const is1951Test = isTest19510101Account(targetId || userId);
+
+    // 1951-01-01 / 010-1111-1111 테스트 계정 전용 복약 데이터 반환 및 격리 저장 보장
+    if (is1951Test) {
+      const testId = targetId || '01011111111_19510101';
+      const scopedKey = getUserScopedKey(testId, 'medications');
+      const preparedMeds = TEST_MEDS_19510101.map((m) => ({ ...m, seniorId: testId }));
+      if (typeof window !== 'undefined') {
+        const scopedRaw = localStorage.getItem(scopedKey);
+        if (scopedRaw) {
+          try {
+            const parsed = JSON.parse(scopedRaw) as MedicineItem[];
+            // 12월 1일~22일 히스토리가 온전히 들어있는 경우에만 사용, 부족하면 갱신
+            if (
+              Array.isArray(parsed) &&
+              parsed.length >= 3 &&
+              parsed.some((m) => m.history && m.history.length >= 20)
+            ) {
+              return parsed.map((m) => ({ ...m, seniorId: testId }));
+            }
+          } catch {}
+        }
+        setStoredItem(scopedKey, preparedMeds);
+      }
+      return preparedMeds;
+    }
+
     if (!targetId) return [];
     const scopedKey = getUserScopedKey(targetId, 'medications');
 
@@ -202,7 +443,7 @@ export const storageService = {
           const parsed = JSON.parse(scopedRaw) as MedicineItem[];
           if (Array.isArray(parsed)) {
             return parsed
-              .filter((m) => m && (m.seniorId === targetId || !m.seniorId))
+              .filter((m) => m && m.seniorId === targetId)
               .map((m) => ({ ...m, seniorId: targetId }));
           }
         } catch {}
@@ -212,35 +453,14 @@ export const storageService = {
     // 2) 레거시 전역 키에서 targetId 일치 데이터만 엄격 조회 및 마이그레이션
     const legacyAll = getStoredItem<MedicineItem[]>(STORAGE_KEYS.LEGACY_MEDICATIONS, []);
     const matching = legacyAll
-      .filter((m) => m && (m.seniorId === targetId || !m.seniorId))
+      .filter((m) => m && m.seniorId === targetId)
       .map((m) => ({ ...m, seniorId: targetId }));
     if (matching.length > 0) {
       setStoredItem(scopedKey, matching);
       return matching;
     }
 
-    // 3) v9 레거시 키('dajeong_medicines_v9')에서 데이터 조회 및 자동 마이그레이션
-    if (typeof window !== 'undefined') {
-      const v9Raw = localStorage.getItem('dajeong_medicines_v9');
-      if (v9Raw) {
-        try {
-          const parsedV9 = JSON.parse(v9Raw) as MedicineItem[];
-          if (Array.isArray(parsedV9) && parsedV9.length > 0) {
-            const matched = parsedV9.filter(
-              (m) => m && (m.seniorId === targetId || m.seniorId === 'senior_01' || !m.seniorId)
-            );
-            const toReturn = (matched.length > 0 ? matched : parsedV9).map((m) => ({
-              ...m,
-              seniorId: targetId,
-            }));
-            setStoredItem(scopedKey, toReturn);
-            return toReturn;
-          }
-        } catch {}
-      }
-    }
-
-    // 4) 없으면 빈 배열 반환 (Empty State 보장)
+    // 3) 없으면 빈 배열 반환 (신규 회원 Empty State 완전 보장)
     return [];
   },
 
@@ -532,11 +752,30 @@ export const storageService = {
       []
     );
     const matching = legacyAll
-      .filter((h) => h && h.seniorId === targetId)
+      .filter((h) => h && (h.seniorId === targetId || !h.seniorId))
       .map((h) => ({ ...h, seniorId: targetId }));
     if (matching.length > 0) {
       setStoredItem(scopedKey, matching);
       return matching;
+    }
+
+    // 하위 호환: dajeong_hospital_schedules_v4 스토어에서 targetId 기준 병합 조회
+    if (typeof window !== 'undefined') {
+      const v4Raw = localStorage.getItem('dajeong_hospital_schedules_v4');
+      if (v4Raw) {
+        try {
+          const parsedV4 = JSON.parse(v4Raw);
+          if (Array.isArray(parsedV4)) {
+            const v4Matching = parsedV4
+              .filter((h: any) => h && (h.seniorId === targetId || !h.seniorId))
+              .map((h: any) => ({ ...h, seniorId: targetId }));
+            if (v4Matching.length > 0) {
+              setStoredItem(scopedKey, v4Matching);
+              return v4Matching;
+            }
+          }
+        } catch {}
+      }
     }
 
     return [];
@@ -549,6 +788,10 @@ export const storageService = {
 
   saveHospital(hospital: HospitalSchedule & { seniorId?: string }, userId?: string | null): void {
     const targetId = getEffectiveSeniorId(userId || hospital.seniorId);
+    if (!targetId) {
+      console.warn('[storageService] saveHospital: targetId is empty');
+      return;
+    }
     const scopedKey = getUserScopedKey(targetId, 'hospitals');
     const itemWithSenior = { ...hospital, seniorId: targetId };
 
@@ -573,6 +816,21 @@ export const storageService = {
       legacy.unshift(itemWithSenior);
     }
     setStoredItem(STORAGE_KEYS.LEGACY_HOSPITALS, legacy);
+
+    // DAEJEONG_HOSPITALS_KEY ('dajeong_hospital_schedules_v4') 동기화
+    if (typeof window !== 'undefined') {
+      try {
+        const v4Raw = localStorage.getItem('dajeong_hospital_schedules_v4');
+        const v4List: any[] = v4Raw ? JSON.parse(v4Raw) : [];
+        const v4Idx = v4List.findIndex((h: any) => h.id === hospital.id);
+        if (v4Idx >= 0) {
+          v4List[v4Idx] = { ...v4List[v4Idx], ...itemWithSenior };
+        } else {
+          v4List.unshift(itemWithSenior);
+        }
+        localStorage.setItem('dajeong_hospital_schedules_v4', JSON.stringify(v4List));
+      } catch {}
+    }
 
     this.addLog({
       seniorId: targetId,
@@ -606,6 +864,23 @@ export const storageService = {
       STORAGE_KEYS.LEGACY_HOSPITALS,
       legacy.filter((h) => h.id !== id)
     );
+
+    if (typeof window !== 'undefined') {
+      try {
+        const v4Raw = localStorage.getItem('dajeong_hospital_schedules_v4');
+        if (v4Raw) {
+          const v4List: any[] = JSON.parse(v4Raw);
+          localStorage.setItem(
+            'dajeong_hospital_schedules_v4',
+            JSON.stringify(v4List.filter((h: any) => h.id !== id))
+          );
+        }
+      } catch {}
+    }
+
+    try {
+      calendarService.removeHospitalSchedule(targetId, id);
+    } catch {}
 
     if (target) {
       this.addLog({

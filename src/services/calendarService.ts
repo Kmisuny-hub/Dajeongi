@@ -211,6 +211,28 @@ export const calendarService = {
     );
   },
 
+  removeHospitalSchedule(userId: string | null | undefined, hospitalId: string): void {
+    const targetId = getEffectiveSeniorId(userId);
+    const calendar = getStoredCalendar(targetId);
+    let changed = false;
+
+    Object.keys(calendar).forEach((dateStr) => {
+      const dayObj = calendar[dateStr];
+      if (dayObj && Array.isArray(dayObj.hospitals)) {
+        const initialLen = dayObj.hospitals.length;
+        dayObj.hospitals = dayObj.hospitals.filter((h) => h.id !== hospitalId);
+        if (dayObj.hospitals.length !== initialLen) {
+          dayObj.hasHospitalSchedule = dayObj.hospitals.length > 0;
+          changed = true;
+        }
+      }
+    });
+
+    if (changed) {
+      saveStoredCalendar(targetId, calendar);
+    }
+  },
+
   // ==========================================================================
   // 4. 복약 체크 완료/취소 상태 캘린더 동기화
   // ==========================================================================

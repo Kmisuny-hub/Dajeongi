@@ -76,19 +76,27 @@ export const ActiveSeniorProvider: React.FC<{ children: React.ReactNode }> = ({ 
         return null;
       }
 
-      const raw = localStorage.getItem('dajeong_senior_status_v4');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed?.id && parsed.id !== 'senior_01' && parsed.id !== 'senior_02') return parsed.id;
-      }
-      if (user?.role === 'SENIOR' && user?.id && user.id !== 'senior_01' && user.id !== 'senior_02') {
-        return user.id;
+      if (curRole === 'SENIOR') {
+        const raw = localStorage.getItem('dajeong_senior_status_v4');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.id && parsed.id !== 'senior_01' && parsed.id !== 'senior_02') return parsed.id;
+        }
+        if (user?.id && user.id !== 'senior_01' && user.id !== 'senior_02') {
+          return user.id;
+        }
+        if (sess?.phone && sess?.birthDate) {
+          const cleanP = sess.phone.replace(/\D/g, '');
+          const cleanB = sess.birthDate.replace(/\D/g, '');
+          return `${cleanP}_${cleanB}`;
+        }
+        return null;
       }
     } catch {}
     return null;
   })();
 
-  const targetSeniorId = activeSeniorId || resolvedSeniorId;
+  const targetSeniorId = resolvedSeniorId || activeSeniorId;
 
   return (
     <ActiveSeniorContext.Provider value={{ activeSeniorId, setActiveSeniorId, targetSeniorId }}>

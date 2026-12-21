@@ -170,11 +170,13 @@ export function saveClinicAppointments(newAppointments: ClinicAppointment[]): Cl
  */
 export function deleteStoredClinicAppointment(id: string): ClinicAppointment[] {
   try {
+    const activeSeniorId = getEffectiveSeniorId();
     const existing = getStoredClinicAppointments();
     const filtered = existing.filter((a) => a.id !== id);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered));
 
     deleteFromDajeongStore(id);
+    centralStorageService.deleteHospital(id, activeSeniorId);
 
     return filtered;
   } catch (err) {

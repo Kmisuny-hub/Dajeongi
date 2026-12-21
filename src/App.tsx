@@ -917,6 +917,9 @@ export const App: React.FC = () => {
                     sessionStorage.removeItem('temp_user_name');
                     localStorage.removeItem('kakao_name');
                     localStorage.removeItem('dajeong_auth_session');
+                    localStorage.removeItem('user_info');
+                    localStorage.removeItem('dajeongi_active_senior_id');
+                    localStorage.removeItem('dajeongi_current_user_id');
                   } catch {}
                 }
                 setCurrentScreen('login');

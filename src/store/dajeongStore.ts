@@ -48,6 +48,16 @@ export interface RegisteredUser {
 
 export const INITIAL_REGISTERED_USERS: RegisteredUser[] = [
   {
+    id: '01011111111_19510101',
+    name: '김다정',
+    birthDate: '1951-01-01',
+    phone: '010-1111-1111',
+    role: 'SENIOR',
+    calendarType: 'SOLAR',
+    pairCode: '111111',
+    createdAt: '2026-11-30T00:00:00.000Z',
+  },
+  {
     id: 'user_senior_1',
     name: '조할배',
     birthDate: '1947-05-14',
@@ -389,56 +399,7 @@ function loadHospitalsWithSync(): HospitalSchedule[] {
   if (typeof window === 'undefined') return INITIAL_HOSPITALS;
   try {
     const saved = localStorage.getItem(STORAGE_KEYS.HOSPITALS);
-    const hospList: HospitalSchedule[] = saved ? JSON.parse(saved) : [];
-    const hospIds = new Set(hospList.map((h) => h.id));
-
-    // clinic_appointments 키에 저장된 안내문 OCR/직접등록 일정도 안전하게 자동 병합
-    const rawClinic = localStorage.getItem('clinic_appointments');
-    if (rawClinic) {
-      const clinicList: any[] = JSON.parse(rawClinic);
-      if (Array.isArray(clinicList)) {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-
-        const newItems: HospitalSchedule[] = [];
-        clinicList.forEach((c) => {
-          if (c && c.id && !hospIds.has(c.id)) {
-            const target = new Date(c.date);
-            target.setHours(0, 0, 0, 0);
-            const diffDays = Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-            const memoText = c.title
-              ? c.memo
-                ? `${c.title} - ${c.memo}`
-                : c.title
-              : c.memo || '진료 및 검사';
-
-            const isFasting = /금식|조영제|채혈|내시경/i.test(memoText);
-
-            newItems.push({
-              id: c.id,
-              hospitalName: c.hospitalName || c.hospital_name || '병원',
-              department: c.departmentName || c.department || '일반진료',
-              date: c.date,
-              time: c.time || '10:00',
-              dDay: isNaN(diffDays) ? 0 : diffDays,
-              fastingRequired: isFasting,
-              fastingNote: isFasting ? '★주의★ 금식 지침이 있습니다' : undefined,
-              memo: memoText,
-              registeredBy: 'SENIOR',
-            });
-            hospIds.add(c.id);
-          }
-        });
-
-        if (newItems.length > 0) {
-          const merged = [...newItems, ...hospList];
-          localStorage.setItem(STORAGE_KEYS.HOSPITALS, JSON.stringify(merged));
-          return merged;
-        }
-      }
-    }
-
-    return hospList;
+    return saved ? JSON.parse(saved) : INITIAL_HOSPITALS;
   } catch (e) {
     console.error('loadHospitalsWithSync error:', e);
     return INITIAL_HOSPITALS;
@@ -676,6 +637,13 @@ export function useDajeongStore() {
       const parsed: SeniorStatus = saved ? JSON.parse(saved) : { ...DEFAULT_SENIOR };
 
       if (user) {
+        if (user.id) {
+          parsed.id = user.id;
+        } else if (user.phone && user.birthDate) {
+          const cleanP = user.phone.replace(/\D/g, '');
+          const cleanB = user.birthDate.replace(/\D/g, '');
+          if (cleanP && cleanB) parsed.id = `${cleanP}_${cleanB}`;
+        }
         if (user.role === 'SENIOR' && user.name) {
           parsed.name = user.name;
         }
@@ -692,6 +660,13 @@ export function useDajeongStore() {
         }
       }
       if (session) {
+        if (session.id) {
+          parsed.id = session.id;
+        } else if (session.phone && session.birthDate) {
+          const cleanP = session.phone.replace(/\D/g, '');
+          const cleanB = session.birthDate.replace(/\D/g, '');
+          if (cleanP && cleanB) parsed.id = `${cleanP}_${cleanB}`;
+        }
         if (session.role === 'SENIOR' && session.name) {
           parsed.name = session.name;
         }
@@ -1362,21 +1337,17 @@ export function useDajeongStore() {
   const currentSeniorMedicines = (() => {
     if (senior?.id) {
       const fromStorage = storageService.getMedications(senior.id);
-      if (fromStorage && fromStorage.length > 0) {
-        return fromStorage;
-      }
+      return fromStorage;
     }
-    return medicines.filter((m) => isMedicineForSenior(m, senior?.id));
+    return [];
   })();
 
   const currentSeniorHospitals = (() => {
     if (senior?.id) {
       const fromStorage = storageService.getHospitals(senior.id);
-      if (fromStorage && fromStorage.length > 0) {
-        return fromStorage;
-      }
+      return fromStorage;
     }
-    return hospitals.filter((h: any) => isHospitalForSenior(h, senior?.id));
+    return [];
   })();
 
   return {

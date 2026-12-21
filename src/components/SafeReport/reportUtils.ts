@@ -49,20 +49,22 @@ export const TIME_SLOT_DEFS: { slot: MedicineTimeSlot; label: string; defaultTim
  * 3) 파싱 실패 시 fallback (오래된 날짜로 간주하여 누락 방지)
  */
 export function getMedicineCreatedAt(med: MedicineItem): Date {
+  // 1순위: createdAt ISO 문자열 (명시적인 등록일자 최우선)
+  if (med.createdAt && typeof med.createdAt === 'string') {
+    const d = new Date(med.createdAt);
+    if (!isNaN(d.getTime())) {
+      return d;
+    }
+  }
+
+  // 2순위: id 내 타임스탬프 (ms 단위: 13자리 이상)
   if (med.id && typeof med.id === 'string') {
-    const match = med.id.match(/^med_(\d+)/);
+    const match = med.id.match(/^med_(\d{10,15})/);
     if (match && match[1]) {
       const ts = parseInt(match[1], 10);
       if (!isNaN(ts) && ts > 0) {
         return new Date(ts);
       }
-    }
-  }
-
-  if (med.createdAt && typeof med.createdAt === 'string') {
-    const d = new Date(med.createdAt);
-    if (!isNaN(d.getTime())) {
-      return d;
     }
   }
 
@@ -86,9 +88,9 @@ export function isMedicineRegisteredByDate(med: MedicineItem, targetDateStr: str
 }
 
 /**
- * 특정 날짜("YYYY-MM-DD")에 특정 약을 복용했는지 여부 판정
- * - 오늘 날짜: store의 실시간 med.isTaken 값을 우선 반영 (체크/체크해제 즉각 반영)
- * - 과거 날짜: med.history 로그에서 해당 날짜(MM/DD)에 isTaken === true 기록이 있는지 확인
+ * 특정 날짜("YYYY-MM-DD")에 특정 약을 복용했는지 여부 판정 (당일 24:00 기준 마감 정산)
+ * - 오늘 날짜: store의 실시간 med.isTaken 값 및 오늘 날짜 복약 이력을 24:00 마감 기준으로 실시간 반영
+ * - 과거 날짜: 해당 날짜 24:00 시점에 기록된 med.history 로그에서 isTaken === true 기록 확인
  */
 export function isMedicineTakenOnDate(
   med: MedicineItem,
@@ -96,7 +98,16 @@ export function isMedicineTakenOnDate(
   todayStr: string
 ): boolean {
   if (targetDateStr === todayStr) {
-    return med.isTaken === true;
+    // 오늘 날짜의 경우 실시간 isTaken 값 또는 history 내 오늘자 복약 성공 기록 체크
+    if (med.isTaken === true) return true;
+    if (med.history && Array.isArray(med.history)) {
+      const parts = targetDateStr.split('-');
+      const targetMmDd1 = parts.length === 3 ? `${parts[1]}/${parts[2]}` : '';
+      return med.history.some(
+        (h) => h && h.isTaken === true && (h.date === targetDateStr || (targetMmDd1 && h.date.endsWith(targetMmDd1)))
+      );
+    }
+    return false;
   }
 
   if (!med.history || !Array.isArray(med.history) || med.history.length === 0) {
@@ -118,6 +129,54 @@ export function isMedicineTakenOnDate(
       cleanDate.endsWith(targetMmDd1)
     );
   });
+}
+
+/**
+ * [당일 24:00 기준 복약 결과 정산 및 판정 로직]
+ * - 하루 동안(00:00 ~ 24:00) 복용 대상인 약들에 대해 24:00 마감 시점까지의 복약 여부를 종합 체크하여 결과를 반영합니다.
+ * - FULL (다 먹었어요): 복용 대상 약을 모두 복용 완료 (rate === 1.0)
+ * - PARTIAL (일부 먹었어요): 복용 대상 약 중 일부만 복용 완료 (0 < rate < 1.0)
+ * - NONE (안 먹었어요): 복용 대상 약을 하나도 복용하지 않음 (rate === 0.0)
+ */
+export function evaluateDailyComplianceAtMidnight(
+  scheduledMeds: MedicineItem[],
+  dateStr: string,
+  todayStr: string,
+  isFuture: boolean
+): {
+  totalScheduled: number;
+  takenCount: number;
+  rate: number;
+  level: ComplianceLevel;
+} {
+  if (isFuture) {
+    return { totalScheduled: 0, takenCount: 0, rate: 0, level: 'NO_DATA' };
+  }
+
+  const totalScheduled = scheduledMeds.length;
+  if (totalScheduled === 0) {
+    return { totalScheduled: 0, takenCount: 0, rate: 0, level: 'NO_DATA' };
+  }
+
+  let takenCount = 0;
+  scheduledMeds.forEach((m) => {
+    if (isMedicineTakenOnDate(m, dateStr, todayStr)) {
+      takenCount += 1;
+    }
+  });
+
+  const rate = totalScheduled > 0 ? takenCount / totalScheduled : 0;
+
+  let level: ComplianceLevel = 'NONE';
+  if (rate === 1) {
+    level = 'FULL'; // 다 먹었어요
+  } else if (rate > 0) {
+    level = 'PARTIAL'; // 일부 먹었어요
+  } else {
+    level = 'NONE'; // 안 먹었어요
+  }
+
+  return { totalScheduled, takenCount, rate, level };
 }
 
 /**
@@ -264,29 +323,13 @@ export function calculateMonthHeatmap(
       ? []
       : medicines.filter((m) => isMedicineRegisteredByDate(m, dateStr));
 
-    const totalScheduled = scheduledMeds.length;
-    let takenCount = 0;
-
-    if (!isFuture && totalScheduled > 0) {
-      scheduledMeds.forEach((m) => {
-        if (isMedicineTakenOnDate(m, dateStr, todayStr)) {
-          takenCount += 1;
-        }
-      });
-    }
-
-    const rate = totalScheduled > 0 ? takenCount / totalScheduled : 0;
-
-    let level: ComplianceLevel = 'NO_DATA';
-    if (!isFuture && totalScheduled > 0) {
-      if (rate === 1) {
-        level = 'FULL';
-      } else if (rate > 0) {
-        level = 'PARTIAL';
-      } else {
-        level = 'NONE';
-      }
-    }
+    // 당일 24:00 기준 일일 복약 정산 및 상태 평가 (다 먹었어요 / 일부 먹었어요 / 안 먹었어요)
+    const { totalScheduled, takenCount, rate, level } = evaluateDailyComplianceAtMidnight(
+      scheduledMeds,
+      dateStr,
+      todayStr,
+      isFuture
+    );
 
     const slots = calculateSlotsForDate(dateStr, scheduledMeds, todayStr);
 
