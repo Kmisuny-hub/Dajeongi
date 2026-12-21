@@ -784,9 +784,7 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                         )}
                         {cell.hasSchedule && (
                           <span
-                            className={`text-2xl select-none ${
-                              isPast ? 'opacity-60' : 'animate-bounce-short'
-                            }`}
+                            className="text-2xl select-none"
                             title="🏥 병원 예약 일정 (🍀)"
                           >
                             🍀

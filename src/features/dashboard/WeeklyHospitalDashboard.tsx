@@ -61,12 +61,7 @@ export const WeeklyHospitalDashboard: React.FC<WeeklyHospitalDashboardProps> = (
               const isSunday = idx === 0;
               const isSaturday = idx === 6;
 
-              let bgClass = 'bg-white';
-              if (isToday) {
-                bgClass = 'bg-red-200/70';
-              } else if (isPast && hasSchedule) {
-                bgClass = 'bg-slate-200/80';
-              }
+              let bgClass = isToday ? 'bg-red-200/70' : 'bg-white';
 
               return (
                 <div
@@ -86,18 +81,12 @@ export const WeeklyHospitalDashboard: React.FC<WeeklyHospitalDashboardProps> = (
                     {day.dayNumber}
                   </span>
 
-                  {/* 네잎클로버 표식 🍀 (과거는 어두운 회색, 예정은 초록색) */}
+                  {/* 네잎클로버 표식 🍀 (지나간 일정도 회색 효과 없이 기본 클로버 표출) */}
                   <div className="h-8 flex items-center justify-center">
                     {hasSchedule ? (
-                      isPast ? (
-                        <span className="text-xl opacity-40 grayscale" title="지난 일정">
-                          🍀
-                        </span>
-                      ) : (
-                        <span className="text-2xl animate-bounce-short" title="병원 진료 일정">
-                          🍀
-                        </span>
-                      )
+                      <span className="text-2xl" title="병원 진료 일정">
+                        🍀
+                      </span>
                     ) : (
                       <span className="text-xs text-transparent">·</span>
                     )}
