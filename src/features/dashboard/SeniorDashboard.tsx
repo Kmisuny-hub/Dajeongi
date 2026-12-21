@@ -57,6 +57,59 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
     return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
   }, [sourceMedicines, effectiveSeniorId, storageUpdateTrigger]);
 
+  const seniorDisplayHospitals = useMemo(() => {
+    const fromStorage = storageService.getHospitals(effectiveSeniorId);
+    const defaultFromStorage = storageService.getHospitals();
+    const storeHospitals = hospitals || [];
+
+    const mergedMap = new Map<string, any>();
+
+    storeHospitals.forEach((h: any) => {
+      if (h && h.id && (!h.seniorId || h.seniorId === effectiveSeniorId)) {
+        mergedMap.set(h.id, h);
+      }
+    });
+
+    try {
+      const raw = localStorage.getItem('clinic_appointments');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          parsed.forEach((a: any) => {
+            if (a && a.id) {
+              mergedMap.set(a.id, {
+                id: a.id,
+                seniorId: effectiveSeniorId,
+                hospitalName: a.hospitalName || a.hospital_name || '병원',
+                department: a.departmentName || a.department || '일반진료',
+                date: a.date,
+                time: a.time || '',
+                dDay: 0,
+                fastingRequired: false,
+                memo: Array.isArray(a.memo) ? a.memo.join(' ') : (a.memo || a.title || '진료 및 검사'),
+                registeredBy: 'SENIOR' as const,
+              });
+            }
+          });
+        }
+      }
+    } catch {}
+
+    defaultFromStorage.forEach((h) => {
+      if (h && h.id) {
+        mergedMap.set(h.id, h);
+      }
+    });
+
+    fromStorage.forEach((h) => {
+      if (h && h.id) {
+        mergedMap.set(h.id, h);
+      }
+    });
+
+    return Array.from(mergedMap.values());
+  }, [hospitals, effectiveSeniorId, storageUpdateTrigger]);
+
   const morningStatus = calculateSlotTrafficLight('MORNING', seniorDisplayMedicines);
   const totalMeds = seniorDisplayMedicines.length;
   const takenMeds = seniorDisplayMedicines.filter((m) => m.isTaken).length;
@@ -103,7 +156,7 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
       {/* 3. 병원 일정 대시보드 (주간 캘린더 + 텍스트 + '+ 병원 등록하기') */}
       <section>
         <WeeklyHospitalDashboard
-          hospitals={hospitals}
+          hospitals={seniorDisplayHospitals}
           onOpenRegister={onOpenRegisterHospital}
           onOpenHospitalDetail={onOpenHospitalDetail}
           isSeniorView={true}

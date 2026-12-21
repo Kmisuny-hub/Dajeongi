@@ -131,6 +131,59 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
     return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
   }, [sourceMedicines, effectiveSeniorId, storageUpdateTrigger]);
 
+  const guardianDisplayHospitals = useMemo(() => {
+    const fromStorage = storageService.getHospitals(effectiveSeniorId);
+    const defaultFromStorage = storageService.getHospitals();
+    const storeHospitals = hospitals || [];
+
+    const mergedMap = new Map<string, any>();
+
+    storeHospitals.forEach((h: any) => {
+      if (h && h.id && (!h.seniorId || h.seniorId === effectiveSeniorId)) {
+        mergedMap.set(h.id, h);
+      }
+    });
+
+    try {
+      const raw = localStorage.getItem('clinic_appointments');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          parsed.forEach((a: any) => {
+            if (a && a.id) {
+              mergedMap.set(a.id, {
+                id: a.id,
+                seniorId: effectiveSeniorId,
+                hospitalName: a.hospitalName || a.hospital_name || '병원',
+                department: a.departmentName || a.department || '일반진료',
+                date: a.date,
+                time: a.time || '',
+                dDay: 0,
+                fastingRequired: false,
+                memo: Array.isArray(a.memo) ? a.memo.join(' ') : (a.memo || a.title || '진료 및 검사'),
+                registeredBy: 'SENIOR' as const,
+              });
+            }
+          });
+        }
+      }
+    } catch {}
+
+    defaultFromStorage.forEach((h) => {
+      if (h && h.id) {
+        mergedMap.set(h.id, h);
+      }
+    });
+
+    fromStorage.forEach((h) => {
+      if (h && h.id) {
+        mergedMap.set(h.id, h);
+      }
+    });
+
+    return Array.from(mergedMap.values());
+  }, [hospitals, effectiveSeniorId, storageUpdateTrigger]);
+
   // 실시간 Firestore/로컬 배터리 상태 리스너 구독 (배터리 %, 충전 아이콘, 마지막 확인 N분 전)
   const [liveBattery, setLiveBattery] = useState<SeniorBatteryStatus | null>(null);
   const prevBatteryLevelRef = useRef<number | null>(null);
@@ -334,7 +387,7 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
 
           <section>
             <WeeklyHospitalDashboard
-              hospitals={hospitals}
+              hospitals={guardianDisplayHospitals}
               onOpenRegister={onOpenRegisterHospital}
               onOpenHospitalDetail={onOpenHospitalDetail}
               isSeniorView={false}

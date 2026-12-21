@@ -768,7 +768,7 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                         {cell.dayNumber}
                       </span>
 
-                      {/* 병원 일정 뱃지 🏥 및 네잎클로버 🍀 표식 및 생신/생일 케이크 🎂 표식 + 복약 Dot 🟢/🟡 */}
+                      {/* 네잎클로버 🍀 표식 및 생신/생일 케이크 🎂 표식 */}
                       <div className="h-8 flex items-center justify-center gap-1 flex-wrap">
                         {cell.isBirthday && (
                           <span
@@ -784,13 +784,12 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                         )}
                         {cell.hasSchedule && (
                           <span
-                            className={`inline-flex items-center gap-0.5 text-[11px] font-black px-1.5 py-0.2 rounded-md bg-sky-100 text-sky-800 border border-sky-300 select-none ${
-                              isPast ? 'opacity-60' : ''
+                            className={`text-2xl select-none ${
+                              isPast ? 'opacity-60' : 'animate-bounce-short'
                             }`}
-                            title="🏥 병원 예약 일정"
+                            title="🏥 병원 예약 일정 (🍀)"
                           >
-                            <span>🏥</span>
-                            <span className="hidden sm:inline">예약</span>
+                            🍀
                           </span>
                         )}
                         {!cell.isBirthday && !cell.hasSchedule && (
