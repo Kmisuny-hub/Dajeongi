@@ -48,6 +48,16 @@ export interface RegisteredUser {
 
 export const INITIAL_REGISTERED_USERS: RegisteredUser[] = [
   {
+    id: '01011111111_19510101',
+    name: '김다정',
+    birthDate: '1951-01-01',
+    phone: '010-1111-1111',
+    role: 'SENIOR',
+    calendarType: 'SOLAR',
+    pairCode: '111111',
+    createdAt: '2026-11-30T00:00:00.000Z',
+  },
+  {
     id: 'user_senior_1',
     name: '조할배',
     birthDate: '1947-05-14',

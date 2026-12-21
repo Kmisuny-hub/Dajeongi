@@ -172,6 +172,129 @@ export function getUserScopedKey(
   return `dajeongi_${userId}_${category}`;
 }
 
+// ============================================================================
+// 1951-01-01 / 010-1111-1111 계정 전용 안심리포트 12월 테스트 복약 데이터
+// (12/1 ~ 12/22: 다먹었어요(FULL/초록), 일부 먹었어요(PARTIAL/주황), 안먹었어요(NONE/빨강) 균형 분배)
+// ============================================================================
+const TEST_MEDS_19510101: MedicineItem[] = [
+  {
+    id: 'med_19510101_morning',
+    seniorId: '01011111111_19510101',
+    name: '혈압·위장약',
+    hospitalName: '서울아산병원 순환기내과',
+    timeSlot: 'MORNING',
+    scheduledTime: '08:30',
+    isTaken: true,
+    takenAt: '08:32',
+    pills: ['노란색 원형 알약 1정', '흰색 타원형 1정'],
+    dosageText: '1포 (노바스크정 외 1개)',
+    precautions: '식후 30분, 따뜻한 물과 함께 복용',
+    registeredBy: 'SENIOR',
+    createdAt: '2026-11-30T00:00:00.000Z',
+    history: [
+      { date: '2026-12-01', time: '08:30', isTaken: true },
+      { date: '2026-12-02', time: '08:25', isTaken: true },
+      { date: '2026-12-03', time: '08:35', isTaken: true },
+      { date: '2026-12-04', time: '08:31', isTaken: true },
+      { date: '2026-12-05', time: '08:30', isTaken: false },
+      { date: '2026-12-06', time: '08:20', isTaken: true },
+      { date: '2026-12-07', time: '08:40', isTaken: true },
+      { date: '2026-12-08', time: '08:30', isTaken: true },
+      { date: '2026-12-09', time: '08:33', isTaken: true },
+      { date: '2026-12-10', time: '08:28', isTaken: true },
+      { date: '2026-12-11', time: '08:30', isTaken: false },
+      { date: '2026-12-12', time: '08:30', isTaken: true },
+      { date: '2026-12-13', time: '08:45', isTaken: true },
+      { date: '2026-12-14', time: '08:32', isTaken: true },
+      { date: '2026-12-15', time: '08:29', isTaken: true },
+      { date: '2026-12-16', time: '08:30', isTaken: true },
+      { date: '2026-12-17', time: '08:30', isTaken: false },
+      { date: '2026-12-18', time: '08:35', isTaken: true },
+      { date: '2026-12-19', time: '08:30', isTaken: false },
+      { date: '2026-12-20', time: '08:22', isTaken: true },
+      { date: '2026-12-21', time: '08:30', isTaken: true },
+      { date: '2026-12-22', time: '08:32', isTaken: true },
+    ],
+  },
+  {
+    id: 'med_19510101_lunch',
+    seniorId: '01011111111_19510101',
+    name: '당뇨약',
+    hospitalName: '서울아산병원 내분비내과',
+    timeSlot: 'LUNCH',
+    scheduledTime: '12:30',
+    isTaken: true,
+    takenAt: '12:35',
+    pills: ['흰색 원형 알약 1정'],
+    dosageText: '1포 (다이아벡스정 500mg)',
+    precautions: '식사 직후 복용',
+    registeredBy: 'SENIOR',
+    createdAt: '2026-11-30T00:00:00.000Z',
+    history: [
+      { date: '2026-12-01', time: '12:30', isTaken: true },
+      { date: '2026-12-02', time: '12:35', isTaken: true },
+      { date: '2026-12-03', time: '12:40', isTaken: true },
+      { date: '2026-12-04', time: '12:30', isTaken: true },
+      { date: '2026-12-05', time: '12:30', isTaken: false },
+      { date: '2026-12-06', time: '12:28', isTaken: true },
+      { date: '2026-12-07', time: '12:33', isTaken: true },
+      { date: '2026-12-08', time: '12:30', isTaken: false },
+      { date: '2026-12-09', time: '12:31', isTaken: true },
+      { date: '2026-12-10', time: '12:30', isTaken: true },
+      { date: '2026-12-11', time: '12:30', isTaken: false },
+      { date: '2026-12-12', time: '12:36', isTaken: true },
+      { date: '2026-12-13', time: '12:30', isTaken: false },
+      { date: '2026-12-14', time: '12:30', isTaken: true },
+      { date: '2026-12-15', time: '12:25', isTaken: true },
+      { date: '2026-12-16', time: '12:32', isTaken: true },
+      { date: '2026-12-17', time: '12:30', isTaken: false },
+      { date: '2026-12-18', time: '12:30', isTaken: true },
+      { date: '2026-12-19', time: '12:40', isTaken: true },
+      { date: '2026-12-20', time: '12:30', isTaken: true },
+      { date: '2026-12-21', time: '12:30', isTaken: false },
+      { date: '2026-12-22', time: '12:35', isTaken: true },
+    ],
+  },
+  {
+    id: 'med_19510101_dinner',
+    seniorId: '01011111111_19510101',
+    name: '관절·소염진통제',
+    hospitalName: '바른정형외과의원',
+    timeSlot: 'DINNER',
+    scheduledTime: '18:30',
+    isTaken: false,
+    pills: ['분홍색 장방형 알약 1정', '주황색 캡슐 1정'],
+    dosageText: '1포 (세레브렉스캡슐 외 1개)',
+    precautions: '저녁 식후 즉시 복용',
+    registeredBy: 'SENIOR',
+    createdAt: '2026-11-30T00:00:00.000Z',
+    history: [
+      { date: '2026-12-01', time: '18:30', isTaken: true },
+      { date: '2026-12-02', time: '18:35', isTaken: true },
+      { date: '2026-12-03', time: '18:30', isTaken: false },
+      { date: '2026-12-04', time: '18:32', isTaken: true },
+      { date: '2026-12-05', time: '18:30', isTaken: false },
+      { date: '2026-12-06', time: '18:40', isTaken: true },
+      { date: '2026-12-07', time: '18:30', isTaken: true },
+      { date: '2026-12-08', time: '18:30', isTaken: false },
+      { date: '2026-12-09', time: '18:30', isTaken: true },
+      { date: '2026-12-10', time: '18:25', isTaken: true },
+      { date: '2026-12-11', time: '18:30', isTaken: false },
+      { date: '2026-12-12', time: '18:30', isTaken: true },
+      { date: '2026-12-13', time: '18:45', isTaken: true },
+      { date: '2026-12-14', time: '18:30', isTaken: true },
+      { date: '2026-12-15', time: '18:38', isTaken: true },
+      { date: '2026-12-16', time: '18:30', isTaken: true },
+      { date: '2026-12-17', time: '18:30', isTaken: false },
+      { date: '2026-12-18', time: '18:31', isTaken: true },
+      { date: '2026-12-19', time: '18:30', isTaken: true },
+      { date: '2026-12-20', time: '18:30', isTaken: true },
+      { date: '2026-12-21', time: '18:30', isTaken: false },
+      { date: '2026-12-22', time: '18:30', isTaken: false },
+    ],
+  },
+];
+
 export const storageService = {
   // ============================================================================
   // 1. Users CRUD (dajeongi_users)
@@ -256,7 +379,13 @@ export const storageService = {
       return matching;
     }
 
-    // 3) 없으면 빈 배열 반환 (신규 회원 Empty State 완전 보장)
+    // 3) 1951-01-01 / 010-1111-1111 테스트 계정인 경우 기본 복약 데이터 자동 주입
+    if (targetId === '01011111111_19510101') {
+      setStoredItem(scopedKey, TEST_MEDS_19510101);
+      return TEST_MEDS_19510101;
+    }
+
+    // 4) 없으면 빈 배열 반환 (신규 회원 Empty State 완전 보장)
     return [];
   },
 
