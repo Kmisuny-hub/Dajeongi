@@ -14,11 +14,13 @@ import { processPipeline } from '../validationUtils';
 import { normalizeNoticeImage } from './imageProcessor';
 
 /**
- * Gemini 모델 후보 (최신 flash 모델 우선)
+ * Gemini 모델 후보 (안정적인 flash 모델 우선)
  */
 const MODEL_CANDIDATES = [
-  'gemini-3.5-flash',
-  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+  'gemini-1.5-flash',
+  'gemini-1.5-flash-8b',
   'gemini-flash-latest',
   'gemini-pro-latest',
 ];
@@ -67,14 +69,19 @@ const PROMPT_A = `
 
 [추출 규칙]
 1. 사진에 보이지 않는 값은 null로 둡니다. 추측하거나 지어내지 마십시오.
-2. 날짜와 시각은 종이에 적힌 글자 그대로 적습니다. 연도를 임의로 붙이거나 형식을 바꾸지 마십시오.
-3. "3개월 후 내원"처럼 날짜 없이 기간만 적힌 일정은 date_raw를 null로 두고, relative_raw에 "3개월 후"를 적습니다.
-4. "예약은 문자로 안내"처럼 날짜도 기간도 없는 일정은 appointments에 넣지 마십시오.
-5. 안내문 상의 '진료일(visit_date)' 이후의 미래 예약 일정만 appointments에 넣습니다.
-6. 검사/진료가 각각 분리되어 있으면(예: "10:30 접수, 10:50 CT") 각각의 arrival_time_raw와 exam_time_raw를 분리하거나 별도 일정으로 기록하십시오.
-7. 진료/검사 내용은 title_original에 원문 그대로 적고, 영어 단어가 있다면 각 영어 단어마다 한글 짝을 word_pairs에 [ { "en": "CT", "ko": "CT" }, { "en": "Abdomen", "ko": "복부" } ] 형태로 제공하십시오. 단어를 합치거나 빼지 마십시오.
-8. 사진이 너무 흐리거나, 어둡거나, 흔들려 글자를 판독하기 어려우면 "is_blurred": true, "is_hospital_notice": false 로 설정하십시오.
-9. 사진이 병원 진료 후 안내문(진료안내문, 검사안내문, 외래예약안내문, 처방전 안내 등)이 아니라고 판단되면 "is_hospital_notice": false 로 설정하십시오.
+2. 날짜와 시각은 종이에 적힌 글자 그대로 적습니다. 연도를 임의로 붙이거나 24시간제로 바꾸지 마십시오.
+3. 시각마다 meridiem_on_paper 필드를 따로 둡니다. 종이에서 그 시각 바로 앞뒤에 적힌 표시를 그대로 적습니다: "오전" | "오후" | "AM" | "PM" | null. 표시가 없으면 null로 두고, 추측해서 채우지 마십시오.
+4. arrival_time_raw, exam_time_raw에는 종이에 적힌 그대로 옮깁니다. 오전/오후가 함께 적혀 있으면 같이 옮기고, 없으면 붙이지 마십시오.
+5. source_text도 종이에 적힌 그 줄을 오전/오후까지 한 글자도 빼지 않고 그대로 옮기십시오.
+6. "3-4시", "5~6시", "15:00~16:00"처럼 시간 범위가 적힌 경우, 반드시 가장 이른 시작 시각(예: "3시", "5시", "15:00")을 arrival_time_raw에 적으십시오.
+7. "진료 2시간 전", "12시간 금식", "2층", "3호기" 같은 숫자는 시각이 아니므로 시간 칸에 넣지 마십시오.
+8. "3개월 후 내원"처럼 날짜 없이 기간만 적힌 일정은 date_raw를 null로 두고, relative_raw에 "3개월 후"를 적습니다.
+9. "예약은 문자로 안내"처럼 날짜도 기간도 없는 일정은 appointments에 넣지 마십시오.
+10. 안내문 상의 '진료일(visit_date)' 이후의 미래 예약 일정만 appointments에 넣습니다.
+11. 검사/진료가 각각 분리되어 있으면(예: "10:30 접수, 10:50 CT") 각각의 arrival_time_raw와 exam_time_raw를 분리하거나 별도 일정으로 기록하십시오.
+12. 진료/검사 내용은 title_original에 원문 그대로 적고, 영어 단어가 있다면 각 영어 단어마다 한글 짝을 word_pairs에 [ { "en": "CT", "ko": "CT" }, { "en": "Abdomen", "ko": "복부" } ] 형태로 제공하십시오. 단어를 합치거나 빼지 마십시오.
+13. 사진이 너무 흐리거나, 어둡거나, 흔들려 글자를 판독하기 어려우면 "is_blurred": true, "is_hospital_notice": false 로 설정하십시오.
+14. 사진이 병원 진료 후 안내문(진료안내문, 검사안내문, 외래예약안내문, 처방전 안내 등)이 아니라고 판단되면 "is_hospital_notice": false 로 설정하십시오.
 
 반드시 오직 아래 JSON 구조로만 응답하십시오:
 {
@@ -87,15 +94,16 @@ const PROMPT_A = `
     {
       "date_raw": "11/9(토)",
       "relative_raw": null,
-      "arrival_time_raw": "10:30",
-      "exam_time_raw": "10:50",
+      "arrival_time_raw": "오후 4:00",
+      "exam_time_raw": null,
+      "meridiem_on_paper": "오후",
       "title_original": "CT: Abdomen (Contrast)",
       "word_pairs": [
         { "en": "CT", "ko": "CT" },
         { "en": "Abdomen", "ko": "복부" },
         { "en": "Contrast", "ko": "조영제" }
       ],
-      "source_text": "11/9(토) 10:30 접수 10:50 CT: Abdomen (Contrast)"
+      "source_text": "11/9(토) 오후 4:00 CT: Abdomen (Contrast)"
     }
   ],
   "cautions": []
@@ -113,8 +121,11 @@ const PROMPT_B = `
 
 [추출 규칙]
 1. 종이에 적힌 예약 일정의 날짜(date_raw), 상대 기간(relative_raw), 도착/접수 시간(arrival_time_raw), 검사/진료 시간(exam_time_raw)만 원문 그대로 적으십시오.
-2. 각 일정의 진료/검사 명칭에 포함된 영어 단어에 대해 한글 번역 짝(word_pairs)을 제공하십시오.
-3. 추측하지 말고 종이에 적힌 그대로만 기재하십시오.
+2. 시각마다 meridiem_on_paper 필드를 따로 둡니다. 종이에서 그 시각 바로 앞뒤에 적힌 표시를 그대로 적습니다: "오전" | "오후" | "AM" | "PM" | null. 표시가 없으면 null로 두고, 추측해서 채우지 마십시오.
+3. arrival_time_raw, exam_time_raw에는 종이에 적힌 시각을 그대로 옮깁니다. 24시간제로 바꾸지 마십시오. "3-4시", "5~6시"처럼 시간 범위가 적힌 경우 앞쪽의 빠른 시각("3시", "5시")을 적으십시오.
+4. "진료 2시간 전", "12시간 금식", "2층" 같은 숫자는 시각이 아니므로 시간 칸에 넣지 마십시오.
+5. 각 일정의 진료/검사 명칭에 포함된 영어 단어에 대해 한글 번역 짝(word_pairs)을 제공하십시오.
+6. 추측하지 말고 종이에 적힌 그대로만 기재하십시오.
 
 반드시 오직 아래 JSON 구조로만 응답하십시오:
 {
@@ -122,13 +133,15 @@ const PROMPT_B = `
     {
       "date_raw": "11/9(토)",
       "relative_raw": null,
-      "arrival_time_raw": "10:30",
-      "exam_time_raw": "10:50",
+      "arrival_time_raw": "오후 4:00",
+      "exam_time_raw": null,
+      "meridiem_on_paper": "오후",
       "word_pairs": [
         { "en": "CT", "ko": "CT" },
         { "en": "Abdomen", "ko": "복부" },
         { "en": "Contrast", "ko": "조영제" }
-      ]
+      ],
+      "source_text": "11/9(토) 오후 4:00 외래진료"
     }
   ]
 }
@@ -178,7 +191,11 @@ async function callGeminiApi(
       if (!response.ok) {
         const errorText = await response.text();
         console.warn(`[GeminiNoticeService] ${model} 실패 (${response.status}):`, errorText);
-        lastError = new Error(`Gemini API Error (${response.status}): ${errorText}`);
+        if (response.status === 429 || errorText.includes('RESOURCE_EXHAUSTED')) {
+          lastError = new Error(`RESOURCE_EXHAUSTED (code 429): Resource exhausted.`);
+        } else {
+          lastError = new Error(`Gemini API Error (${response.status}): ${errorText}`);
+        }
         continue; // 다음 모델 시도
       }
 
@@ -233,12 +250,20 @@ export async function extractNoticePipeline(
 
   try {
     [textA, textB] = await executeCall();
-  } catch (firstErr) {
+  } catch (firstErr: any) {
+    const errMsg = firstErr?.message || '';
+    if (errMsg.includes('RESOURCE_EXHAUSTED') || errMsg.includes('429')) {
+      throw new Error('RESOURCE_EXHAUSTED');
+    }
     console.warn('[GeminiNoticeService] 1차 호출 실패, 2차 자동 재시도 진행:', firstErr);
     // 1회 자동 재시도 (사용자에게는 노출되지 않음)
     try {
       [textA, textB] = await executeCall();
-    } catch (secondErr) {
+    } catch (secondErr: any) {
+      const secMsg = secondErr?.message || '';
+      if (secMsg.includes('RESOURCE_EXHAUSTED') || secMsg.includes('429')) {
+        throw new Error('RESOURCE_EXHAUSTED');
+      }
       console.error('[GeminiNoticeService] 2차 재시도 호출 최종 실패:', secondErr);
       throw new Error('NETWORK_TIMEOUT');
     }
@@ -287,7 +312,7 @@ export async function extractClinicNoticeFromImage(
 ): Promise<{
   success: boolean;
   data: any;
-  errorCode?: 'BLUR_IMAGE' | 'NOT_HOSPITAL_NOTICE' | 'NETWORK_TIMEOUT' | 'UNKNOWN';
+  errorCode?: 'BLUR_IMAGE' | 'NOT_HOSPITAL_NOTICE' | 'NETWORK_TIMEOUT' | 'RESOURCE_EXHAUSTED' | 'UNKNOWN';
   errorMessage?: string;
 }> {
   try {
@@ -329,10 +354,13 @@ export async function extractClinicNoticeFromImage(
     };
   } catch (err: any) {
     const msg = err?.message || '';
-    let errorCode: 'BLUR_IMAGE' | 'NOT_HOSPITAL_NOTICE' | 'NETWORK_TIMEOUT' | 'UNKNOWN' = 'UNKNOWN';
+    let errorCode: 'BLUR_IMAGE' | 'NOT_HOSPITAL_NOTICE' | 'NETWORK_TIMEOUT' | 'RESOURCE_EXHAUSTED' | 'UNKNOWN' = 'UNKNOWN';
     let errorMessage = '네트워크가 불안정해요. 다시 한 번 사진을 찍어 주세요.';
 
-    if (msg.includes('BLUR_IMAGE')) {
+    if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('429')) {
+      errorCode = 'RESOURCE_EXHAUSTED';
+      errorMessage = 'AI 분석 서버의 일시적 요청 한도(429)가 초과되었어요. "직접 입력하기"를 누르시면 병원 일정을 즉시 등록하실 수 있어요!';
+    } else if (msg.includes('BLUR_IMAGE')) {
       errorCode = 'BLUR_IMAGE';
       errorMessage = '사진이 조금 흐려요. 휴대폰을 두 손으로 가만히 들고 다시 한 번 찍어 주세요.';
     } else if (msg.includes('NOT_HOSPITAL_NOTICE')) {

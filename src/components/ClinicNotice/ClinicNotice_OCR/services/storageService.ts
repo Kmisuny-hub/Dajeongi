@@ -6,10 +6,27 @@
  */
 
 import { ClinicAppointment } from '../types';
+import { storageService as centralStorageService, getEffectiveSeniorId } from '../../../../services/storageService';
 
 const STORAGE_KEY = 'clinic_appointments';
 const DAEJEONG_HOSPITALS_KEY = 'dajeong_hospital_schedules_v4';
 const STORE_EVENT = 'dajeongi_store_update';
+
+/**
+ * 날짜 문자열 정규화 (YYYY-MM-DD)
+ */
+function normalizeDateStr(rawDate?: string | null): string {
+  if (!rawDate) return '';
+  const cleaned = rawDate.trim().replace(/[./]/g, '-');
+  const parts = cleaned.split('-');
+  if (parts.length === 3) {
+    const y = parts[0].padStart(4, '20');
+    const m = parts[1].padStart(2, '0');
+    const d = parts[2].padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return cleaned;
+}
 
 /**
  * 방문 날짜 기준 D-Day 계산 헬퍼
@@ -36,6 +53,8 @@ function syncToDajeongStore(appointments: ClinicAppointment[]) {
     const raw = localStorage.getItem(DAEJEONG_HOSPITALS_KEY);
     const currentList: any[] = raw ? JSON.parse(raw) : [];
 
+    const activeSeniorId = getEffectiveSeniorId();
+
     const newHospItems = appointments.map((appt) => {
       const memoText = appt.title
         ? appt.memo
@@ -44,18 +63,20 @@ function syncToDajeongStore(appointments: ClinicAppointment[]) {
         : appt.memo || '진료 및 검사';
 
       const isFasting = /금식|조영제|채혈|내시경/i.test(memoText);
+      const normDate = normalizeDateStr(appt.date);
 
       return {
         id: appt.id,
+        seniorId: activeSeniorId,
         hospitalName: appt.hospitalName || appt.hospital_name || '병원',
         department: appt.departmentName || appt.department || '일반진료',
-        date: appt.date,
+        date: normDate,
         time: appt.time || '',
-        dDay: calculateDDay(appt.date),
+        dDay: calculateDDay(normDate),
         fastingRequired: isFasting,
         fastingNote: isFasting ? '★주의★ 금식 및 준비 지침이 있습니다' : undefined,
         memo: memoText,
-        registeredBy: 'SENIOR',
+        registeredBy: 'SENIOR' as const,
       };
     });
 
@@ -67,6 +88,17 @@ function syncToDajeongStore(appointments: ClinicAppointment[]) {
     const merged = [...toAdd, ...updatedList];
 
     localStorage.setItem(DAEJEONG_HOSPITALS_KEY, JSON.stringify(merged));
+
+    // [중앙 스토리지 및 캘린더 파이프라인 자동 동기화]
+    newHospItems.forEach((item) => {
+      try {
+        centralStorageService.saveHospital(item, activeSeniorId);
+      } catch (e) {
+        console.error('[ClinicNotice_OCR] centralStorageService saveHospital error:', e);
+      }
+    });
+
+    window.dispatchEvent(new CustomEvent('dajeongi_storage_updated', { detail: { key: DAEJEONG_HOSPITALS_KEY } }));
     window.dispatchEvent(new Event(STORE_EVENT));
     window.dispatchEvent(new Event('storage'));
   } catch (err) {

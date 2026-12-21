@@ -21,6 +21,14 @@ import {
 } from '../../components/PillRegister/GeminiOCRService';
 import { MedAnalyzingScreen } from './components/MedAnalyzingScreen';
 
+export const clearMedicineCameraSession = () => {
+  try {
+    sessionStorage.removeItem('dajeongi_camera_paper_photo');
+    sessionStorage.removeItem('dajeongi_camera_pill_photo');
+    sessionStorage.removeItem('dajeongi_camera_ocr_output');
+  } catch {}
+};
+
 interface RegisterMedicineIntroScreenProps {
   onBackToHome: () => void;
   onGoToDetailRegister?: (

@@ -61,22 +61,24 @@ export interface PastMedicationRecord {
 
 export interface HospitalSchedule {
   id: string;
+  userId?: string;            // 회원 식별자 (핸드폰번호_생년월일: 예: "01087654321_19540101")
+  seniorId?: string;          // 하위 호환용 시니어 식별자
   hospitalName: string;       // 병원명 (예: 서울대학교병원 본원)
   department: string;         // 진료과 (예: 순환기내과)
   doctorName?: string;        // 담당의사 (예: 김다정 교수)
   date: string;               // 방문일 (예: "2026-12-15")
   time: string;               // 방문 시각 (예: "10:30")
   dDay: number;               // D-Day 계산값
-  fastingRequired: boolean;   // 금식 지침 여부 (채혈/내시경 등)
-  fastingNote?: string;       // 금식 세부 지침 (예: "전날 밤 10시부터 물 포함 절대 금식")
-  memo?: string;              // 준비물 등 메모
+  memo?: string;              // 통합 안내 메모 (금식 지침, 주의사항, 준비물 등 통합)
+  fastingRequired?: boolean;  // 하위 호환용 (권장: memo 필드로 통합)
+  fastingNote?: string;       // 하위 호환용 (권장: memo 필드로 통합)
   location?: string;          // 병원 내 위치 (예: 본관 2층 심혈관센터)
   guideImageUrl?: string;     // 병원 안내문 스캔 사진
   registeredBy: 'SENIOR' | 'GUARDIAN';
 }
 
 export interface SeniorStatus {
-  id: string;
+  id: string;                 // 시니어 식별자 (핸드폰번호_생년월일: 예: "01087654321_19540101")
   name: string;               // 시니어 성함 (예: 박길순 어르신)
   age: number;                // 연령 (예: 72세)
   batteryLevel: number;       // 배터리 잔량 (예: 88%)
@@ -84,7 +86,8 @@ export interface SeniorStatus {
   lastActiveTime: string;     // 최근 앱 접속 시각 (예: "방금 전")
   pairCode: string;           // 가족 연동용 6자리 초대코드 (예: "782914")
   emergencyPhone: string;     // 긴급 SOS 통화 번호 (예: "010-8765-4321")
-  guardianName: string;       // 연결된 자녀 이름 (예: "김민수 (아들)")
+  guardianName: string;       // 연결된 자녀 성함 (예: "김민수")
+  guardianRelation?: string;  // 가족 관계 (예: "아들")
   guardianList?: { id: string; name: string; relation: string; phone: string }[];
   birthDate?: string;         // 생년월일 (예: "1954-10-25")
   calendarType?: CalendarType;// 양력/음력 구분

@@ -4,8 +4,10 @@ import {
   useDajeongStore,
   calculateKoreanAge,
   findRegisteredUser,
+  getRegisteredUsers,
   RegisteredUser,
 } from '../../store/dajeongStore';
+import { syncService } from '../../services/syncService';
 
 interface LoginProps {
   onBack?: () => void;
@@ -27,7 +29,7 @@ export const Login: React.FC<LoginProps> = ({
   onSuccess,
   onGoSignup,
 }) => {
-  const { setRole, updateSeniorProfile, connectSeniorByPairCode } = useDajeongStore();
+  const { setRole, updateSeniorProfile, connectSeniorByPairCode, setSeniorsList } = useDajeongStore();
   const currentYear = new Date().getFullYear();
 
   // 무암호 로그인 필드: 생년월일 & 휴대폰 번호
@@ -102,6 +104,10 @@ export const Login: React.FC<LoginProps> = ({
     return () => {
       script?.removeEventListener('load', handleLoad);
     };
+  }, []);
+
+  useEffect(() => {
+    syncService.syncAll().catch(() => {});
   }, []);
 
   // 생년월일 포맷터 및 에러 검증
@@ -194,7 +200,7 @@ export const Login: React.FC<LoginProps> = ({
   const isSubmitDisabled = !isBirthValid || !isPhoneValid || !!phoneError;
 
   // 무암호 일반 로그인 처리 (회원가입 완료 사용자만 로그인 허용)
-  const handleNormalLogin = (e: React.FormEvent) => {
+  const handleNormalLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
 
@@ -208,8 +214,17 @@ export const Login: React.FC<LoginProps> = ({
       return;
     }
 
-    // 1. 회원가입 완료 사용자 여부 엄격 검증
-    const matchedUser: RegisteredUser | null = findRegisteredUser(birthDate, phone);
+    // 1. 회원가입 완료 사용자 여부 엄격 검증 (로컬스토리지 우선 조회)
+    let matchedUser: RegisteredUser | null = findRegisteredUser(birthDate, phone);
+
+    // 로컬스토리지에 없으면 웹/모바일 기기 간 동기화를 위해 서버 DB 원격 조회 시도
+    if (!matchedUser) {
+      try {
+        matchedUser = await syncService.findUserOnServer(birthDate, phone);
+      } catch (err) {
+        console.warn('서버 원격 유저 조회 중 오류:', err);
+      }
+    }
 
     if (!matchedUser) {
       // 회원가입되지 않은 사용자: 로그인 차단 및 안내 모달 노출
@@ -253,19 +268,55 @@ export const Login: React.FC<LoginProps> = ({
       });
       if (matchedUser.pairCode) {
         connectSeniorByPairCode(matchedUser.pairCode);
+      } else {
+        setSeniorsList([]);
       }
     } else {
+      // 시니어 로그인 시: 매핑된 자녀가 등록되어 있다면 보호자명 자동 연동, 없으면 빈 값 (기본 김자녀 매핑 방지)
+      let mappedGuardianName = '';
+      let mappedGuardianList: { id: string; name: string; relation: string; phone: string }[] = [];
+      if (matchedUser.pairCode) {
+        try {
+          const regUsers = getRegisteredUsers();
+          const cleanPair = matchedUser.pairCode.replace(/\D/g, '');
+          const childUser = regUsers.find(
+            (u) => u.role === 'GUARDIAN' && u.pairCode && u.pairCode.replace(/\D/g, '') === cleanPair
+          );
+          if (childUser) {
+            mappedGuardianName = childUser.name;
+            mappedGuardianList = [
+              {
+                id: `g_${childUser.id || Date.now()}`,
+                name: childUser.name,
+                relation: '자녀',
+                phone: childUser.phone || '',
+              },
+            ];
+          }
+        } catch {}
+      }
+
+      const cleanP = matchedUser.phone.replace(/\D/g, '');
+      const cleanB = matchedUser.birthDate.replace(/\D/g, '');
+      const seniorId = matchedUser.id || (cleanP && cleanB ? `${cleanP}_${cleanB}` : `senior_${Date.now()}`);
+
       updateSeniorProfile({
+        id: seniorId,
         name: matchedName,
         birthDate: matchedUser.birthDate,
         calendarType: matchedCalendarType,
         phone: matchedUser.phone,
         age: calculatedAge,
         pairCode: matchedUser.pairCode,
+        guardianName: mappedGuardianName,
+        guardianList: mappedGuardianList,
       });
     }
 
     showToast(`${matchedName}님, 로그인되었습니다! 🧡`);
+    try {
+      syncService.syncAll().catch(() => {});
+    } catch {}
     setTimeout(() => {
       if (onSuccess) {
         onSuccess();
@@ -466,12 +517,9 @@ export const Login: React.FC<LoginProps> = ({
             type="button"
             onClick={() => {
               try {
-                if (birthDate || phone) {
-                  sessionStorage.setItem(
-                    'temp_signup_prefill',
-                    JSON.stringify({ birthDate, phone })
-                  );
-                }
+                sessionStorage.removeItem('temp_signup_prefill');
+                sessionStorage.removeItem('temp_user_name');
+                localStorage.removeItem('kakao_name');
               } catch {}
               if (onGoSignup) {
                 onGoSignup();

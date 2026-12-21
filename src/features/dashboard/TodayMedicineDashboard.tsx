@@ -15,9 +15,7 @@ export interface SeniorDashboardInfo {
 interface TodayMedicineDashboardProps {
   medicines: MedicineItem[];
   onOpenRegister: () => void;
-  onOpenDetail?: (id: string) => void;
   onSlotClick?: (slot: MedicineTimeSlot) => void;
-  onToggleTaken?: (id: string) => void;
   isSeniorView?: boolean;
   seniorInfo?: SeniorDashboardInfo;
 }

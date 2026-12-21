@@ -10,7 +10,9 @@ const ActiveSeniorContext = createContext<ActiveSeniorContextType | null>(null);
 
 export const ActiveSeniorProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [activeSeniorId, setActiveSeniorIdState] = useState<string | null>(() => {
-    return localStorage.getItem('dajeongi_active_senior_id') || 'senior_01'; // 기본 테스트 시니어
+    const stored = localStorage.getItem('dajeongi_active_senior_id');
+    if (stored === 'senior_01' || stored === 'senior_02') return null;
+    return stored || null;
   });
 
   // 스토어/스토리지 변경 이벤트 감지하여 시니어 상태 자동 동기화
@@ -47,21 +49,43 @@ export const ActiveSeniorProvider: React.FC<{ children: React.ReactNode }> = ({ 
   };
 
   // 현재 화면의 데이터 기준이 되는 시니어 ID:
-  // 시니어 모드이든 보호자 모드이든 데이터를 조회하는 대상은 시니어(senior_01 등)여야 함
   const resolvedSeniorId = (() => {
     try {
+      const sessRaw = localStorage.getItem('dajeong_auth_session');
+      const userRaw = localStorage.getItem('user_info');
+      const sess = sessRaw ? JSON.parse(sessRaw) : null;
+      const user = userRaw ? JSON.parse(userRaw) : null;
+      const curRole = sess?.role || user?.role;
+
+      if (curRole === 'GUARDIAN') {
+        const savedList = localStorage.getItem('dajeong_seniors_list_v4');
+        if (savedList) {
+          const list: any[] = JSON.parse(savedList);
+          const valid = list.filter(
+            (s) =>
+              s &&
+              s.id &&
+              s.id !== 'senior_01' &&
+              s.id !== 'senior_02' &&
+              s.name !== '조할배' &&
+              s.name !== '어르신' &&
+              s.pairCode
+          );
+          if (valid.length > 0) return valid[0].id;
+        }
+        return null;
+      }
+
       const raw = localStorage.getItem('dajeong_senior_status_v4');
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed?.id) return parsed.id;
+        if (parsed?.id && parsed.id !== 'senior_01' && parsed.id !== 'senior_02') return parsed.id;
       }
-      const userRaw = localStorage.getItem('user_info');
-      if (userRaw) {
-        const user = JSON.parse(userRaw);
-        if (user?.role === 'SENIOR' && user?.id) return user.id;
+      if (user?.role === 'SENIOR' && user?.id && user.id !== 'senior_01' && user.id !== 'senior_02') {
+        return user.id;
       }
     } catch {}
-    return 'senior_01';
+    return null;
   })();
 
   const targetSeniorId = activeSeniorId || resolvedSeniorId;

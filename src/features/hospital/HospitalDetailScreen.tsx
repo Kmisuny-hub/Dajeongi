@@ -1,9 +1,10 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { HospitalSchedule, CalendarType, SeniorStatus } from '../../types';
 import { useDajeongStore } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { TopGnb } from '../../components/common/TopGnb';
+import { storageService } from '../../services/storageService';
 
 interface HospitalDetailScreenProps {
   onBackToHome: () => void;
@@ -107,6 +108,33 @@ function checkIsBirthday(
 }
 
 /**
+ * 병원 일정 D-Day 계산 헬퍼
+ */
+function calcHospitalDDay(
+  targetDateStr: string,
+  todayStr: string
+): { label: string; isToday: boolean; isPast: boolean } {
+  try {
+    const normTarget = normalizeDateStr(targetDateStr);
+    const normToday = normalizeDateStr(todayStr);
+    if (normTarget === normToday) {
+      return { label: 'D-Day (오늘)', isToday: true, isPast: false };
+    }
+    const [y, m, d] = normTarget.split('-').map(Number);
+    const target = new Date(y, m - 1, d);
+    const [ty, tm, td] = normToday.split('-').map(Number);
+    const today = new Date(ty, tm - 1, td);
+    const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+
+    if (diffDays === 0) return { label: 'D-Day (오늘)', isToday: true, isPast: false };
+    if (diffDays > 0) return { label: `D-${diffDays}`, isToday: false, isPast: false };
+    return { label: '방문 완료', isToday: false, isPast: true };
+  } catch {
+    return { label: 'D-Day', isToday: false, isPast: false };
+  }
+}
+
+/**
  * 날짜별 매핑된 모든 생일 대상(자녀 본인 + 매핑된 시니어 전체)의 생일 일치 여부 판별
  */
 function findBirthdaysForDate(date: Date, targets: BirthdayTarget[]): BirthdayEvent[] {
@@ -163,13 +191,33 @@ function formatTimeKorean(time?: string | null): string {
 /**
  * 날짜 및 시간 포맷터: YYYY/MM/DD (요일) 오전/오후 H:mm
  */
+/**
+ * 날짜 문자열 정규화 헬퍼: 'YYYY/MM/DD' 또는 'YYYY.MM.DD' -> 'YYYY-MM-DD'
+ */
+export function normalizeDateStr(rawDate?: string | null): string {
+  if (!rawDate) return '';
+  const cleaned = rawDate.trim().replace(/[./]/g, '-');
+  const parts = cleaned.split('-');
+  if (parts.length === 3) {
+    const y = parts[0].padStart(4, '20');
+    const m = parts[1].padStart(2, '0');
+    const d = parts[2].padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return cleaned;
+}
+
+/**
+ * 날짜 및 요일, 시간 포맷팅 헬퍼 (예: 2026/12/21 (월) 오전 10:30)
+ */
 const formatDateTimeWithDay = (dateStr: string, timeStr?: string) => {
-  const [y, m, d] = dateStr.split('-').map(Number);
+  const norm = normalizeDateStr(dateStr);
+  const [y, m, d] = norm.split('-').map(Number);
   const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
-  const dateObj = new Date(y, m - 1, d);
-  const dayOfWeek = dayNames[dateObj.getDay()];
+  const dateObj = new Date(y, (m || 1) - 1, d || 1);
+  const dayOfWeek = dayNames[dateObj.getDay()] || '일';
   const displayTime = timeStr && timeStr.trim() !== '' ? formatTimeKorean(timeStr.trim()) : '시간 미정';
-  return `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')} (${dayOfWeek}) ${displayTime}`;
+  return `${y}/${String(m || 1).padStart(2, '0')}/${String(d || 1).padStart(2, '0')} (${dayOfWeek}) ${displayTime}`;
 };
 
 /**
@@ -188,9 +236,10 @@ function generateMonthCalendar(
 
   const scheduleMap = new Map<string, HospitalSchedule[]>();
   hospitals.forEach((h) => {
-    const list = scheduleMap.get(h.date) || [];
-    list.push(h);
-    scheduleMap.set(h.date, list);
+    const norm = normalizeDateStr(h.date);
+    const list = scheduleMap.get(norm) || [];
+    list.push({ ...h, date: norm });
+    scheduleMap.set(norm, list);
   });
 
   const firstDate = new Date(year, month, 1);
@@ -218,6 +267,7 @@ function generateMonthCalendar(
       const dateStr = `${prevYear}-${String(prevMonth + 1).padStart(2, '0')}-${String(curDay).padStart(2, '0')}`;
       const schedules = scheduleMap.get(dateStr) || [];
       const bdays = findBirthdaysForDate(d, birthdayTargets);
+
       leadingItems.push({
         dateStr,
         dayNumber: curDay,
@@ -273,6 +323,7 @@ function generateMonthCalendar(
       const dateStr = `${nextYear}-${String(nextMonth + 1).padStart(2, '0')}-${String(curDay).padStart(2, '0')}`;
       const schedules = scheduleMap.get(dateStr) || [];
       const bdays = findBirthdaysForDate(d, birthdayTargets);
+
       days.push({
         dateStr,
         dayNumber: curDay,
@@ -314,30 +365,102 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
   const effectiveSeniorId =
     (role === 'SENIOR'
       ? (senior?.id || targetSeniorId)
-      : (targetSeniorId || senior?.id)) || 'senior_01';
+      : (targetSeniorId || senior?.id)) || '';
+
+  // 스토리지 변경 이벤트 리스너 (병원 등록/수정/삭제 시 즉각 리렌더링)
+  const [storageUpdateTrigger, setStorageUpdateTrigger] = useState(0);
+
+  useEffect(() => {
+    const handleUpdate = () => {
+      setStorageUpdateTrigger((prev) => prev + 1);
+    };
+
+    window.addEventListener('dajeongi_storage_updated', handleUpdate);
+    window.addEventListener('dajeongi_store_update', handleUpdate);
+    window.addEventListener('storage', handleUpdate);
+
+    return () => {
+      window.removeEventListener('dajeongi_storage_updated', handleUpdate);
+      window.removeEventListener('dajeongi_store_update', handleUpdate);
+      window.removeEventListener('storage', handleUpdate);
+    };
+  }, []);
 
   const normalizeSeniorId = (id?: string | null): string => {
     if (!id) return '';
     return id.replace(/[-_]0?(\d+)/, '_$1');
   };
 
-  const seniorHospitals = useMemo(() => {
-    if (!effectiveSeniorId) return hospitals;
-    return hospitals.filter((h: any) => {
-      if (!h.seniorId || h.seniorId === 'senior_default') return true;
-      if (h.seniorId === effectiveSeniorId) return true;
-      if (h.seniorId.replace('_', '-') === effectiveSeniorId.replace('_', '-')) return true;
-      if (normalizeSeniorId(h.seniorId) === normalizeSeniorId(effectiveSeniorId)) return true;
-      if (senior?.id && (h.seniorId === senior.id || normalizeSeniorId(h.seniorId) === normalizeSeniorId(senior.id))) return true;
-      if (
-        role === 'SENIOR' &&
-        normalizeSeniorId(h.seniorId) === 'senior_1'
-      ) {
-        return true;
+  const seniorHospitals: HospitalSchedule[] = useMemo(() => {
+    if (!effectiveSeniorId) return [];
+    // 1. 중앙 스토리지에서 조회 (effectiveSeniorId 기준)
+    const fromStorage = storageService.getHospitals(effectiveSeniorId);
+    // 2. dajeongStore의 hospitals 목록
+    const storeHospitals = hospitals || [];
+
+    // 4. clinic_appointments 로컬스토리지 직접 조회 (OCR/STT/수동 등록 건)
+    let clinicAppts: HospitalSchedule[] = [];
+    try {
+      const raw = localStorage.getItem('clinic_appointments');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          clinicAppts = parsed.map((a) => {
+            const memoStr = Array.isArray(a.memo)
+              ? a.memo.join(' ')
+              : (a.memo || a.title || '진료 및 검사');
+            return {
+              id: a.id,
+              seniorId: effectiveSeniorId,
+              hospitalName: a.hospitalName || a.hospital_name || '병원',
+              department: a.departmentName || a.department || '일반진료',
+              date: normalizeDateStr(a.date),
+              time: a.time || '',
+              dDay: 0,
+              fastingRequired: false,
+              memo: memoStr,
+              registeredBy: 'SENIOR' as const,
+            };
+          });
+        }
       }
-      return false;
+    } catch {}
+
+    // 병합 및 중복 제거 (Map key: id)
+    const mergedMap = new Map<string, HospitalSchedule>();
+
+    // 우선순위: storeHospitals -> clinicAppts -> defaultFromStorage -> fromStorage
+    storeHospitals.forEach((h: any) => {
+      if (h && h.id) {
+        const normItem: HospitalSchedule = {
+          ...h,
+          seniorId: h.seniorId || effectiveSeniorId,
+          date: normalizeDateStr(h.date),
+        };
+        // seniorId가 일치하면 등록
+        if (
+          h.seniorId === effectiveSeniorId ||
+          normalizeSeniorId(h.seniorId) === normalizeSeniorId(effectiveSeniorId)
+        ) {
+          mergedMap.set(h.id, normItem);
+        }
+      }
     });
-  }, [hospitals, effectiveSeniorId, senior?.id, role]);
+
+    clinicAppts.forEach((h) => {
+      if (h && h.id && !mergedMap.has(h.id)) {
+        mergedMap.set(h.id, h);
+      }
+    });
+
+    fromStorage.forEach((h) => {
+      if (h && h.id) {
+        mergedMap.set(h.id, { ...h, date: normalizeDateStr(h.date) });
+      }
+    });
+
+    return Array.from(mergedMap.values());
+  }, [hospitals, effectiveSeniorId, storageUpdateTrigger]);
 
   // 사용자(자녀 본인) 및 매핑된 시니어 전체 생일 타깃 목록 생성 (모든 생일 정보 연동)
   const birthdayTargets: BirthdayTarget[] = useMemo(() => {
@@ -382,7 +505,7 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
     }
   };
 
-  // 월 달력 데이터 생성 (양력/음력 한국식 달력 자녀 + 시니어 생일 동시 자동 연동)
+  // 월 달력 데이터 생성 (병원 일정 전용 캘린더)
   const monthCalendarDays = generateMonthCalendar(
     calendarYear,
     calendarMonth,
@@ -393,15 +516,20 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
 
   const selectedCalendarDay = monthCalendarDays.find((d) => d.dateStr === selectedDate);
 
-  // 1. [병원 일정] 탭: 오늘 및 미래 예정 일정만 필터링 및 날짜순 정렬 (과거 일정은 [지난 일정] 탭에서만 조회)
+  // 1. [병원 일정] 탭: 오늘 및 미래 예정 일정만 필터링 및 날짜순 정렬 (현재 날짜 기준)
   const upcomingSchedules = seniorHospitals
-    .filter((h) => h.date >= todayStr)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+    .filter((h) => normalizeDateStr(h.date) >= todayStr)
+    .sort((a, b) => normalizeDateStr(a.date).localeCompare(normalizeDateStr(b.date)) || (a.time || '').localeCompare(b.time || ''));
 
-  // 2. [지난 일정] 탭: 선택된 날짜의 일정 목록
+  // 2. [지난 일정] 탭: 오늘 이전 과거 일정 필터링 및 최근 날짜순 정렬 (현재 날짜 기준)
+  const pastSchedules = seniorHospitals
+    .filter((h) => normalizeDateStr(h.date) < todayStr)
+    .sort((a, b) => normalizeDateStr(b.date).localeCompare(normalizeDateStr(a.date)) || (b.time || '').localeCompare(a.time || ''));
+
+  // 3. [지난 일정] 탭: 선택된 날짜의 일정 목록
   const selectedDateSchedules = seniorHospitals
-    .filter((h) => h.date === selectedDate)
-    .sort((a, b) => a.time.localeCompare(b.time));
+    .filter((h) => normalizeDateStr(h.date) === normalizeDateStr(selectedDate))
+    .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 
   // 수정·삭제 버튼 클릭 핸들러: 해당 데이터를 가지고 병원 등록(수정) 화면으로 전환
   const handleEditDelete = (schedule: HospitalSchedule) => {
@@ -465,12 +593,28 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                         : 'bg-slate-100/90 border border-slate-300' // 미래: 기본 회색 음영
                     }`}
                   >
-                    {/* 당일인 경우 '오늘' 배지 표시 */}
-                    {isToday && (
-                      <span className="inline-block bg-rose-100 text-rose-700 text-[14px] sm:text-[15px] font-black px-2.5 py-0.5 rounded-full mb-0.5">
-                        오늘
+                    {/* D-Day 뱃지 표출 (D-Day, D-3, 방문 완료) */}
+                    <div className="flex items-center gap-2">
+                      {(() => {
+                        const dDay = calcHospitalDDay(schedule.date, todayStr);
+                        return (
+                          <span
+                            className={`inline-block text-[13px] sm:text-[14px] font-black px-2.5 py-0.5 rounded-full ${
+                              dDay.isToday
+                                ? 'bg-rose-100 text-rose-700 ring-1 ring-rose-300'
+                                : dDay.isPast
+                                ? 'bg-slate-200 text-slate-700'
+                                : 'bg-sky-100 text-sky-800'
+                            }`}
+                          >
+                            {dDay.label}
+                          </span>
+                        );
+                      })()}
+                      <span className="text-xs font-bold text-slate-500">
+                        🏥 병원 예약
                       </span>
-                    )}
+                    </div>
 
                     {/* 날짜/시간: YYYY/MM/DD (요일) HH:mm (병원명보다 조금 더 큰 폰트) */}
                     <h3 className="text-[21px] sm:text-[23px] font-black text-slate-900 tracking-tight leading-snug">
@@ -576,7 +720,6 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                 {monthCalendarDays.map((cell, idx) => {
                   const isSelected = cell.dateStr === selectedDate;
                   const isToday = cell.isToday;
-                  const isPast = cell.dateStr < todayStr;
                   const isSunday = cell.dayOfWeek === 0;
                   const isSaturday = cell.dayOfWeek === 6;
 
@@ -616,11 +759,11 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                         {cell.dayNumber}
                       </span>
 
-                      {/* 병원 일정 네잎클로버 🍀 표식 및 생신/생일 케이크 🎂 표식 */}
-                      <div className="h-8 flex items-center justify-center gap-1">
+                      {/* 네잎클로버 🍀 표식 및 생신/생일 케이크 🎂 표식 */}
+                      <div className="h-8 flex items-center justify-center gap-1 flex-wrap">
                         {cell.isBirthday && (
                           <span
-                            className="text-2xl select-none"
+                            className="text-xl select-none"
                             title={
                               cell.birthdays
                                 ?.map((b) => `${b.name} (${b.relationLabel}, ${b.label})`)
@@ -630,16 +773,17 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                             🎂
                           </span>
                         )}
-                        {cell.hasSchedule ? (
+                        {cell.hasSchedule && (
                           <span
-                            className={`text-2xl ${isPast ? 'opacity-90' : ''}`}
-                            title="병원 일정"
+                            className="text-2xl select-none"
+                            title="🏥 병원 예약 일정 (🍀)"
                           >
                             🍀
                           </span>
-                        ) : !cell.isBirthday ? (
+                        )}
+                        {!cell.isBirthday && !cell.hasSchedule && (
                           <span className="text-xs text-transparent select-none">·</span>
-                        ) : null}
+                        )}
                       </div>
                     </button>
                   );
@@ -710,12 +854,28 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                           : 'bg-slate-100/90 border border-slate-300' // 기타 일정
                       }`}
                     >
-                      {/* 당일 배지 */}
-                      {isToday && (
-                        <span className="inline-block bg-rose-100 text-rose-700 text-[14px] sm:text-[15px] font-black px-2.5 py-0.5 rounded-full mb-0.5">
-                          오늘
+                      {/* D-Day 및 예약 뱃지 */}
+                      <div className="flex items-center gap-2">
+                        {(() => {
+                          const dDay = calcHospitalDDay(schedule.date, todayStr);
+                          return (
+                            <span
+                              className={`inline-block text-[13px] sm:text-[14px] font-black px-2.5 py-0.5 rounded-full ${
+                                dDay.isToday
+                                  ? 'bg-rose-100 text-rose-700 ring-1 ring-rose-300'
+                                  : dDay.isPast
+                                  ? 'bg-slate-200 text-slate-700'
+                                  : 'bg-sky-100 text-sky-800'
+                              }`}
+                            >
+                              {dDay.label}
+                            </span>
+                          );
+                        })()}
+                        <span className="text-xs font-bold text-slate-500">
+                          🏥 병원 예약
                         </span>
-                      )}
+                      </div>
 
                       {/* 날짜/시간 (병원명보다 조금 더 큰 폰트) */}
                       <h3 className="text-[21px] sm:text-[23px] font-black text-slate-900 tracking-tight leading-snug">
@@ -748,12 +908,62 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                     </div>
                   );
                 })
+              ) : pastSchedules.length > 0 ? (
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="text-[17px] sm:text-[18px] font-black text-slate-800">
+                      🗓️ 지난 병원 방문 이력 ({pastSchedules.length}건)
+                    </span>
+                    <span className="text-xs text-slate-500 font-bold">
+                      달력 날짜를 누르면 해당 일만 조회돼요
+                    </span>
+                  </div>
+                  {pastSchedules.map((schedule) => (
+                    <div
+                      key={schedule.id}
+                      className="rounded-3xl p-5 sm:p-6 transition shadow-xs space-y-2.5 bg-slate-100/90 border border-slate-300"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="inline-block text-[13px] sm:text-[14px] font-black px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700">
+                          방문 완료
+                        </span>
+                        <span className="text-xs font-bold text-slate-500">
+                          🏥 병원 기록
+                        </span>
+                      </div>
+
+                      <h3 className="text-[21px] sm:text-[23px] font-black text-slate-900 tracking-tight leading-snug">
+                        {formatDateTimeWithDay(schedule.date, schedule.time)}
+                      </h3>
+
+                      <p className="text-[19px] sm:text-[21px] font-bold text-slate-800 leading-snug">
+                        {schedule.hospitalName} {schedule.department}
+                      </p>
+
+                      {Boolean(schedule.memo?.trim() || schedule.fastingNote?.trim()) && (
+                        <p className="text-[17px] sm:text-[19px] text-slate-700 leading-snug pt-0.5">
+                          <span className="font-semibold">내용: </span>
+                          <span>{schedule.memo || schedule.fastingNote}</span>
+                        </p>
+                      )}
+
+                      <div className="flex justify-end pt-2">
+                        <button
+                          onClick={() => handleEditDelete(schedule)}
+                          className="text-[16px] sm:text-[18px] font-bold text-slate-600 hover:text-slate-950 flex items-center gap-1 active:scale-95 transition"
+                        >
+                          <span>수정·삭제</span>
+                          <span className="text-lg">→</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               ) : !selectedCalendarDay?.isBirthday ? (
                 <div className="py-5 sm:py-6 text-center text-slate-700 font-bold text-[18px] sm:text-[19px] leading-relaxed space-y-1">
-                  <p>일정(🍀)이 있는 날짜를 누르면</p>
-                  <p>
-                    상세 일정이 보여요!{' '}
-                    <span className="inline-block text-[22px] animate-bounce align-middle">🍀</span>
+                  <p>지난 병원 일정이 없어요😊</p>
+                  <p className="text-sm font-normal text-slate-400 mt-1">
+                    일정(🍀)이 있는 과거 날짜를 누르거나 새로 등록해보세요.
                   </p>
                 </div>
               ) : null}

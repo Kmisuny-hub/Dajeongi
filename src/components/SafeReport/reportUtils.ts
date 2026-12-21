@@ -111,7 +111,12 @@ export function isMedicineTakenOnDate(
   return med.history.some((h) => {
     if (!h || !h.date || h.isTaken !== true) return false;
     const cleanDate = h.date.trim();
-    return cleanDate === targetMmDd1 || cleanDate === targetMmDd2;
+    return (
+      cleanDate === targetDateStr ||
+      cleanDate === targetMmDd1 ||
+      cleanDate === targetMmDd2 ||
+      cleanDate.endsWith(targetMmDd1)
+    );
   });
 }
 

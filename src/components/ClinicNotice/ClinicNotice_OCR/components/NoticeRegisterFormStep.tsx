@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useRef, useMemo } from 'react';
-import { ArrowLeft, X } from 'lucide-react';
+import { ArrowLeft, X, AlertTriangle } from 'lucide-react';
 import {
   ClinicAppointment,
   NoticeViewData,
@@ -14,7 +14,7 @@ import {
   ViewAppointmentItem,
   ViewDay,
 } from '../types';
-import { saveClinicAppointments } from '../services/storageService';
+import { saveClinicAppointments, deleteStoredClinicAppointment } from '../services/storageService';
 import { formatDateLabels, formatTimeKorean } from '../validationUtils';
 import { SeniorTimePickerModal } from './SeniorTimePickerModal';
 import { ClinicDatePickerModal } from './ClinicDatePickerModal';
@@ -24,6 +24,7 @@ interface NoticeRegisterFormStepProps {
   onSuccess: (savedAppointments: any) => void;
   onRetake?: () => void;
   onBack?: () => void;
+  onDelete?: () => void;
 }
 
 const QUICK_DEPARTMENTS = ['내과', '정형외과', '안과', '치과', '이비인후과', '신경과'];
@@ -99,8 +100,16 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
   initialData,
   onSuccess,
   onBack,
+  onDelete,
 }) => {
   const normalizedData = useMemo(() => normalizeInputData(initialData), [initialData]);
+
+  // 수정 모드 여부 및 수정 대상 일정 ID
+  const isEditMode = Boolean(initialData?.isEditMode || initialData?.editScheduleId);
+  const editScheduleId = initialData?.editScheduleId || initialData?.futureSchedules?.[0]?.id;
+
+  // 삭제 확인 모달 상태
+  const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
 
   // 직접 입력 모드 여부
   const isDirectInput =
@@ -338,6 +347,7 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
               ...a,
               time: time24 || null,
               isManual: true,
+              check: { ...a.check, time: false },
             };
           }),
         };
@@ -523,6 +533,37 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
     onSuccess(appointmentsToSave);
   };
 
+  // ─── 병원 일정 삭제 핸들러 (수정 모드 시) ─────────────────────────────────
+  const handleDeleteSchedule = () => {
+    setShowDeleteConfirmModal(true);
+  };
+
+  const handleConfirmDelete = () => {
+    setShowDeleteConfirmModal(false);
+    const idsToDelete: string[] = [];
+    if (editScheduleId) {
+      idsToDelete.push(editScheduleId);
+    }
+    // 해당 폼 내 모든 일정 ID 수집하여 삭제
+    days.forEach((d) => {
+      d.appointments.forEach((a) => {
+        if (a.id && !idsToDelete.includes(a.id)) {
+          idsToDelete.push(a.id);
+        }
+      });
+    });
+
+    idsToDelete.forEach((id) => {
+      deleteStoredClinicAppointment(id);
+    });
+
+    if (onDelete) {
+      onDelete();
+    } else {
+      onSuccess([]);
+    }
+  };
+
   return (
     <div className="flex flex-col min-h-full flex-1 bg-[#F5F7FA] text-[#1F2638] font-sans pb-36">
       {/* ─── 상단 네비게이션 헤더 (중앙 정렬) ────────────────────────── */}
@@ -538,8 +579,17 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
           </button>
         )}
         <h1 className="text-[20px] font-extrabold text-[#1F2638] text-center">
-          병원 일정 등록
+          {isEditMode ? '병원 일정 수정' : '병원 일정 등록'}
         </h1>
+        {isEditMode && (
+          <button
+            type="button"
+            onClick={handleDeleteSchedule}
+            className="absolute right-4 text-[15px] font-bold text-red-500 hover:text-red-700 px-2 py-1 rounded-lg transition"
+          >
+            삭제
+          </button>
+        )}
       </div>
 
       <div className="p-4 flex flex-col gap-4 flex-1 max-w-[480px] mx-auto w-full">
@@ -875,6 +925,8 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
                         className={`w-full text-left min-h-[54px] border-[2.5px] rounded-[14px] bg-white px-3.5 py-2 text-[19px] cursor-pointer ${
                           !appt.time
                             ? 'border-[#CBD5E1] text-[#64748B] font-medium'
+                            : !isDirectInput && appt.check?.time && !isDone
+                            ? 'border-[#E5484D] text-[#2F6FD6] font-extrabold'
                             : appt.isManual || isDirectInput
                             ? 'border-[#CBD5E1] text-[#1F2638] font-extrabold'
                             : 'border-[#5AAEF5] text-[#2F6FD6] font-extrabold'
@@ -916,6 +968,16 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
                       {/* 사진 등록 모드 전용: 일정 확인 토글 버튼 */}
                       {!isDirectInput && (
                         <div className="pt-1 flex flex-col gap-1.5">
+                          {!isDone && appt.check?.time && (
+                            <div className="text-[13.5px] font-extrabold text-[#E5484D] flex items-center gap-1">
+                              <span>꼭 확인해 주세요 · 오전인지 오후인지 종이와 같은지 확인해 주세요.</span>
+                            </div>
+                          )}
+                          {!isDone && !appt.check?.time && appt.flagReason && (
+                            <div className="text-[13.5px] font-extrabold text-[#E5484D] flex items-center gap-1">
+                              <span>꼭 확인해 주세요 · {appt.flagReason}</span>
+                            </div>
+                          )}
                           {isDone ? (
                             <button
                               type="button"
@@ -960,30 +1022,68 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
       </div>
 
       {/* ─── 하단 고정 등록 버튼 및 경고 문구 (정책 8번) ──────────────── */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E3E8EF] p-4 pb-[max(1rem,env(safe-area-inset-bottom,1rem))] shadow-lg">
-        <div className="max-w-[480px] mx-auto flex flex-col gap-2">
-          {/* 미확인 안내 배너 또는 유효성 에러 배너 (0개 되면 즉시 사라짐) */}
-          {(errorBannerMessage || (!isDirectInput && totalCount - confirmedCount > 0)) && (
-            <div className="bg-red-50 border border-red-200 text-[#C62828] text-[15px] font-extrabold px-4 py-2.5 rounded-xl flex items-center justify-center text-center animate-shake">
-              {errorBannerMessage || `⚠ 확인하지 않은 일정이 ${totalCount - confirmedCount}개 남았어요`}
-            </div>
-          )}
+      <div className="fixed bottom-0 left-0 right-0 z-30 flex justify-center pointer-events-none">
+        <div className="w-full max-w-[430px] bg-white/95 backdrop-blur-md border-t border-[#E3E8EF] p-4 pb-[max(1rem,env(safe-area-inset-bottom,1rem))] shadow-2xl pointer-events-auto">
+          <div className="flex flex-col gap-2">
+            {/* 미확인 안내 배너 또는 유효성 에러 배너 (0개 되면 즉시 사라짐) */}
+            {(errorBannerMessage || (!isDirectInput && totalCount - confirmedCount > 0)) && (
+              <div className="bg-red-50 border border-red-200 text-[#C62828] text-[15px] font-extrabold px-4 py-2.5 rounded-xl flex items-center justify-center text-center animate-shake">
+                {errorBannerMessage || `⚠ 확인하지 않은 일정이 ${totalCount - confirmedCount}개 남았어요`}
+              </div>
+            )}
 
-          <button
-            type="button"
-            disabled={!isDirectInput && totalCount - confirmedCount > 0}
-            onClick={handleFinalSubmit}
-            className={`w-full min-h-[68px] rounded-[20px] font-extrabold text-[21px] transition-all flex items-center justify-center gap-2 ${
-              !isDirectInput && totalCount - confirmedCount > 0
-                ? 'bg-[#CBD5E1] text-[#94A3B8] cursor-not-allowed shadow-none'
-                : 'bg-gradient-to-r from-[#E86E25] to-[#EB782E] text-white shadow-lg active:scale-[0.99] cursor-pointer'
-            }`}
-          >
-            <span>✓</span>
-            <span>병원 일정 최종 등록하기</span>
-          </button>
+            <button
+              type="button"
+              disabled={!isDirectInput && totalCount - confirmedCount > 0}
+              onClick={handleFinalSubmit}
+              className={`w-full min-h-[64px] rounded-[20px] font-extrabold text-[20px] sm:text-[21px] transition-all flex items-center justify-center gap-2 ${
+                !isDirectInput && totalCount - confirmedCount > 0
+                  ? 'bg-[#CBD5E1] text-[#94A3B8] cursor-not-allowed shadow-none'
+                  : 'bg-gradient-to-r from-[#E86E25] to-[#EB782E] text-white shadow-lg active:scale-[0.99] cursor-pointer'
+              }`}
+            >
+              <span>✓</span>
+              <span>병원 일정 최종 등록하기</span>
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* ─── 병원 일정 삭제 확인 모달 ─────────────────────────────────── */}
+      {showDeleteConfirmModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-[320px] w-full text-center shadow-2xl space-y-4 border border-slate-100 animate-scale-in">
+            <div className="w-16 h-16 mx-auto rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shadow-inner ring-4 ring-rose-50">
+              <AlertTriangle className="w-8 h-8 stroke-[2.5]" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-[20px] font-black text-slate-900 tracking-tight">
+                병원 일정을 삭제하시겠습니까?
+              </h3>
+              <p className="text-[15px] font-semibold text-slate-600 leading-snug">
+                삭제한 병원 일정은<br />
+                목록에서 바로 제거됩니다
+              </p>
+            </div>
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirmModal(false)}
+                className="flex-1 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-[16px] transition cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="flex-1 py-3.5 bg-rose-500 hover:bg-rose-600 text-white font-black text-[16px] rounded-xl shadow-lg shadow-rose-500/30 transition active:scale-95 cursor-pointer"
+              >
+                삭제하기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ─── 바텀시트 모달들 (날짜 & 시간) ─────────────────────────── */}
       <ClinicDatePickerModal

@@ -9,7 +9,7 @@ import { SeniorDashboard } from './features/dashboard/SeniorDashboard';
 import { GuardianDashboard } from './features/dashboard/GuardianDashboard';
 import { MedicineDetailScreen } from './features/medicine/MedicineDetailScreen';
 import { HospitalDetailScreen } from './features/hospital/HospitalDetailScreen';
-import { RegisterMedicineIntroScreen } from './features/medicine/RegisterMedicineIntroScreen';
+import { RegisterMedicineIntroScreen, clearMedicineCameraSession } from './features/medicine/RegisterMedicineIntroScreen';
 import { RegisterMedicineDetailScreen } from './features/medicine/RegisterMedicineDetailScreen';
 import { DrugItem } from './features/medicine/drugApiService';
 import { PipelineExecutionOutput } from './components/PillRegister/GeminiOCRService';
@@ -23,10 +23,13 @@ import { Settings, SETTINGS_ROUTE } from './features/settings/Settings';
 import { Signup } from './features/auth/Signup';
 import { Splash } from './features/auth/Splash';
 import { Login } from './features/auth/Login';
+import { syncService } from './services/syncService';
 import { DevPageSwitcher } from './components/DevPageSwitcher';
 import { MedicationAlarmModal } from './components/MedicationAlarmModal';
 import { InAppPushBanner } from './components/InAppPushBanner';
 import { initSeniorBatteryMonitor } from './services/batteryService';
+import { storageService, getEffectiveSeniorId } from './services/storageService';
+import { calendarService } from './services/calendarService';
 
 export type AppScreen =
   | 'home'
@@ -47,6 +50,29 @@ export const App: React.FC = () => {
   const [ocrPipelineOutput, setOcrPipelineOutput] = useState<PipelineExecutionOutput | null>(null);
   const [paperPhotoForRegister, setPaperPhotoForRegister] = useState<string | null>(null);
   const [pillPhotoForRegister, setPillPhotoForRegister] = useState<string | null>(null);
+  const [registerMedicineKey, setRegisterMedicineKey] = useState<number>(0);
+  const [signupKey, setSignupKey] = useState<number>(0);
+
+  // 회원가입 진입 시 이전 입력값 잔여 제거 및 클린 마운트 보장 핸들러
+  const handleOpenSignup = (kakaoNickname?: string) => {
+    if (kakaoNickname) {
+      setUserName(kakaoNickname);
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('temp_user_name', kakaoNickname);
+      }
+    } else {
+      setUserName('');
+      if (typeof window !== 'undefined') {
+        try {
+          sessionStorage.removeItem('temp_user_name');
+          sessionStorage.removeItem('temp_signup_prefill');
+          localStorage.removeItem('kakao_name');
+        } catch {}
+      }
+    }
+    setSignupKey((k) => k + 1);
+    setCurrentScreen('signup');
+  };
 
   // 모바일 카메라 촬영 등 OS 메모리 정리로 인한 브라우저 새로고침 시에도 이전 화면을 그대로 유지하도록 복원
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(() => {
@@ -111,6 +137,28 @@ export const App: React.FC = () => {
     }
   }, [role, senior?.id]);
 
+  // 웹 <-> 모바일 실시간 데이터 동기화 (앱 진입, 탭 포커스 복귀 시)
+  useEffect(() => {
+    syncService.syncAll().catch(() => {});
+
+    const handleSync = () => {
+      syncService.syncAll().catch(() => {});
+    };
+
+    window.addEventListener('focus', handleSync);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        handleSync();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.removeEventListener('focus', handleSync);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
+
   const [selectedSlot, setSelectedSlot] = useState<MedicineTimeSlot>(() => {
     try {
       const saved = sessionStorage.getItem('dajeong_selected_slot');
@@ -133,6 +181,7 @@ export const App: React.FC = () => {
   const [isAlarmOpen, setIsAlarmOpen] = useState(false);
   const [alarmStep, setAlarmStep] = useState<0 | 1 | 2>(0);
   const [alarmMode, setAlarmMode] = useState<'queue' | 'single'>('queue');
+  const [alarmTimeSlot, setAlarmTimeSlot] = useState<string>('아침');
   const timerIds = useRef<number[]>([]);
   const [isPushBannerOpen, setIsPushBannerOpen] = useState(false);
   const pushBannerTimerRef = useRef<number | null>(null);
@@ -155,13 +204,67 @@ export const App: React.FC = () => {
     );
   };
 
+  // 로그인된 아이디의 등록 약 정보 기반 동적 푸시 데이터 생성 헬퍼
+  const getDynamicMedicinePushData = (requestedSlot?: string) => {
+    const targetUserId = getEffectiveSeniorId(senior?.id);
+    const meds = storageService.getMedications(targetUserId);
+    const seniorName = senior?.name || userName || '어르신';
+
+    const slotLabelMap: Record<MedicineTimeSlot, string> = {
+      MORNING: '아침',
+      LUNCH: '점심',
+      DINNER: '저녁',
+      BEDTIME: '취침전',
+    };
+
+    let targetSlotLabel = requestedSlot || '아침';
+    let matchingMeds: MedicineItem[] = [];
+
+    if (requestedSlot) {
+      matchingMeds = meds.filter(
+        (m) => slotLabelMap[m.timeSlot] === requestedSlot || m.timeSlot === requestedSlot
+      );
+    } else {
+      // 1순위: 미복용 약 중 가장 빠른 시간대
+      const untakenMeds = meds.filter((m) => !m.isTaken);
+      if (untakenMeds.length > 0) {
+        const firstUntaken = untakenMeds[0];
+        targetSlotLabel = slotLabelMap[firstUntaken.timeSlot] || '아침';
+        matchingMeds = meds.filter((m) => m.timeSlot === firstUntaken.timeSlot);
+      } else if (meds.length > 0) {
+        targetSlotLabel = slotLabelMap[meds[0].timeSlot] || '아침';
+        matchingMeds = [meds[0]];
+      }
+    }
+
+    if (matchingMeds.length > 0) {
+      const firstMed = matchingMeds[0];
+      const count = matchingMeds.length;
+      const medNameSummary =
+        count > 1 ? `${firstMed.name} 외 ${count - 1}개` : firstMed.name;
+      const hospInfo = firstMed.hospitalName ? `${firstMed.hospitalName} ` : '';
+
+      return {
+        title: `[복약 알림] ${seniorName}님 ${targetSlotLabel} 복약 시간`,
+        body: `${hospInfo}${medNameSummary} 드실 시간이에요! 터치하여 복약 확인해 주세요.`,
+        slot: targetSlotLabel,
+      };
+    }
+
+    return {
+      title: `[복약 알림] ${seniorName}님 ${targetSlotLabel} 복약 시간`,
+      body: '약 드실 시간이에요! 터치하여 확인해 주세요.',
+      slot: targetSlotLabel,
+    };
+  };
+
   const [pushBannerData, setPushBannerData] = useState<{ title: string; body: string }>({
     title: '[복약 알림] 어머님 복용 알림 시간',
     body: '약 드실 시간이에요! 터치하여 확인해 주세요.',
   });
 
   // 3초 뒤 상단 가상 인앱 푸시 배너 출현 스케줄링 (커스텀 제목 및 내용 지원)
-  const handleTriggerPushBanner = (title?: string, body?: string) => {
+  const handleTriggerPushBanner = (title?: string, body?: string, timeSlot?: string) => {
     // 배터리 20% 미만 푸시는 자녀(보호자)에게만 발송되며, 시니어에게는 발송되지 않음
     if (isBatteryPushNotification(title, body) && roleRef.current === 'SENIOR') {
       console.log('[Push] 배터리 부족 알림은 자녀(보호자)에게만 발송되며 시니어에게는 발송되지 않습니다.');
@@ -170,11 +273,16 @@ export const App: React.FC = () => {
 
     if (title && body) {
       setPushBannerData({ title, body });
+      if (timeSlot) {
+        setAlarmTimeSlot(timeSlot);
+      }
     } else {
+      const dynamic = getDynamicMedicinePushData(timeSlot);
       setPushBannerData({
-        title: '[복약 알림] 어머님 복용 알림 시간',
-        body: '약 드실 시간이에요! 터치하여 확인해 주세요.',
+        title: dynamic.title,
+        body: dynamic.body,
       });
+      setAlarmTimeSlot(dynamic.slot);
     }
 
     if (pushBannerTimerRef.current) {
@@ -213,12 +321,16 @@ export const App: React.FC = () => {
   // 브라우저 시스템 네이티브 푸시(Notification) 클릭 이벤트 리스너 연동
   useEffect(() => {
     const handleNativePushClick = (e: Event) => {
-      const customEvent = e as CustomEvent<{ target: string }>;
+      const customEvent = e as CustomEvent<{ target: string; timeSlot?: string }>;
       const target = customEvent.detail?.target;
+      const slot = customEvent.detail?.timeSlot;
       if (target === 'home') {
         setIsAlarmOpen(false);
         handleGoHome();
       } else if (target === 'alarm') {
+        if (slot) {
+          setAlarmTimeSlot(slot);
+        }
         setAlarmStep(0);
         setIsAlarmOpen(true);
       }
@@ -228,10 +340,11 @@ export const App: React.FC = () => {
 
     // 인앱 가상 푸시 배너 즉시 발송 이벤트 리스너 연동
     const handleTriggerCustomPush = (e: Event) => {
-      const customEvent = e as CustomEvent<{ title?: string; body?: string }>;
+      const customEvent = e as CustomEvent<{ title?: string; body?: string; timeSlot?: string }>;
       if (customEvent.detail) {
         const title = customEvent.detail.title || '';
         const body = customEvent.detail.body || '';
+        const slot = customEvent.detail.timeSlot;
 
         // 배터리 20% 미만 푸시는 자녀(보호자)에게만 발송되며, 시니어에게는 발송되지 않음
         if (isBatteryPushNotification(title, body) && roleRef.current === 'SENIOR') {
@@ -240,9 +353,12 @@ export const App: React.FC = () => {
         }
 
         setPushBannerData({
-          title,
-          body,
+          title: title || getDynamicMedicinePushData(slot).title,
+          body: body || getDynamicMedicinePushData(slot).body,
         });
+        if (slot) {
+          setAlarmTimeSlot(slot);
+        }
         setIsPushBannerOpen(true);
       }
     };
@@ -252,11 +368,104 @@ export const App: React.FC = () => {
       window.removeEventListener('dajeong_push_click', handleNativePushClick);
       window.removeEventListener('dajeong_trigger_inapp_push', handleTriggerCustomPush);
     };
-  }, []);
+  }, [senior?.id, senior?.name, userName]);
 
-  // 10초(정시) -> 20초(1차 리알람) -> 30초(2차 리알람) 시뮬레이터 가상 스케줄링
-  const handleTriggerAlarm = (timers: { first: number; second: number; third: number }) => {
+  // 등록된 약의 예정 시각(scheduledTime)과 현재 시각 대조하여 정시 자동 푸시 발송 스케줄러
+  const lastPushedKeyRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (currentScreen === 'splash' || currentScreen === 'login' || currentScreen === 'signup') {
+      return;
+    }
+
+    const checkScheduledMedicines = () => {
+      try {
+        const targetUserId = getEffectiveSeniorId(senior?.id);
+        const meds = storageService.getMedications(targetUserId);
+        if (!meds || meds.length === 0) return;
+
+        const now = new Date();
+        const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const todayStr = now.toISOString().split('T')[0];
+
+        const slotMap: Record<MedicineTimeSlot, string> = {
+          MORNING: '아침',
+          LUNCH: '점심',
+          DINNER: '저녁',
+          BEDTIME: '취침전',
+        };
+
+        // 현재 시각과 일치하며 오늘 미복용 상태인 약 탐색
+        const dueMeds = meds.filter(
+          (m) => !m.isTaken && m.scheduledTime && m.scheduledTime === currentTimeStr
+        );
+
+        if (dueMeds.length > 0) {
+          const firstDue = dueMeds[0];
+          const pushKey = `${todayStr}_${firstDue.id}_${currentTimeStr}`;
+
+          // 중복 발송 방지 (같은 날짜, 같은 약, 같은 시각 1회만)
+          if (!lastPushedKeyRef.current.has(pushKey)) {
+            lastPushedKeyRef.current.add(pushKey);
+
+            const slotLabel = slotMap[firstDue.timeSlot] || '아침';
+            const seniorName = senior?.name || userName || '어르신';
+            const hospText = firstDue.hospitalName ? `${firstDue.hospitalName} ` : '';
+            const medNames =
+              dueMeds.length > 1
+                ? `${firstDue.name} 외 ${dueMeds.length - 1}개`
+                : firstDue.name;
+
+            const title = `[복약 알림] ${seniorName}님 ${slotLabel} 복약 시간`;
+            const body = `${hospText}${medNames} 드실 시간이에요! 터치하여 복약 확인해 주세요.`;
+
+            // 1. 인앱 가상 푸시 배너 발송
+            setPushBannerData({ title, body });
+            setAlarmTimeSlot(slotLabel);
+            setIsPushBannerOpen(true);
+
+            // 2. 브라우저 시스템 네이티브 푸시 발송
+            if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+              try {
+                const n = new Notification(title, {
+                  body,
+                  icon: '/static/images/dajeongi_character.png',
+                });
+                n.onclick = () => {
+                  window.focus();
+                  setAlarmTimeSlot(slotLabel);
+                  setAlarmStep(0);
+                  setIsAlarmOpen(true);
+                  n.close();
+                };
+              } catch (err) {
+                console.warn('[Push] Native notification error:', err);
+              }
+            }
+          }
+        }
+      } catch (err) {
+        console.error('[PushScheduler] Error checking scheduled meds:', err);
+      }
+    };
+
+    const intervalId = window.setInterval(checkScheduledMedicines, 20000);
+    checkScheduledMedicines();
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [currentScreen, senior?.id, senior?.name, userName]);
+
+  // 10초(정시) -> 20초(1차 리알람) -> 30초(2차 리알람) 시뮬레이터 가상 스케줄링 (현재 시간 기준 다음 알람 자동 연동)
+  const handleTriggerAlarm = (
+    timers: { first: number; second: number; third: number },
+    targetSlot?: string
+  ) => {
     clearAllTimers();
+    const targetUserId = getEffectiveSeniorId(senior?.id);
+    const resolvedSlot =
+      targetSlot || storageService.getNextScheduledMedication(targetUserId).slot;
+    setAlarmTimeSlot(resolvedSlot);
     setAlarmStep(0);
     const t1 = window.setTimeout(() => {
       setIsAlarmOpen(true);
@@ -281,14 +490,42 @@ export const App: React.FC = () => {
   // 복약 알림 모달 완료 시 전체 복약 상태 일괄 동기화 (신호등 초록불 및 리포트 즉각 반영)
   const handleCompleteAlarm = () => {
     try {
+      // 1) 중앙 스토리지(storageService) 기반 실시간 복약 완료 처리
+      const targetUserId = getEffectiveSeniorId(senior?.id);
+      const storedMeds = storageService.getMedications(targetUserId);
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const todayStr = now.toISOString().split('T')[0];
+
+      const slotMap: Record<string, MedicineTimeSlot> = {
+        '아침': 'MORNING',
+        '점심': 'LUNCH',
+        '저녁': 'DINNER',
+        '취침전': 'BEDTIME',
+        '취침 전': 'BEDTIME',
+      };
+      const targetSlot = slotMap[alarmTimeSlot];
+
+      let medsToComplete = targetSlot
+        ? storedMeds.filter((m) => m.timeSlot === targetSlot)
+        : storedMeds.filter((m) => !m.isTaken);
+
+      if (medsToComplete.length === 0) {
+        medsToComplete = storedMeds;
+      }
+
+      medsToComplete.forEach((m) => {
+        storageService.recordMedicationTaken(m.id, true, timeStr, targetUserId);
+        calendarService.markMedicationTakenInCalendar(targetUserId, todayStr, m.id, true, timeStr);
+      });
+
+      // 2) 레거시 키 호환성 동기화
       const raw = localStorage.getItem('dajeong_medicines_v9');
       if (raw) {
         const meds: MedicineItem[] = JSON.parse(raw);
-        const now = new Date();
-        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         const dateStr = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
         const updated = meds.map((m) => {
-          if (m.timeSlot === 'MORNING') {
+          if (!targetSlot || m.timeSlot === targetSlot) {
             return {
               ...m,
               isTaken: true,
@@ -299,8 +536,9 @@ export const App: React.FC = () => {
           return m;
         });
         localStorage.setItem('dajeong_medicines_v9', JSON.stringify(updated));
-        window.dispatchEvent(new CustomEvent('dajeongi_store_update'));
       }
+      window.dispatchEvent(new CustomEvent('dajeongi_store_update'));
+      window.dispatchEvent(new CustomEvent('dajeongi_storage_updated', { detail: { key: 'medications' } }));
     } catch (e) {
       console.error('handleCompleteAlarm error:', e);
     }
@@ -357,6 +595,25 @@ export const App: React.FC = () => {
   // 약 등록하기 액션 (C담당자 약 봉투 등록 화면으로 이동)
   const handleOpenRegisterMedicine = () => {
     setEditingMedicine(null);
+    setSelectedDrugsForRegister([]);
+    setPaperPhotoForRegister(null);
+    setPillPhotoForRegister(null);
+    setOcrPipelineOutput(null);
+   clearMedicineCameraSession();
+  setRegisterMedicineKey(Date.now());
+
+    try {
+     sessionStorage.removeItem('reg_show_camera_guide');
+    sessionStorage.removeItem('reg_capture_step');
+    sessionStorage.removeItem('reg_camera_target');
+    sessionStorage.removeItem('reg_paper_photo_url');
+    sessionStorage.removeItem('reg_pill_photo_url');
+    sessionStorage.removeItem('reg_paper_photo_orientation');
+    sessionStorage.removeItem('reg_pill_photo_orientation');
+    sessionStorage.removeItem('reg_last_active_time');
+    sessionStorage.removeItem('reg_is_taking_photo');
+    sessionStorage.removeItem('reg_entry_mode');
+    } catch {}
     setCurrentScreen('register_medicine');
   };
 
@@ -381,6 +638,12 @@ export const App: React.FC = () => {
   };
 
   const handleGoHome = () => {
+    setEditingMedicine(null);
+    setSelectedDrugsForRegister([]);
+    setPaperPhotoForRegister(null);
+    setPillPhotoForRegister(null);
+    setOcrPipelineOutput(null);
+    clearMedicineCameraSession();
     setCurrentScreen('home');
   };
 
@@ -407,7 +670,7 @@ export const App: React.FC = () => {
         handleGoHome();
         break;
       case 'SIGNUP':
-        setCurrentScreen('signup');
+        handleOpenSignup();
         break;
       case 'LOGIN':
         setCurrentScreen('login');
@@ -443,9 +706,6 @@ export const App: React.FC = () => {
     }
   };
 
-  const isAuthScreen =
-    currentScreen === 'splash' || currentScreen === 'signup' || currentScreen === 'login';
-
   // 홈, 약, 병원, 계정/설정 4대 메인 탭 화면 판별 (하단 GNB 고정 노출 대상)
   const isMainTabScreen =
     currentScreen === 'home' ||
@@ -454,7 +714,7 @@ export const App: React.FC = () => {
     currentScreen === 'settings';
 
   return (
-    <div style={{ position: 'relative' }} className="w-full h-full overflow-hidden flex flex-col md:min-h-screen md:h-auto">
+    <div style={{ position: 'relative' }} className="w-full h-[100dvh] max-h-[100dvh] overflow-hidden flex flex-col md:min-h-screen md:h-auto">
       {/* iOS 사파리 대응 가상 인앱 푸시 배너 */}
       <InAppPushBanner
         isOpen={isPushBannerOpen}
@@ -476,6 +736,9 @@ export const App: React.FC = () => {
         onTriggerPushBanner={handleTriggerPushBanner}
         alarmMode={alarmMode}
         onOpenAlarmModal={(mode) => {
+          const targetUserId = getEffectiveSeniorId(senior?.id);
+          const nextAlarm = storageService.getNextScheduledMedication(targetUserId);
+          setAlarmTimeSlot(nextAlarm.slot);
           setAlarmMode(mode);
           setAlarmStep(0);
           setIsAlarmOpen(true);
@@ -488,12 +751,13 @@ export const App: React.FC = () => {
         userName={senior?.name || userName || '어르신'}
         step={alarmStep}
         onStepChange={(s) => setAlarmStep(s)}
+        timeSlot={alarmTimeSlot}
         mode={alarmMode}
         onModeChange={(m) => setAlarmMode(m)}
       />
 
       <Layout
-        showTopBar={!isAuthScreen}
+        showTopBar={false}
         showBottomNav={isMainTabScreen}
       currentTab={
         currentScreen === 'home'
@@ -587,6 +851,7 @@ export const App: React.FC = () => {
               />
             ) : (
               <RegisterMedicineIntroScreen
+                key={`reg_intro_${registerMedicineKey}`}
                 onBackToHome={handleGoHome}
                 onGoToDetailRegister={(drugs, paperUrl, pillUrl, ocrOutput) => {
                   setSelectedDrugsForRegister(drugs);
@@ -604,6 +869,7 @@ export const App: React.FC = () => {
         {currentScreen === 'register_medicine_detail' && (
           <div className="flex-1 overflow-y-auto no-scrollbar">
             <RegisterMedicineDetailScreen
+              key={editingMedicine ? `edit_detail_${editingMedicine.id}` : `reg_detail_${registerMedicineKey}`}
               editingMedicine={editingMedicine}
               onBackToHome={handleGoHome}
               onBackToIntro={() => {
@@ -620,6 +886,12 @@ export const App: React.FC = () => {
               initialPillPhotoUrl={pillPhotoForRegister}
               onComplete={(slot) => {
                 setEditingMedicine(null);
+                setSelectedDrugsForRegister([]);
+                setPaperPhotoForRegister(null);
+                setPillPhotoForRegister(null);
+                setOcrPipelineOutput(null);
+                clearMedicineCameraSession();
+                setRegisterMedicineKey(Date.now());
                 setSelectedSlot(slot || 'MORNING');
                 setCurrentScreen('medicine_detail');
               }}
@@ -647,7 +919,19 @@ export const App: React.FC = () => {
               currentRole={role}
               onRoleChange={(newRole: UserRole) => setRole(newRole)}
               onGoBack={handleGoHome}
-              onLogout={() => setCurrentScreen('login')}
+              onLogout={() => {
+                setUserName('');
+                setSignupKey((k) => k + 1);
+                if (typeof window !== 'undefined') {
+                  try {
+                    sessionStorage.removeItem('temp_signup_prefill');
+                    sessionStorage.removeItem('temp_user_name');
+                    localStorage.removeItem('kakao_name');
+                    localStorage.removeItem('dajeong_auth_session');
+                  } catch {}
+                }
+                setCurrentScreen('login');
+              }}
               onWithdraw={() => setCurrentScreen('splash')}
               onNavigateTab={(tab: string) => {
                 if (tab === 'home' || tab === 'dashboard') handleGoHome();
@@ -665,23 +949,8 @@ export const App: React.FC = () => {
         {/* 7. 스플래시 화면 (개발자 B) */}
         {currentScreen === 'splash' && (
           <Splash
-            onStartWithKakao={(nickname?: string) => {
-              if (nickname) {
-                setUserName(nickname);
-                if (typeof window !== 'undefined') {
-                  sessionStorage.setItem('temp_user_name', nickname);
-                }
-              }
-              setCurrentScreen('signup');
-            }}
-            onStartWithNormal={() => {
-              setUserName('');
-              if (typeof window !== 'undefined') {
-                sessionStorage.removeItem('temp_user_name');
-                localStorage.removeItem('kakao_name');
-              }
-              setCurrentScreen('signup');
-            }}
+            onStartWithKakao={(nickname?: string) => handleOpenSignup(nickname)}
+            onStartWithNormal={() => handleOpenSignup()}
             onGoLogin={() => setCurrentScreen('login')}
           />
         )}
@@ -692,7 +961,7 @@ export const App: React.FC = () => {
             <Login
               onBack={() => setCurrentScreen('splash')}
               onSuccess={() => handleGoHome()}
-              onGoSignup={() => setCurrentScreen('signup')}
+              onGoSignup={() => handleOpenSignup()}
             />
           </div>
         )}
@@ -701,14 +970,18 @@ export const App: React.FC = () => {
         {currentScreen === 'signup' && (
           <div className="flex-1 overflow-y-auto no-scrollbar">
             <Signup
+              key={`signup_${signupKey}`}
               initialName={userName}
               onBack={() => {
                 if (typeof window !== 'undefined') {
                   window.history.replaceState({}, '', '/');
                 }
+                setUserName('');
                 setCurrentScreen('login');
               }}
               onSuccess={() => {
+                setUserName('');
+                setSignupKey((k) => k + 1);
                 handleGoHome();
               }}
             />

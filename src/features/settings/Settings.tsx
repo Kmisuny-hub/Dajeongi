@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useDajeongStore } from '../../store/dajeongStore';
+import { useDajeongStore, getRegisteredUsers } from '../../store/dajeongStore';
 import { FontSizeOption, UserRole, CalendarType, SeniorStatus } from '../../types';
+import { TopGnb } from '../../components/common/TopGnb';
 import {
-  ChevronLeft,
   ChevronRight,
   ChevronDown,
   ShieldCheck,
@@ -128,10 +128,10 @@ export const Settings: React.FC<SettingsProps> = ({
     senior,
     updateSeniorProfile,
     seniors,
-    addSenior,
     removeSenior,
     settings,
     updateSettings,
+    connectSeniorByPairCode,
   } = useDajeongStore();
 
   const role = currentRole || storeRole;
@@ -157,38 +157,63 @@ export const Settings: React.FC<SettingsProps> = ({
       if (session?.role === 'GUARDIAN' && session?.name) {
         return {
           name: session.name.trim(),
-          phone: session.phone || '010-9876-5432',
-          birthDate: session.birthDate || '1982-05-15',
+          phone: session.phone || '',
+          birthDate: session.birthDate || '',
         };
       }
       if (u?.role === 'GUARDIAN' && u?.name) {
         return {
           name: u.name.trim(),
-          phone: u.phone || '010-9876-5432',
-          birthDate: u.birthDate || '1982-05-15',
+          phone: u.phone || '',
+          birthDate: u.birthDate || '',
         };
       }
 
-      // 2) senior 객체에 직접 등록된 guardianName이 있는 경우
-      if (senior?.guardianName && senior.guardianName.trim() && senior.guardianName !== '보호자') {
+      // 2) 초대코드(pairCode)를 통해 매핑된 가입된 자녀(GUARDIAN)가 있는 경우
+      const pairCodeToMatch = senior?.pairCode || localStorage.getItem('dajeongi_senior_pair_code');
+      if (pairCodeToMatch) {
+        const cleanPair = pairCodeToMatch.replace(/\D/g, '');
+        const regUsers = getRegisteredUsers();
+        const matchedChild = regUsers.find(
+          (user) =>
+            user.role === 'GUARDIAN' &&
+            user.pairCode &&
+            user.pairCode.replace(/\D/g, '') === cleanPair
+        );
+        if (matchedChild && matchedChild.name && matchedChild.name.trim()) {
+          return {
+            name: matchedChild.name.trim(),
+            phone: matchedChild.phone || '',
+            birthDate: matchedChild.birthDate || '',
+          };
+        }
+      }
+
+      // 3) senior 객체에 직접 등록된 guardianName이 있는 경우 (단, 더미/기본 '보호자'나 '김자녀'는 제외)
+      if (
+        senior?.guardianName &&
+        senior.guardianName.trim() &&
+        senior.guardianName !== '보호자' &&
+        senior.guardianName !== '김자녀'
+      ) {
         return {
           name: senior.guardianName.trim(),
-          phone: '010-9876-5432',
-          birthDate: '1982-05-15',
+          phone: senior.emergencyPhone || '',
+          birthDate: '',
         };
       }
 
-      // 3) 보호자 본인 기본 이름: '김자녀'
+      // 4) 새로 가입했거나 미연동 상태인 경우 -> 빈 값 (기본 '김자녀' 매핑 방지)
       return {
-        name: '김자녀',
-        phone: '010-9876-5432',
-        birthDate: '1982-05-15',
+        name: '',
+        phone: '',
+        birthDate: '',
       };
     } catch {
       return {
-        name: '김자녀',
-        phone: '010-9876-5432',
-        birthDate: '1982-05-15',
+        name: '',
+        phone: '',
+        birthDate: '',
       };
     }
   };
@@ -220,11 +245,28 @@ export const Settings: React.FC<SettingsProps> = ({
     if (senior.calendarType) {
       setProfileCalendarType(senior.calendarType);
     }
-    setAuthGuardianInfo(getInitialGuardianInfo());
+    const guardian = getInitialGuardianInfo();
+    setAuthGuardianInfo(guardian);
+    setIsSeniorFamilyConnected(
+      Boolean(
+        guardian.name &&
+          guardian.name.trim() !== '' &&
+          guardian.name !== '보호자' &&
+          guardian.name !== '김자녀'
+      )
+    );
   }, [senior, role]);
 
   // 2. 가족 연결 현황 상태
-  const [isSeniorFamilyConnected, setIsSeniorFamilyConnected] = useState<boolean>(true);
+  const [isSeniorFamilyConnected, setIsSeniorFamilyConnected] = useState<boolean>(() => {
+    const info = getInitialGuardianInfo();
+    return Boolean(
+      info.name &&
+        info.name.trim() !== '' &&
+        info.name !== '보호자' &&
+        info.name !== '김자녀'
+    );
+  });
   const [isDisconnectModalOpen, setIsDisconnectModalOpen] = useState<boolean>(false);
   const [seniorPairCode, setSeniorPairCode] = useState<string>(senior.pairCode || '593124');
   const [isCodeCopied, setIsCodeCopied] = useState<boolean>(false);
@@ -300,7 +342,7 @@ export const Settings: React.FC<SettingsProps> = ({
         .replace(/님$/, '')
         .replace(/\s*보호자$/, '')
         .trim();
-      setEditName(cleanGuardianName || authGuardianInfo.name || '김자녀');
+      setEditName(cleanGuardianName || authGuardianInfo.name || '보호자');
       setEditPhone(authGuardianInfo.phone);
       setEditBirthDate(authGuardianInfo.birthDate);
       setEditCalendarType('SOLAR');
@@ -507,6 +549,26 @@ export const Settings: React.FC<SettingsProps> = ({
   const handleConfirmDisconnectSeniorFamily = () => {
     setIsDisconnectModalOpen(false);
     setIsSeniorFamilyConnected(false);
+    setAuthGuardianInfo({ name: '', phone: '', birthDate: '' });
+    updateSeniorProfile({ guardianName: '', guardianList: [] });
+
+    // 가입된 자녀 풀에서도 해당 pairCode 연동 해제
+    try {
+      const regUsers = getRegisteredUsers();
+      let hasChange = false;
+      const cleanPair = (senior.pairCode || seniorPairCode).replace(/\D/g, '');
+      const nextUsers = regUsers.map((u) => {
+        if (u.role === 'GUARDIAN' && u.pairCode && u.pairCode.replace(/\D/g, '') === cleanPair) {
+          hasChange = true;
+          return { ...u, pairCode: undefined };
+        }
+        return u;
+      });
+      if (hasChange) {
+        localStorage.setItem('dajeong_registered_users_v1', JSON.stringify(nextUsers));
+      }
+    } catch {}
+
     showToast('보호자와의 가족 연결이 해제되었습니다.');
   };
 
@@ -588,22 +650,16 @@ export const Settings: React.FC<SettingsProps> = ({
     }
 
     const cleanName = newSeniorName.trim();
-    const newSeniorItem: SeniorStatus = {
-      id: `senior-${Date.now()}`,
-      name: cleanName,
-      age: 72,
-      batteryLevel: 90,
-      isCharging: false,
-      lastActiveTime: '방금 전',
-      pairCode: newSeniorCode,
-      emergencyPhone: newSeniorPhone,
-      guardianName: authGuardianInfo.name,
-      phone: newSeniorPhone,
-    };
+    const cleanCode = newSeniorCode.replace(/\D/g, '');
 
-    addSenior(newSeniorItem);
+    const res = connectSeniorByPairCode(cleanCode, cleanName);
+    if (!res.success) {
+      showToast(res.message);
+      return;
+    }
+
     handleCloseAddSeniorModal();
-    showToast(`${formatSeniorDisplayName(cleanName)}이 성공적으로 등록되었습니다. 🧡`);
+    showToast(`${formatSeniorDisplayName(res.senior?.name || cleanName)}이 성공적으로 등록되었습니다. 🧡`);
   };
 
   // 목소리 캐릭터 미리듣기 (TTS / Audio)
@@ -749,6 +805,12 @@ export const Settings: React.FC<SettingsProps> = ({
   const handleLogout = () => {
     setIsLogoutModalOpen(false);
     showToast('안전하게 로그아웃되었습니다.');
+    try {
+      sessionStorage.removeItem('temp_signup_prefill');
+      sessionStorage.removeItem('temp_user_name');
+      localStorage.removeItem('kakao_name');
+      localStorage.removeItem('dajeong_auth_session');
+    } catch {}
     if (propOnLogout) {
       propOnLogout();
     } else {
@@ -772,26 +834,17 @@ export const Settings: React.FC<SettingsProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800">
-      {/* 0. 상단 헤더: settings-preview.html 기준 */}
-      <header className="sticky top-0 z-10 bg-white border-b border-slate-200">
-        <div className="relative h-16 flex items-center justify-center px-4">
-          {onGoBack && (
-            <button
-              type="button"
-              onClick={onGoBack}
-              className="absolute left-3 flex items-center gap-1 py-2 pr-2 text-[18px] text-slate-700 hover:text-slate-900 transition"
-            >
-              <ChevronLeft className="w-6 h-6" />
-              홈으로
-            </button>
-          )}
-          <h1 className="text-[22px] font-black text-slate-900">설정</h1>
-        </div>
-      </header>
+   <div className="h-full flex flex-col bg-slate-50 overflow-hidden relative text-slate-800">
+      {/* 0. 상단 GNB: 공통 TopGnb 통일화 (홈, 약, 병원과 동일한 규격) */}
+      <TopGnb
+        title="계정/설정"
+        showBack={Boolean(onGoBack)}
+        onBack={onGoBack}
+      />
 
-      {/* 본문 컨테이너 */}
-      <main className="px-5 pt-6 pb-28 space-y-8 max-w-[480px] mx-auto">
+      {/* 본문 독립 스크롤 컨테이너 */}
+      <main className="flex-1 overflow-y-auto no-scrollbar px-5 pt-6 pb-28 space-y-8 max-w-[480px] mx-auto w-full">
+
         {/* ============================================================== */}
         {/* 1. 프로필 정보 카드 */}
         {/* ============================================================== */}
@@ -835,10 +888,12 @@ export const Settings: React.FC<SettingsProps> = ({
                 <div className="flex-1">
                   <p className="text-[15px] text-slate-500">연결된 보호자</p>
                   <p className="text-[20px] font-black text-slate-900">
-                    {isSeniorFamilyConnected ? `${authGuardianInfo.name.replace(/\s*님$/, '') || '김자녀'} 님` : '연결된 보호자 없음'}
+                    {isSeniorFamilyConnected && authGuardianInfo.name
+                      ? `${authGuardianInfo.name.replace(/\s*님$/, '')} 님`
+                      : '연결된 보호자 없음'}
                   </p>
                 </div>
-                {isSeniorFamilyConnected ? (
+                {isSeniorFamilyConnected && authGuardianInfo.name ? (
                   <span className="flex items-center gap-1.5 text-[15px] font-bold text-emerald-600">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                     연결됨
@@ -851,11 +906,11 @@ export const Settings: React.FC<SettingsProps> = ({
                 )}
               </div>
               <p className="px-5 pb-4 text-[15px] text-slate-500 break-keep">
-                {isSeniorFamilyConnected
+                {isSeniorFamilyConnected && authGuardianInfo.name
                   ? '보호자가 복약 시간과 병원 일정을 함께 챙기고 있어요.'
                   : '보호자에게 초대 코드를 전달하여 가족을 연결해 보세요.'}
               </p>
-              {isSeniorFamilyConnected ? (
+              {isSeniorFamilyConnected && authGuardianInfo.name ? (
                 <Row
                   label="연결 해제"
                   muted
@@ -1124,31 +1179,40 @@ export const Settings: React.FC<SettingsProps> = ({
       {/* 8. 프로필 정보 수정 모달 */}
       {/* ============================================================== */}
       {isProfileModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b-2 border-slate-100 pb-4">
-              <h2 className="text-[20px] font-black text-slate-900">
-                {role === 'SENIOR' ? '어르신 정보 수정' : '보호자 정보 수정'}
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md p-5 sm:p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b-2 border-slate-100 pb-3">
+              <h2 className="text-[20px] font-black text-slate-900 flex items-center gap-2">
+                <span>✏️</span> 계정 정보 수정
               </h2>
               <button
                 onClick={() => setIsProfileModalOpen(false)}
                 className="p-1 rounded-xl text-slate-400 hover:text-slate-600 transition"
+                aria-label="닫기"
               >
                 <X className="w-6 h-6" />
               </button>
             </div>
 
+            {/* 다정이 로그인 방식 안내 박스 */}
+            <div className="p-3 sm:p-3.5 bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 rounded-2xl flex items-start gap-2.5">
+              <span className="text-base leading-none shrink-0 mt-0.5">🔑</span>
+              <p className="text-[13px] font-bold text-orange-950 leading-relaxed">
+                다정이 로그인 방식: 휴대폰 번호 + 생년월일로 자동 로그인 됩니다.
+              </p>
+            </div>
+
             <form onSubmit={handleSaveProfile} className="space-y-4">
               {/* 이름 입력 */}
               <div>
-                <label className="block text-[15px] font-bold text-slate-700 mb-1.5">이름</label>
+                <label className="block text-[15px] font-bold text-slate-700 mb-1.5">성함 (이름)</label>
                 <input
                   type="text"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
                   placeholder="성함을 입력해 주세요"
                   className={`w-full h-14 px-4 rounded-2xl border-2 text-[17px] font-bold transition focus:outline-none ${
-                    nameError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-emerald-500'
+                    nameError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-orange-500'
                   }`}
                 />
                 {nameError && <p className="mt-1 text-[13px] font-bold text-rose-500">{nameError}</p>}
@@ -1164,25 +1228,27 @@ export const Settings: React.FC<SettingsProps> = ({
                   placeholder="010-0000-0000"
                   maxLength={13}
                   className={`w-full h-14 px-4 rounded-2xl border-2 text-[17px] font-bold transition focus:outline-none ${
-                    phoneError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-emerald-500'
+                    phoneError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-orange-500'
                   }`}
                 />
                 {phoneError && <p className="mt-1 text-[13px] font-bold text-rose-500">{phoneError}</p>}
               </div>
 
-              {/* 생년월일 입력 및 양력/음력 토글 */}
+              {/* 생년월일 입력 및 양력/음력 토글 (모바일 짤림 방지: 라벨 우측 컴팩트 토글 배치 및 인풋 100% 폭) */}
               <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[15px] font-bold text-slate-700">생년월일</label>
+                <div className="flex items-center justify-between mb-1.5 gap-1.5">
+                  <label className="text-[14px] sm:text-[15px] font-bold text-slate-700">
+                    생년월일 <span className="text-slate-400 font-normal text-xs">(YYYY-MM-DD)</span>
+                  </label>
                   {role === 'SENIOR' && (
-                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                    <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 shrink-0">
                       <button
                         type="button"
                         onClick={() => setEditCalendarType('SOLAR')}
-                        className={`px-2.5 py-1 rounded-lg text-[13px] font-bold transition ${
+                        className={`px-3 py-1 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
                           editCalendarType === 'SOLAR'
-                            ? 'bg-white text-slate-900 shadow-sm font-black'
-                            : 'text-slate-500'
+                            ? 'bg-white text-orange-600 shadow-xs font-black'
+                            : 'text-slate-500 hover:text-slate-700'
                         }`}
                       >
                         양력
@@ -1190,10 +1256,10 @@ export const Settings: React.FC<SettingsProps> = ({
                       <button
                         type="button"
                         onClick={() => setEditCalendarType('LUNAR')}
-                        className={`px-2.5 py-1 rounded-lg text-[13px] font-bold transition ${
+                        className={`px-3 py-1 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
                           editCalendarType === 'LUNAR'
-                            ? 'bg-white text-slate-900 shadow-sm font-black'
-                            : 'text-slate-500'
+                            ? 'bg-white text-orange-600 shadow-xs font-black'
+                            : 'text-slate-500 hover:text-slate-700'
                         }`}
                       >
                         음력
@@ -1205,10 +1271,10 @@ export const Settings: React.FC<SettingsProps> = ({
                   type="text"
                   value={editBirthDate}
                   onChange={(e) => setEditBirthDate(formatBirthDate(e.target.value))}
-                  placeholder="YYYY-MM-DD (예: 1952-08-15)"
+                  placeholder="YYYY-MM-DD (예: 1954-01-01)"
                   maxLength={10}
                   className={`w-full h-14 px-4 rounded-2xl border-2 text-[17px] font-bold transition focus:outline-none ${
-                    birthDateError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-emerald-500'
+                    birthDateError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-orange-500'
                   }`}
                 />
                 {birthDateError && (
@@ -1229,11 +1295,11 @@ export const Settings: React.FC<SettingsProps> = ({
                   disabled={!isProfileFormValid}
                   className={`flex-1 h-14 rounded-2xl font-bold text-[17px] text-white transition ${
                     isProfileFormValid
-                      ? 'bg-emerald-500 hover:bg-emerald-600'
+                      ? 'bg-[#FF8A3D] hover:bg-[#ff7a24] shadow-md shadow-orange-500/20'
                       : 'bg-slate-300 cursor-not-allowed'
                   }`}
                 >
-                  저장하기
+                  수정 완료
                 </button>
               </div>
             </form>

@@ -7,6 +7,7 @@ import {
   findRegisteredUserByPhone,
   RegisteredUser,
 } from '../../store/dajeongStore';
+import { syncService } from '../../services/syncService';
 import { UserRole, CalendarType } from '../../types';
 import {
   ArrowLeft,
@@ -184,27 +185,23 @@ export const Signup: React.FC<SignupProps> = ({
       }
     }
   }, [initialName]);
-  const [birthDate, setBirthDate] = useState(() => {
+  // 로그인 미가입 모달 등에서 전달된 1회성 임시 입력값 (소진 후 즉시 세션스토리지에서 제거하여 재진입 시 잔여 방지)
+  const initialPrefill = (() => {
     try {
-      const prefill = sessionStorage.getItem('temp_signup_prefill');
-      if (prefill) {
-        const parsed = JSON.parse(prefill);
-        return parsed.birthDate || '';
+      if (typeof window !== 'undefined') {
+        const raw = sessionStorage.getItem('temp_signup_prefill');
+        if (raw) {
+          sessionStorage.removeItem('temp_signup_prefill');
+          return JSON.parse(raw);
+        }
       }
     } catch {}
-    return '';
-  }); // 자동 하이픈 (YYYY-MM-DD)
+    return null;
+  })();
+
+  const [birthDate, setBirthDate] = useState<string>(initialPrefill?.birthDate || '');
   const [calendarType, setCalendarType] = useState<CalendarType>('SOLAR'); // 'SOLAR'(양력) | 'LUNAR'(음력)
-  const [phone, setPhone] = useState(() => {
-    try {
-      const prefill = sessionStorage.getItem('temp_signup_prefill');
-      if (prefill) {
-        const parsed = JSON.parse(prefill);
-        return parsed.phone || '';
-      }
-    } catch {}
-    return '';
-  }); // 자동 하이픈 (010-XXXX-XXXX)
+  const [phone, setPhone] = useState<string>(initialPrefill?.phone || '');
 
   // 인라인 에러 상태 (생년월일 & 휴대폰 번호)
   const [birthDateError, setBirthDateError] = useState<string | null>(null);
@@ -417,9 +414,12 @@ export const Signup: React.FC<SignupProps> = ({
     if (selectedRole === 'SENIOR') {
       // [시니어 모드]: 1페이지에서 즉시 완료
       setRole('SENIOR');
+      const cleanP = phone.replace(/\D/g, '');
+      const cleanB = birthDate.replace(/\D/g, '');
+      const seniorId = cleanP && cleanB ? `${cleanP}_${cleanB}` : `senior_${Date.now()}`;
       const seniorAge = calculateKoreanAge(birthDate);
       const seniorObj = {
-        id: `senior_${Date.now()}`,
+        id: seniorId,
         name: name.trim(),
         age: seniorAge,
         batteryLevel: 80,
@@ -436,17 +436,21 @@ export const Signup: React.FC<SignupProps> = ({
       registerSeniorToPool(seniorObj);
 
       updateSeniorProfile({
+        id: seniorId,
         name: name.trim(),
         pairCode: seniorPairCode,
         birthDate: birthDate,
         calendarType: calendarType,
         phone: phone,
         age: seniorAge,
+        guardianName: '',
+        guardianList: [],
       });
       setSeniorsList([seniorObj]);
 
       try {
         const userInfo: RegisteredUser = {
+          id: seniorId,
           name: name.trim(),
           birthDate: birthDate,
           calendarType: calendarType,
@@ -456,6 +460,7 @@ export const Signup: React.FC<SignupProps> = ({
           createdAt: new Date().toISOString(),
         };
         saveRegisteredUser(userInfo);
+        syncService.syncAll().catch(() => {});
         localStorage.setItem('user_info', JSON.stringify(userInfo));
         localStorage.setItem(
           'dajeong_auth_session',
@@ -503,6 +508,7 @@ export const Signup: React.FC<SignupProps> = ({
           createdAt: new Date().toISOString(),
         };
         saveRegisteredUser(userInfo);
+        syncService.syncAll().catch(() => {});
         localStorage.setItem('user_info', JSON.stringify(userInfo));
         localStorage.setItem(
           'dajeong_auth_session',
@@ -523,11 +529,45 @@ export const Signup: React.FC<SignupProps> = ({
     }
   };
 
-  // 초대코드 복사 핸들러
-  const handleCopyCode = () => {
-    navigator.clipboard?.writeText(seniorPairCode);
-    setIsCopied(true);
-    setTimeout(() => setIsCopied(false), 2000);
+  // 초대코드 복사 핸들러 (클립보드 API 및 fallback textarea 지원으로 모바일/웹뷰 어디서나 완벽 동작)
+  const handleCopyCode = async () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(seniorPairCode);
+      } else {
+        const textArea = document.createElement('textarea');
+        textArea.value = seniorPairCode;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        textArea.style.top = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+      }
+      setIsCopied(true);
+      showToast('초대코드가 복사되었습니다! 자녀분에게 전달해 주세요. 🧡');
+      setTimeout(() => setIsCopied(false), 2000);
+    } catch (err) {
+      try {
+        const textArea = document.createElement('textarea');
+        textArea.value = seniorPairCode;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        textArea.style.top = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+        setIsCopied(true);
+        showToast('초대코드가 복사되었습니다! 자녀분에게 전달해 주세요. 🧡');
+        setTimeout(() => setIsCopied(false), 2000);
+      } catch (fallbackErr) {
+        console.error('초대코드 복사 실패:', fallbackErr);
+      }
+    }
   };
 
   // 자녀 전용: [부모님께 코드 요청] 클릭 시 클립보드 자동 복사 및 다정한 토스트 안내
@@ -565,13 +605,16 @@ export const Signup: React.FC<SignupProps> = ({
 
   // 가입 완료 팝업 "시작하기" 버튼 클릭 시 (사용자 데이터 최종 저장 후 홈 이동)
   const handleFinishModal = () => {
+    const cleanParentCode = parentInviteCode.replace(/\D/g, '');
+    const finalPairCode = selectedRole === 'SENIOR' ? seniorPairCode : (cleanParentCode || undefined);
+
     const userInfo: RegisteredUser = {
       name: name.trim(),
       birthDate: birthDate,
       calendarType: calendarType,
       phone: phone,
       role: selectedRole,
-      pairCode: selectedRole === 'SENIOR' ? seniorPairCode : parentInviteCode,
+      pairCode: finalPairCode,
       createdAt: new Date().toISOString(),
     };
 
@@ -588,12 +631,22 @@ export const Signup: React.FC<SignupProps> = ({
           birthDate,
           phone,
           calendarType,
+          pairCode: finalPairCode,
           loginAt: new Date().toISOString(),
         })
       );
       sessionStorage.removeItem('temp_user_name');
+      sessionStorage.removeItem('temp_signup_prefill');
       localStorage.removeItem('kakao_name');
     }
+
+    // 다음 신규 회원가입을 위해 입력 필드 클린 리셋
+    setName('');
+    setBirthDate('');
+    setPhone('');
+    setParentInviteCode('');
+    setSelectedRole('SENIOR');
+    setCalendarType('SOLAR');
 
     setShowCompleteModal(false);
     console.log('회원가입 완료 -> 홈 화면으로 이동', userInfo);
@@ -629,7 +682,7 @@ export const Signup: React.FC<SignupProps> = ({
 
       {/* 메인 콘텐츠 영역 (1페이지 원스톱 통합 화면) */}
       <div className="flex-1 p-5 space-y-6">
-        <form onSubmit={handleSubmit} className="space-y-6 animate-fade-in">
+        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-6 animate-fade-in">
           {/* 상단 타이틀 */}
           <div className="text-center pt-1">
             <h3 className="text-xl font-black text-slate-900 leading-tight">
@@ -733,6 +786,8 @@ export const Signup: React.FC<SignupProps> = ({
               </div>
               <input
                 type="text"
+                name="signup_user_name"
+                autoComplete="off"
                 placeholder={
                   selectedRole === 'SENIOR'
                     ? '부모님 성함 (예: 박길순)'
@@ -744,31 +799,18 @@ export const Signup: React.FC<SignupProps> = ({
               />
             </div>
 
-            {/* 2. 생년월일 (8자리) 필드 - 인라인 에러 및 양력/음력 1줄 구성 */}
+            {/* 2. 생년월일 (8자리) 필드 - 라벨 우측 양력/음력 토글 및 100% 가로폭 인풋 */}
             <div>
-              <label className="block text-xs font-black text-slate-800 mb-1.5">
-                생년월일 (8자리) <span className="text-orange-500">*</span>
-              </label>
-              <div className="flex items-stretch gap-2 h-12">
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={10}
-                  placeholder="예 : 1954-10-25"
-                  value={birthDate}
-                  onChange={(e) => handleBirthDateChange(e.target.value)}
-                  className={`flex-1 min-w-0 h-full px-4 rounded-2xl border-2 text-sm font-bold focus:outline-none bg-slate-50/50 transition font-sans placeholder:font-sans placeholder:text-sm placeholder:font-bold placeholder:text-slate-400 ${
-                    birthDateError
-                      ? 'border-rose-400 focus:border-rose-500'
-                      : 'border-slate-200 focus:border-orange-500'
-                  }`}
-                />
-                {/* 양력 / 음력 선택 세그먼트 버튼 (생년월일 입력창과 세로 크기 100% 동일) */}
-                <div className="flex items-center h-full bg-slate-100 p-1 rounded-2xl border border-slate-200 shrink-0">
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-black text-slate-800">
+                  생년월일 (8자리) <span className="text-orange-500">*</span>
+                </label>
+                {/* 양력 / 음력 선택 세그먼트 버튼 */}
+                <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 shrink-0">
                   <button
                     type="button"
                     onClick={() => setCalendarType('SOLAR')}
-                    className={`h-full px-3.5 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition active:scale-95 flex items-center justify-center whitespace-nowrap ${
                       calendarType === 'SOLAR'
                         ? 'bg-orange-500 text-white shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
@@ -779,7 +821,7 @@ export const Signup: React.FC<SignupProps> = ({
                   <button
                     type="button"
                     onClick={() => setCalendarType('LUNAR')}
-                    className={`h-full px-3.5 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition active:scale-95 flex items-center justify-center whitespace-nowrap ${
                       calendarType === 'LUNAR'
                         ? 'bg-orange-500 text-white shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
@@ -789,6 +831,21 @@ export const Signup: React.FC<SignupProps> = ({
                   </button>
                 </div>
               </div>
+              <input
+                type="tel"
+                name="signup_birth_date"
+                autoComplete="off"
+                inputMode="numeric"
+                maxLength={10}
+                placeholder="예 : 1954-10-25"
+                value={birthDate}
+                onChange={(e) => handleBirthDateChange(e.target.value)}
+                className={`w-full h-12 px-4 rounded-2xl border-2 text-sm font-bold focus:outline-none bg-slate-50/50 transition font-sans placeholder:font-sans placeholder:text-sm placeholder:font-bold placeholder:text-slate-400 ${
+                  birthDateError
+                    ? 'border-rose-400 focus:border-rose-500'
+                    : 'border-slate-200 focus:border-orange-500'
+                }`}
+              />
               {birthDateError && (
                 <p className="text-[11px] font-bold text-rose-500 mt-1.5 pl-1">
                   ⚠ {birthDateError}
@@ -803,6 +860,8 @@ export const Signup: React.FC<SignupProps> = ({
               </label>
               <input
                 type="tel"
+                name="signup_phone_number"
+                autoComplete="off"
                 inputMode="numeric"
                 maxLength={13}
                 placeholder="예 : 010-1234-5678"
@@ -876,23 +935,18 @@ export const Signup: React.FC<SignupProps> = ({
             {selectedRole === 'GUARDIAN' && (
               <div className="pt-3 border-t border-slate-100 space-y-2.5">
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
+                  <div className="mb-1.5">
                     <label className="block text-xs font-black text-slate-800">
                       부모님 6자리 초대코드
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => setParentInviteCode('')}
-                      className="text-[11px] font-bold text-slate-400 hover:text-slate-600 underline"
-                    >
-                      초대코드 없이 시작
-                    </button>
                   </div>
                   <input
                     type="tel"
+                    name="signup_parent_invite_code"
+                    autoComplete="off"
                     inputMode="numeric"
                     maxLength={6}
-                    placeholder="예 : 782914 (비워둘 시 홈에서 연동)"
+                    placeholder="782914"
                     value={parentInviteCode}
                     onChange={(e) =>
                       setParentInviteCode(e.target.value.replace(/\D/g, '').slice(0, 6))

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { MedicineItem, MedicineTimeSlot } from '../../types';
 import { useDajeongStore, isMedicineForSenior } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
+import { storageService } from '../../services/storageService';
 import { Check, ChevronRight, RotateCcw, AlertCircle } from 'lucide-react';
 import { TopGnb } from '../../components/common/TopGnb';
 
@@ -111,14 +112,19 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
   const effectiveSeniorId =
     (role === 'SENIOR'
       ? (senior?.id || targetSeniorId)
-      : (targetSeniorId || senior?.id)) || 'senior_01';
+      : (targetSeniorId || senior?.id)) || '';
 
-  // 현재 시니어의 약만 필터링 (activeSeniorId 및 targetSeniorId 동기화)
+  // 현재 시니어의 약만 필터링 (storageService SSOT 격리 로드 우선)
   const sourceMedicines = allMedicines && allMedicines.length > 0 ? allMedicines : medicines;
 
-  const seniorMedicines = sourceMedicines.filter((m) =>
-    isMedicineForSenior(m, effectiveSeniorId)
-  );
+  const seniorMedicines = useMemo(() => {
+    if (!effectiveSeniorId) return [];
+    const fromStorage = storageService.getMedications(effectiveSeniorId);
+    if (fromStorage && fromStorage.length > 0) {
+      return fromStorage;
+    }
+    return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
+  }, [sourceMedicines, effectiveSeniorId]);
 
   // 현재 시간대 슬롯의 약 목록 (시간이 먼저인 순으로 오름차순 정렬)
   const currentSlotMedicines = useMemo(() => {
@@ -130,8 +136,13 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
         if (timeA !== timeB) {
           return timeA - timeB; // 이른 시간 우선
         }
-        // 같은 시각일 경우 등록 순서(createdAt 또는 id) 유지
-        return (a.createdAt || a.id).localeCompare(b.createdAt || b.id);
+        // 같은 시각일 경우 최근 입력/등록된 약(createdAt/id 최신순)이 상위에 노출
+        const createdA = a.createdAt || '';
+        const createdB = b.createdAt || '';
+        if (createdA !== createdB) {
+          return createdB.localeCompare(createdA);
+        }
+        return (b.id || '').localeCompare(a.id || '');
       });
   }, [seniorMedicines, activeSlot]);
 
