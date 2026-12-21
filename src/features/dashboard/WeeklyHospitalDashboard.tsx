@@ -57,7 +57,6 @@ export const WeeklyHospitalDashboard: React.FC<WeeklyHospitalDashboardProps> = (
             {weekDays.map((day, idx) => {
               const hasSchedule = day.hasSchedule;
               const isToday = day.isToday;
-              const isPast = day.isPast;
               const isSunday = idx === 0;
               const isSaturday = idx === 6;
 

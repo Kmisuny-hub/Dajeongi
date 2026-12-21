@@ -728,7 +728,6 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                 {monthCalendarDays.map((cell, idx) => {
                   const isSelected = cell.dateStr === selectedDate;
                   const isToday = cell.isToday;
-                  const isPast = cell.dateStr < todayStr;
                   const isSunday = cell.dayOfWeek === 0;
                   const isSaturday = cell.dayOfWeek === 6;
 
