@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { useDajeongStore } from '../store/dajeongStore';
 import { sendSeniorBatteryStatus } from '../services/batteryService';
-import { storageService } from '../services/storageService';
+import { storageService, getEffectiveSeniorId } from '../services/storageService';
 
 export interface DevPageSwitcherProps {
   currentRole?: 'SENIOR' | 'GUARDIAN';
@@ -666,12 +666,34 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
             {/* 최초 복약 푸시 전송 버튼 */}
             <button
               type="button"
-              onClick={() =>
-                sendNativePush(
-                  '[복약 알림] 어머님 복용 알림 시간',
-                  '약 드실 시간이에요!'
-                )
-              }
+              onClick={() => {
+                const targetUserId = getEffectiveSeniorId(senior?.id);
+                const meds = storageService.getMedications(targetUserId);
+                const seniorName = senior?.name || '어르신';
+                let title = `[복약 알림] ${seniorName}님 복용 알림 시간`;
+                let body = '약 드실 시간이에요! 터치하여 확인해 주세요.';
+
+                if (meds && meds.length > 0) {
+                  const firstMed = meds.find((m) => !m.isTaken) || meds[0];
+                  const slotMap: Record<string, string> = {
+                    MORNING: '아침',
+                    LUNCH: '점심',
+                    DINNER: '저녁',
+                    BEDTIME: '취침전',
+                  };
+                  const slot = slotMap[firstMed.timeSlot] || '아침';
+                  const count = meds.filter((m) => m.timeSlot === firstMed.timeSlot).length;
+                  const medSummary = count > 1 ? `${firstMed.name} 외 ${count - 1}개` : firstMed.name;
+                  const hosp = firstMed.hospitalName ? `${firstMed.hospitalName} ` : '';
+                  title = `[복약 알림] ${seniorName}님 ${slot} 복용 알림 시간`;
+                  body = `${hosp}${medSummary} 드실 시간이에요! 터치하여 확인해 주세요.`;
+                }
+
+                sendNativePush(title, body, 'alarm');
+                if (onTriggerPushBanner) {
+                  onTriggerPushBanner(title, body);
+                }
+              }}
               className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-orange-400 font-bold text-xs border border-slate-800 transition cursor-pointer active:scale-98"
             >
               <Send className="w-3 h-3" />
@@ -681,12 +703,32 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
             {/* 1회 리알람 푸시 전송 버튼 */}
             <button
               type="button"
-              onClick={() =>
-                sendNativePush(
-                  '[1회 리알람] 어머님 복용 알림 시간',
-                  '약 드셨나 기다리고 있어요~'
-                )
-              }
+              onClick={() => {
+                const targetUserId = getEffectiveSeniorId(senior?.id);
+                const meds = storageService.getMedications(targetUserId);
+                const seniorName = senior?.name || '어르신';
+                let title = `[1회 리알람] ${seniorName}님 복용 알림 시간`;
+                let body = '약 드셨나 기다리고 있어요~ 터치하여 확인해 주세요.';
+
+                if (meds && meds.length > 0) {
+                  const firstMed = meds.find((m) => !m.isTaken) || meds[0];
+                  const slotMap: Record<string, string> = {
+                    MORNING: '아침',
+                    LUNCH: '점심',
+                    DINNER: '저녁',
+                    BEDTIME: '취침전',
+                  };
+                  const slot = slotMap[firstMed.timeSlot] || '아침';
+                  const hosp = firstMed.hospitalName ? `${firstMed.hospitalName} ` : '';
+                  title = `[1회 리알람] ${seniorName}님 ${slot} 복약 시간`;
+                  body = `${hosp}${firstMed.name} 약 드셨나 기다리고 있어요~`;
+                }
+
+                sendNativePush(title, body, 'alarm');
+                if (onTriggerPushBanner) {
+                  onTriggerPushBanner(title, body);
+                }
+              }}
               className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-xs border border-slate-800 transition cursor-pointer active:scale-98"
             >
               <Send className="w-3 h-3" />
