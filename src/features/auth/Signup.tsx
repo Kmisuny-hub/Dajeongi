@@ -523,11 +523,45 @@ export const Signup: React.FC<SignupProps> = ({
     }
   };
 
-  // 초대코드 복사 핸들러
-  const handleCopyCode = () => {
-    navigator.clipboard?.writeText(seniorPairCode);
-    setIsCopied(true);
-    setTimeout(() => setIsCopied(false), 2000);
+  // 초대코드 복사 핸들러 (클립보드 API 및 fallback textarea 지원으로 모바일/웹뷰 어디서나 완벽 동작)
+  const handleCopyCode = async () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(seniorPairCode);
+      } else {
+        const textArea = document.createElement('textarea');
+        textArea.value = seniorPairCode;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        textArea.style.top = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+      }
+      setIsCopied(true);
+      showToast('초대코드가 복사되었습니다! 자녀분에게 전달해 주세요. 🧡');
+      setTimeout(() => setIsCopied(false), 2000);
+    } catch (err) {
+      try {
+        const textArea = document.createElement('textarea');
+        textArea.value = seniorPairCode;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        textArea.style.top = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+        setIsCopied(true);
+        showToast('초대코드가 복사되었습니다! 자녀분에게 전달해 주세요. 🧡');
+        setTimeout(() => setIsCopied(false), 2000);
+      } catch (fallbackErr) {
+        console.error('초대코드 복사 실패:', fallbackErr);
+      }
+    }
   };
 
   // 자녀 전용: [부모님께 코드 요청] 클릭 시 클립보드 자동 복사 및 다정한 토스트 안내
@@ -876,23 +910,16 @@ export const Signup: React.FC<SignupProps> = ({
             {selectedRole === 'GUARDIAN' && (
               <div className="pt-3 border-t border-slate-100 space-y-2.5">
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
+                  <div className="mb-1.5">
                     <label className="block text-xs font-black text-slate-800">
                       부모님 6자리 초대코드
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => setParentInviteCode('')}
-                      className="text-[11px] font-bold text-slate-400 hover:text-slate-600 underline"
-                    >
-                      초대코드 없이 시작
-                    </button>
                   </div>
                   <input
                     type="tel"
                     inputMode="numeric"
                     maxLength={6}
-                    placeholder="예 : 782914 (비워둘 시 홈에서 연동)"
+                    placeholder="782914"
                     value={parentInviteCode}
                     onChange={(e) =>
                       setParentInviteCode(e.target.value.replace(/\D/g, '').slice(0, 6))
