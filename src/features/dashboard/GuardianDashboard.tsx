@@ -11,6 +11,7 @@ import { WeeklyHospitalDashboard } from './WeeklyHospitalDashboard';
 import { SafeReportCard } from '../../components/SafeReport';
 import { UserPlus, X, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react';
 import { subscribeSeniorBatteryStatus, SeniorBatteryStatus } from '../../services/batteryService';
+import { storageService } from '../../services/storageService';
 
 import { MedicineTimeSlot } from '../../types';
 
@@ -110,6 +111,10 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
   const effectiveSeniorId = mappedSenior?.id || senior?.id || activeSeniorId || targetSeniorId || 'senior_01';
   const sourceMedicines = allMedicines && allMedicines.length > 0 ? allMedicines : medicines;
   const guardianDisplayMedicines = useMemo(() => {
+    const fromStorage = storageService.getMedications(effectiveSeniorId);
+    if (fromStorage && fromStorage.length > 0) {
+      return fromStorage;
+    }
     return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
   }, [sourceMedicines, effectiveSeniorId]);
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { MedicineItem, MedicineTimeSlot } from '../../types';
 import { useDajeongStore, isMedicineForSenior } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
+import { storageService } from '../../services/storageService';
 import { Check, ChevronRight, RotateCcw, AlertCircle } from 'lucide-react';
 import { TopGnb } from '../../components/common/TopGnb';
 
@@ -113,12 +114,16 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
       ? (senior?.id || targetSeniorId)
       : (targetSeniorId || senior?.id)) || 'senior_01';
 
-  // 현재 시니어의 약만 필터링 (activeSeniorId 및 targetSeniorId 동기화)
+  // 현재 시니어의 약만 필터링 (storageService SSOT 격리 로드 우선)
   const sourceMedicines = allMedicines && allMedicines.length > 0 ? allMedicines : medicines;
 
-  const seniorMedicines = sourceMedicines.filter((m) =>
-    isMedicineForSenior(m, effectiveSeniorId)
-  );
+  const seniorMedicines = useMemo(() => {
+    const fromStorage = storageService.getMedications(effectiveSeniorId);
+    if (fromStorage && fromStorage.length > 0) {
+      return fromStorage;
+    }
+    return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
+  }, [sourceMedicines, effectiveSeniorId]);
 
   // 현재 시간대 슬롯의 약 목록 (시간이 먼저인 순으로 오름차순 정렬)
   const currentSlotMedicines = useMemo(() => {

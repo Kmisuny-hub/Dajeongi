@@ -1,6 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { X } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { storageService, getEffectiveSeniorId } from '../services/storageService';
+import { calendarService } from '../services/calendarService';
 
 export interface MedicationSubItem {
   id: string;
@@ -25,131 +27,6 @@ export interface MedicationItem {
   guideMessage?: string;
   subType?: string;
 }
-
-/**
- * [가상 아침 복약 3세트 데이터셋 (유지)]
- * - 1번째 약 (한국병원 내과 / 총 2개):
- *    - 1번째 약: 1. 소론도정 외 5개 (알약 봉지, 실물 사진 있음)
- *    - 2번째 약: 2. 시네츄라시럽 (시럽 포, 실물 사진 있음)
- * - 2번째 약 (서울정형외과 / 총 2개):
- *    - 1번째 약: 3. 관절염 치료제 외 2개 (알약, 사진 없음 -> 다정이 캐릭터)
- *    - 2번째 약: 4. 위장보호 겔 (시럽, 사진 없음 -> 다정이 캐릭터)
- * - 3번째 약 (김안과의원 / 총 1개):
- *    - 1번째 약: 5. 하이레인 점안액 (단독 안약, 사진 없음 -> 다정이 캐릭터)
- */
-export const mockMorningBoxes: MedicationBox[] = [
-  {
-    id: 'box-01',
-    boxNumber: 1,
-    hospitalName: '한국병원 내과',
-    items: [
-      {
-        id: 'med-01-1',
-        name: '1. 소론도정 외 5개',
-        subType: '알약',
-        imageUrl: '',
-        guideMessage: '※ 충분한 미온수와 함께 천천히 삼켜주세요.',
-      },
-      {
-        id: 'med-01-2',
-        name: '2. 시네츄라시럽',
-        subType: '시럽',
-        imageUrl: '',
-        guideMessage: '※ 충분한 미온수와 함께 천천히 삼켜주세요.',
-      },
-    ],
-  },
-  {
-    id: 'box-02',
-    boxNumber: 2,
-    hospitalName: '서울정형외과',
-    items: [
-      {
-        id: 'med-02-1',
-        name: '3. 관절염 치료제 외 2개',
-        subType: '알약',
-        imageUrl: '', // 사진 없음 -> 파란 모자의 다정이 캐릭터 표출
-        guideMessage: '※ 식후 30분에 미온수와 함께 복용해 주세요.',
-      },
-      {
-        id: 'med-02-2',
-        name: '4. 위장보호 겔 (시럽)',
-        subType: '시럽',
-        imageUrl: '', // 사진 없음 -> 파란 모자의 다정이 캐릭터 표출
-        guideMessage: '※ 짜서 드신 후 미온수를 한 모금 드세요.',
-      },
-    ],
-  },
-  {
-    id: 'box-03',
-    boxNumber: 3,
-    hospitalName: '김안과의원',
-    items: [
-      {
-        id: 'med-03-1',
-        name: '5. 하이레인 점안액',
-        subType: '안약',
-        imageUrl: '', // 사진 없음 -> 파란 모자의 다정이 캐릭터 표출
-        guideMessage: '※ 양쪽 눈에 1방울씩 천천히 점안해 주세요.',
-      },
-    ],
-  },
-];
-
-/**
- * [단일 복약 알람 데이터셋: 1번째 약에 1개만 등록된 알람]
- */
-export const mockSingleMedicineBox: MedicationBox[] = [
-  {
-    id: 'box-single-01',
-    boxNumber: 1,
-    hospitalName: '한국병원 내과',
-    items: [
-      {
-        id: 'med-single-01',
-        name: '1. 소론도정 외 5개',
-        subType: '알약',
-        imageUrl: '',
-        guideMessage: '※ 충분한 미온수와 함께 천천히 삼켜주세요.',
-      },
-    ],
-  },
-];
-
-export const mockMorningQueue: MedicationItem[] = [
-  {
-    id: 'med-01',
-    hospitalName: '한국병원 내과',
-    name: '1. 소론도정 외 5개',
-    imageUrl: '',
-    guideMessage: '※ 충분한 미온수와 함께 천천히 삼켜주세요.',
-    subType: '알약',
-  },
-  {
-    id: 'med-02',
-    hospitalName: '한국병원 내과',
-    name: '2. 시네츄라시럽',
-    imageUrl: '',
-    guideMessage: '※ 충분한 미온수와 함께 천천히 삼켜주세요.',
-    subType: '시럽',
-  },
-  {
-    id: 'med-03',
-    hospitalName: '서울정형외과',
-    name: '3. 관절염 치료제 외 2개',
-    imageUrl: '',
-    guideMessage: '※ 식후 30분에 미온수와 함께 복용해 주세요.',
-    subType: '알약',
-  },
-  {
-    id: 'med-04',
-    hospitalName: '김안과의원',
-    name: '5. 하이레인 점안액',
-    imageUrl: '',
-    guideMessage: '※ 양쪽 눈에 1방울씩 천천히 점안해 주세요.',
-    subType: '안약',
-  },
-];
 
 export interface MedicationAlarmModalProps {
   isOpen: boolean;
@@ -211,7 +88,95 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
     if (onModeChange) onModeChange(newMode);
   };
 
-  const resolvedBoxes = boxes || (activeMode === 'single' ? mockSingleMedicineBox : mockMorningBoxes);
+  // [중앙 스토리지 기반 동적 복약 큐 생성 (하드코딩 Mock 완전 제거)]
+  const storedMedicines = useMemo(() => {
+    if (!isOpen) return [];
+    return storageService.getMedications();
+  }, [isOpen]);
+
+  const dynamicBoxes = useMemo<MedicationBox[]>(() => {
+    if (!storedMedicines || storedMedicines.length === 0) return [];
+
+    const targetSlot =
+      timeSlot === '아침'
+        ? 'MORNING'
+        : timeSlot === '점심'
+        ? 'LUNCH'
+        : timeSlot === '저녁'
+        ? 'DINNER'
+        : 'BEDTIME';
+
+    let filtered = storedMedicines.filter((m) => m.timeSlot === targetSlot);
+    if (filtered.length === 0) {
+      filtered = storedMedicines.filter((m) => !m.isTaken);
+    }
+    if (filtered.length === 0) {
+      filtered = storedMedicines;
+    }
+
+    if (activeMode === 'single') {
+      const first = filtered[0];
+      if (!first) return [];
+      return [
+        {
+          id: `box-${first.id}`,
+          boxNumber: 1,
+          hospitalName: first.hospitalName || '처방 병원',
+          items: [
+            {
+              id: first.id,
+              name: first.name,
+              subType:
+                first.pills && first.pills.length > 0
+                  ? first.pills[0].includes('시럽')
+                    ? '시럽'
+                    : '알약'
+                  : '알약',
+              imageUrl: first.imageUrl || '',
+              guideMessage: first.precautions || '※ 충분한 미온수와 함께 천천히 복용하세요.',
+            },
+          ],
+        },
+      ];
+    }
+
+    // 병원별로 그룹핑
+    const hospMap = new Map<string, typeof filtered>();
+    filtered.forEach((item) => {
+      const hName = item.hospitalName || '처방 병원';
+      if (!hospMap.has(hName)) {
+        hospMap.set(hName, []);
+      }
+      hospMap.get(hName)!.push(item);
+    });
+
+    const result: MedicationBox[] = [];
+    let boxNum = 1;
+    hospMap.forEach((meds, hName) => {
+      result.push({
+        id: `box-group-${boxNum}`,
+        boxNumber: boxNum,
+        hospitalName: hName,
+        items: meds.map((m, idx) => ({
+          id: m.id,
+          name: `${idx + 1}. ${m.name}`,
+          subType:
+            m.pills && m.pills.length > 0
+              ? m.pills[0].includes('시럽')
+                ? '시럽'
+                : '알약'
+              : '알약',
+          imageUrl: m.imageUrl || '',
+          guideMessage: m.precautions || '※ 충분한 미온수와 함께 천천히 삼켜주세요.',
+        })),
+      });
+      boxNum++;
+    });
+
+    return result;
+  }, [storedMedicines, timeSlot, activeMode]);
+
+  const resolvedBoxes = boxes || dynamicBoxes;
 
   const [internalStep, setInternalStep] = useState<0 | 1 | 2>(0);
   const [currentBoxIndex, setCurrentBoxIndex] = useState<number>(0);
@@ -287,8 +252,18 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
 
   // "이 약 먹었어요" / "아침 약 모두 먹었어요" 클릭 핸들러
   const handleNextMedicine = () => {
-    // 단일 데이터 흐름 연결: 복약 체크 즉시 스토어와 동기화 (신호등, 안심리포트, 복약 이력 실시간 반영)
+    // 단일 데이터 흐름 연결: 복약 체크 즉시 중앙 스토리지 및 캘린더와 동기화
     try {
+      const targetMedId = currentMed?.id;
+      const targetUserId = getEffectiveSeniorId();
+      const todayStr = new Date().toISOString().split('T')[0];
+
+      if (targetMedId) {
+        storageService.recordMedicationTaken(targetMedId, true, undefined, targetUserId);
+        calendarService.markMedicationTakenInCalendar(targetUserId, todayStr, targetMedId, true);
+      }
+
+      // 레거시 스토어 동기화 백업
       const raw = localStorage.getItem('dajeong_medicines_v9');
       if (raw) {
         const meds = JSON.parse(raw);
@@ -297,7 +272,7 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
         const dateStr = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
         let updated = false;
         for (const m of meds) {
-          if (m.timeSlot === 'MORNING' && !m.isTaken) {
+          if (m.id === targetMedId || (m.timeSlot === 'MORNING' && !m.isTaken)) {
             m.isTaken = true;
             m.takenAt = timeStr;
             m.history = [{ date: dateStr, time: timeStr, isTaken: true }, ...(m.history || [])];
@@ -345,6 +320,35 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
     stopAudio();
     onClose();
   };
+
+  // 등록된 약이 0개일 때 빈 상태 (Empty State) 모달 노출
+  if (isOpen && (!resolvedBoxes || resolvedBoxes.length === 0)) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-xs animate-fade-in">
+        <div className="w-full max-w-md bg-white border-2 border-slate-300 rounded-3xl p-8 text-center space-y-5 shadow-2xl">
+          <div className="w-20 h-20 rounded-full bg-amber-50 border-2 border-amber-200 mx-auto flex items-center justify-center text-4xl shadow-inner select-none">
+            💊
+          </div>
+          <div className="space-y-2">
+            <h3 className="text-2xl font-black text-slate-800 tracking-tight">
+              등록된 약이 없어요
+            </h3>
+            <p className="text-slate-500 font-bold text-base leading-relaxed">
+              오늘 복용할 약 일정이 없습니다.<br />
+              홈 화면에서 새 약을 등록해 보세요!
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleDismiss}
+            className="w-full py-4 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white font-black text-lg transition active:scale-98 shadow-md cursor-pointer"
+          >
+            닫기
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!isOpen || !activeBox || !currentMed) return null;
 
