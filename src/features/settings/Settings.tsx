@@ -1561,7 +1561,7 @@ export const Settings: React.FC<SettingsProps> = ({
       {/* 14. 하단 플로팅 토스트 메시지 알림 바 */}
       {/* ============================================================== */}
       {toastMessage && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-5 py-3.5 bg-slate-900/95 text-white text-[15px] font-bold rounded-2xl shadow-xl backdrop-blur-xs flex items-center gap-2 max-w-[90vw] animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-[380px] px-5 py-3.5 bg-slate-900/95 text-white text-[15px] font-bold rounded-2xl shadow-xl backdrop-blur-xs flex items-center justify-center text-center gap-2 animate-in fade-in slide-in-from-bottom-4 duration-200">
           <span>{toastMessage}</span>
         </div>
       )}
