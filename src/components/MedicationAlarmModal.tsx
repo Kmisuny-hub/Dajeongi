@@ -373,25 +373,6 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
 
   if (!isOpen || !activeBox || !currentMed) return null;
 
-  // ① 리알림 단계별 상단 텍스트 가이드라인
-  const displayName = userName
-    ? userName.endsWith('님')
-      ? userName
-      : `${userName}님`
-    : '어르신';
-
-  const getStepMessage = () => {
-    switch (currentStep) {
-      case 0:
-        return '약 드실 시간이에요!';
-      case 1:
-        return '혹시 약 안드셨나요?';
-      case 2:
-      default:
-        return '혹시 아직 약 안드셨나요?';
-    }
-  };
-
   const hasPhoto = Boolean(currentMed.imageUrl) && !imageError[currentMed.id];
 
   // 다음 안내 서브 가이드 문구 계산
