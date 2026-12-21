@@ -42,10 +42,18 @@ export interface MedicationAlarmModalProps {
   onModeChange?: (mode: 'queue' | 'single') => void;
 }
 
-const AUDIO_MAP: Record<0 | 1 | 2, string> = {
-  0: '/static/audio/alert_standard.mp3',
-  1: '/static/audio/alert_waiting.mp3',
-  2: '/static/audio/alert_final.mp3',
+const getAlarmAudioSrc = (step: 0 | 1 | 2 = 0): string => {
+  let voice = 'granddaughter';
+  try {
+    const saved = localStorage.getItem('dajeong_voice_type') || localStorage.getItem('dajeong_voice_character');
+    if (saved) {
+      const lower = saved.toLowerCase();
+      if (lower.includes('granddaughter') || lower.includes('dajeong')) voice = 'granddaughter';
+      else if (lower.includes('grandson')) voice = 'grandson';
+      else if (lower.includes('default')) voice = 'default_voice';
+    }
+  } catch {}
+  return `/static/audio/${voice}_${step}.mp3`;
 };
 
 const CHARACTER_IMAGE_URL = '/static/images/dajeongi_character.png';
@@ -242,7 +250,7 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
       return;
     }
 
-    const audioSrc = AUDIO_MAP[currentStep];
+    const audioSrc = getAlarmAudioSrc(currentStep);
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;

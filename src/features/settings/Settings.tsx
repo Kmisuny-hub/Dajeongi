@@ -14,7 +14,7 @@ import {
   UserX,
 } from 'lucide-react';
 
-export type VoiceCharacter = 'GRANDDAUGHTER' | 'GRANDSON' | 'DEFAULT';
+export type VoiceCharacter = 'granddaughter' | 'grandson' | 'default_voice';
 
 export interface VoiceCharacterOption {
   id: VoiceCharacter;
@@ -30,37 +30,37 @@ export interface VoiceCharacterOption {
 
 export const VOICE_OPTIONS: VoiceCharacterOption[] = [
   {
-    id: 'GRANDDAUGHTER',
+    id: 'granddaughter',
     name: '다정한 손녀 목소리',
     sub: '애교 있고 또박또박 챙겨줘요',
     emoji: '👧',
     badge: '다정함',
     pitch: 1.3,
     rate: 1.05,
-    speechText: '할머니, 할아버지! 오늘 약 잊지 말고 꼭 챙겨 드세요~ 사랑해요!',
-    audioSrc: '/audio/granddaughter.mp3',
+    speechText: '약 드실 시간이에요!',
+    audioSrc: '/static/audio/granddaughter_0.mp3',
   },
   {
-    id: 'GRANDSON',
+    id: 'grandson',
     name: '씩씩한 손자 목소리',
     sub: '밝고 힘차게 알려줘요',
     emoji: '👦',
     badge: '활기참',
     pitch: 1.2,
     rate: 1.0,
-    speechText: '할아버지! 오늘 씩씩하게 약 드실 시간이에요! 제가 응원할게요!',
-    audioSrc: '/audio/grandson.mp3',
+    speechText: '약 드실 시간이에요!',
+    audioSrc: '/static/audio/grandson_0.mp3',
   },
   {
-    id: 'DEFAULT',
+    id: 'default_voice',
     name: '기본 목소리',
     sub: '편안하고 또렷한 안내 음성',
     emoji: '👩',
     badge: '표준',
     pitch: 1.0,
     rate: 0.9,
-    speechText: '안녕하세요. 다정이 복약 시간입니다. 처방받으신 약을 복용해 주세요.',
-    audioSrc: '/audio/default_voice.mp3',
+    speechText: '약 드실 시간이에요!',
+    audioSrc: '/static/audio/default_voice_0.mp3',
   },
 ];
 
@@ -289,9 +289,14 @@ export const Settings: React.FC<SettingsProps> = ({
   });
 
   const [voiceType, setVoiceType] = useState<VoiceCharacter>(() => {
-    const saved = (localStorage.getItem('dajeong_voice_type') || localStorage.getItem('dajeong_voice_character')) as VoiceCharacter;
-    if (saved && VOICE_OPTIONS.some((opt) => opt.id === saved)) return saved;
-    return 'GRANDDAUGHTER';
+    const saved = localStorage.getItem('dajeong_voice_type') || localStorage.getItem('dajeong_voice_character');
+    if (saved) {
+      const lower = saved.toLowerCase();
+      if (lower.includes('granddaughter') || lower.includes('dajeong')) return 'granddaughter';
+      if (lower.includes('grandson')) return 'grandson';
+      if (lower.includes('default')) return 'default_voice';
+    }
+    return 'granddaughter';
   });
   const [isPlayingVoice, setIsPlayingVoice] = useState<boolean>(false);
 
@@ -1063,6 +1068,9 @@ export const Settings: React.FC<SettingsProps> = ({
                   setVoiceType(v.id);
                   localStorage.setItem('dajeong_voice_type', v.id);
                   localStorage.setItem('dajeong_voice_character', v.id);
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new Event('dajeongi_store_update'));
+                  }
                   showToast(`${v.name}로 설정되었습니다. 👧`);
                 }}
                 className="w-full min-h-[72px] flex items-center gap-4 px-5 py-4 text-left border-t-2 border-slate-100 first:border-t-0 active:bg-slate-50 transition"
