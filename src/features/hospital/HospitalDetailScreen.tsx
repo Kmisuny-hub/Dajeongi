@@ -432,16 +432,23 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          clinicAppts = parsed.map((a) => ({
-            id: a.id,
-            seniorId: effectiveSeniorId,
-            hospitalName: a.hospitalName || a.hospital_name || '병원',
-            department: a.departmentName || a.department || '일반진료',
-            date: normalizeDateStr(a.date),
-            time: a.time || '',
-            memo: a.memo || a.title || '진료 및 검사',
-            registeredBy: 'SENIOR' as const,
-          }));
+          clinicAppts = parsed.map((a) => {
+            const memoStr = Array.isArray(a.memo)
+              ? a.memo.join(' ')
+              : (a.memo || a.title || '진료 및 검사');
+            return {
+              id: a.id,
+              seniorId: effectiveSeniorId,
+              hospitalName: a.hospitalName || a.hospital_name || '병원',
+              department: a.departmentName || a.department || '일반진료',
+              date: normalizeDateStr(a.date),
+              time: a.time || '',
+              dDay: 0,
+              fastingRequired: false,
+              memo: memoStr,
+              registeredBy: 'SENIOR' as const,
+            };
+          });
         }
       }
     } catch {}
