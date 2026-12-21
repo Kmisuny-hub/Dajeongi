@@ -410,9 +410,16 @@ export const App: React.FC = () => {
     };
   }, [currentScreen, senior?.id, senior?.name, userName]);
 
-  // 10초(정시) -> 20초(1차 리알람) -> 30초(2차 리알람) 시뮬레이터 가상 스케줄링
-  const handleTriggerAlarm = (timers: { first: number; second: number; third: number }) => {
+  // 10초(정시) -> 20초(1차 리알람) -> 30초(2차 리알람) 시뮬레이터 가상 스케줄링 (현재 시간 기준 다음 알람 자동 연동)
+  const handleTriggerAlarm = (
+    timers: { first: number; second: number; third: number },
+    targetSlot?: string
+  ) => {
     clearAllTimers();
+    const targetUserId = getEffectiveSeniorId(senior?.id);
+    const resolvedSlot =
+      targetSlot || storageService.getNextScheduledMedication(targetUserId).slot;
+    setAlarmTimeSlot(resolvedSlot);
     setAlarmStep(0);
     const t1 = window.setTimeout(() => {
       setIsAlarmOpen(true);
@@ -658,6 +665,9 @@ export const App: React.FC = () => {
         onTriggerPushBanner={handleTriggerPushBanner}
         alarmMode={alarmMode}
         onOpenAlarmModal={(mode) => {
+          const targetUserId = getEffectiveSeniorId(senior?.id);
+          const nextAlarm = storageService.getNextScheduledMedication(targetUserId);
+          setAlarmTimeSlot(nextAlarm.slot);
           setAlarmMode(mode);
           setAlarmStep(0);
           setIsAlarmOpen(true);

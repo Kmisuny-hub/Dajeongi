@@ -103,7 +103,16 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
   // [중앙 스토리지 기반 동적 복약 큐 생성 (하드코딩 Mock 완전 제거)]
   const storedMedicines = useMemo(() => {
     if (!isOpen) return [];
-    return storageService.getMedications();
+    const fromStorage = storageService.getMedications();
+    if (fromStorage && fromStorage.length > 0) return fromStorage;
+    try {
+      const raw = localStorage.getItem('dajeong_medicines_v9');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return [];
   }, [isOpen, modalUpdateCount]);
 
   const dynamicBoxes = useMemo<MedicationBox[]>(() => {

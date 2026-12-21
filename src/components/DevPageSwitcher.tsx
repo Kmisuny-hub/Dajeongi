@@ -14,7 +14,7 @@ export interface DevPageSwitcherProps {
   currentView?: string;
   onNavigate: (view: string) => void;
   onToggleRole?: () => void;
-  onTriggerAlarmWithTimer: (timers: { first: number; second: number; third: number }) => void;
+  onTriggerAlarmWithTimer: (timers: { first: number; second: number; third: number }, targetSlot?: string) => void;
   onClearAllTimers: () => void;
   isAlarmOpen?: boolean;
   onTriggerPushBanner?: (title?: string, body?: string) => void;
@@ -154,18 +154,34 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
     };
   }, [isOpen]);
 
-  // 복약 알림 가상 시뮬레이터 토글
+  // 복약 알림 가상 시뮬레이터 토글 (로그인된 사람의 정보에서 현재 시각 기준 다음 발생할 알람 자동 연동)
   const handleToggleSimulation = () => {
     if (isSimulating) {
       setIsSimulating(false);
       onClearAllTimers();
     } else {
       setIsSimulating(true);
-      onTriggerAlarmWithTimer({
-        first: 10000,
-        second: 20000,
-        third: 30000,
-      });
+      const targetUserId = getEffectiveSeniorId(senior?.id);
+      const nextAlarm = storageService.getNextScheduledMedication(targetUserId);
+
+      // 인앱 푸시 배너도 다음 발생할 알람 정보에 맞춰 연동
+      if (onTriggerPushBanner && nextAlarm.med) {
+        const seniorName = senior?.name || '어르신';
+        const hosp = nextAlarm.med.hospitalName ? `${nextAlarm.med.hospitalName} ` : '';
+        onTriggerPushBanner(
+          `[복약 알림] ${seniorName}님 ${nextAlarm.slot} 복용 알림 시간`,
+          `${hosp}${nextAlarm.med.name} 드실 시간이에요! 터치하여 확인해 주세요.`
+        );
+      }
+
+      onTriggerAlarmWithTimer(
+        {
+          first: 10000,
+          second: 20000,
+          third: 30000,
+        },
+        nextAlarm.slot
+      );
     }
   };
 
