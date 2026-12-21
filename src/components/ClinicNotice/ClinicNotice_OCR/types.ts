@@ -15,8 +15,9 @@ export interface WordPair {
 export interface RawAppointment {
   date_raw: string | null;            // 예: "11/9(토)", "2024.11.09"
   relative_raw: string | null;        // 예: "3개월 후"
-  arrival_time_raw: string | null;    // 예: "10:30"
+  arrival_time_raw: string | null;    // 예: "10:30", "오후 4:00"
   exam_time_raw: string | null;       // 예: "10:50"
+  meridiem_on_paper?: '오전' | '오후' | 'AM' | 'PM' | null; // 종이에 적힌 표시 ("오전" | "오후" | "AM" | "PM" | null)
   title_original: string | null;      // 예: "CT: Abdomen (Contrast)"
   word_pairs: WordPair[];
   source_text: string | null;
@@ -55,7 +56,9 @@ export interface GeminiResponseB {
     relative_raw: string | null;
     arrival_time_raw: string | null;
     exam_time_raw: string | null;
+    meridiem_on_paper?: '오전' | '오후' | 'AM' | 'PM' | null;
     word_pairs: WordPair[];
+    source_text?: string | null;
   }[];
 }
 

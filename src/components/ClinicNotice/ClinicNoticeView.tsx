@@ -19,7 +19,6 @@ import {
   ChevronRight,
   X,
   Check,
-  Sparkles,
 } from 'lucide-react';
 
 export interface ClinicNoticeViewProps {
@@ -49,6 +48,7 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
   const [noticeFile, setNoticeFile] = useState<File | null>(null);
   const [noticePreview, setNoticePreview] = useState<string | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState<boolean>(false);
+  const [showGuideModal, setShowGuideModal] = useState<boolean>(false);
 
   // 파일 인풋 refs
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -64,6 +64,8 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
         const item = JSON.parse(raw);
         if (item && item.date) {
           setExtractedData({
+            isEditMode: true,
+            editScheduleId: item.id,
             hospitalName: item.hospitalName || '',
             departmentName: item.department || '',
             visitDate: '',
@@ -186,7 +188,7 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
       <input
         type="file"
         ref={galleryInputRef}
-        accept="image/*"
+        accept="image/png,image/jpeg,image/jpg,image/webp,image/heic,image/heif,image/*"
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) handleFileChosen(file);
@@ -255,11 +257,11 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
       )}
 
       {/* ───────────────────────────────────────────────────────────── */}
-      {/* 1-1. 찍기 전 사진 등록 안내 화면 (화면 예시 1번 & 약 등록과 100% 동일) */}
+      {/* 1-1. 찍기 전 사진 등록 화면 (헤더: 이전으로 / 사진 등록 ⓘ)   */}
       {/* ───────────────────────────────────────────────────────────── */}
       {step === 'photo_guide' && (
         <div className="relative flex flex-col min-h-full pb-16 animate-fade-in max-w-lg mx-auto">
-          {/* 상단 헤더: ← 이전으로 | 사진 등록 안내 */}
+          {/* 상단 헤더: ← 이전으로 | 사진 등록 ⓘ */}
           <div className="sticky top-0 z-20 bg-slate-50/95 backdrop-blur-xs px-4 sm:px-5 py-3 border-b border-slate-200 flex items-center justify-between">
             <button
               type="button"
@@ -269,88 +271,84 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
               <ArrowLeft className="w-5 h-5 stroke-[2.5]" />
               <span className="text-base font-black">이전으로</span>
             </button>
-            <h1 className="text-lg sm:text-xl font-black text-slate-900 flex-1 text-center pr-14">
-              사진 등록 안내
-            </h1>
+
+            <div className="flex items-center justify-center gap-1.5 flex-1 pr-14">
+              <h1 className="text-lg sm:text-xl font-black text-slate-900">
+                사진 등록
+              </h1>
+              <button
+                type="button"
+                onClick={() => setShowGuideModal(true)}
+                className="w-5 h-5 sm:w-6 sm:h-6 rounded-full border-2 border-emerald-500 text-emerald-600 flex items-center justify-center text-xs font-black hover:bg-emerald-50 active:scale-90 transition cursor-pointer"
+                title="사진 등록 가이드"
+                aria-label="사진 등록 가이드 보기"
+              >
+                i
+              </button>
+            </div>
           </div>
 
           <div className="p-4 sm:p-5 space-y-4">
-            {/* 1. 촬영 가이드 카드 */}
-            <section className="bg-white border-2 border-slate-200 rounded-3xl p-5 shadow-xs space-y-4">
-              <div>
-                <h2 className="text-[21px] sm:text-[22px] font-black text-slate-900 tracking-tight leading-snug">
-                  아래 예시처럼 등록해주세요!
-                </h2>
-                <p className="text-[17px] sm:text-[18px] font-bold text-slate-800 mt-1 leading-snug">
-                  진료 후 받은 안내문을 등록해 주세요
-                </p>
-                <p className="text-[17px] sm:text-[18px] font-bold text-emerald-600 mt-0.5 leading-snug">
-                  안내문 1장이면 충분해요😉
-                </p>
-              </div>
-
-              <div className="space-y-3.5 pt-1">
-                {/* ① 밝은 곳에서 */}
-                <div className="space-y-0.5">
-                  <h3 className="text-[18px] sm:text-[19px] font-black text-slate-900 leading-snug">
-                    ① 밝은 곳에서
-                  </h3>
-                  <p className="text-[16px] font-semibold text-slate-600 pl-4 leading-snug">
-                    어두우면 잘 안보여요
-                  </p>
-                </div>
-
-                {/* ② 전체가 보이도록 */}
-                <div className="space-y-0.5">
-                  <h3 className="text-[18px] sm:text-[19px] font-black text-slate-900 leading-snug">
-                    ② 전체가 보이도록
-                  </h3>
-                  <p className="text-[16px] font-semibold text-slate-600 pl-4 leading-snug">
-                    병원 이름, 예약 날짜, 시간이<br />
-                    모두 보여야 해요
-                  </p>
-                </div>
-
-                {/* ③ 바르게 펴놓고 촬영해주세요 */}
-                <div className="space-y-0.5">
-                  <h3 className="text-[18px] sm:text-[19px] font-black text-slate-900 leading-snug">
-                    ③ 바르게 펴놓고 촬영해주세요
-                  </h3>
-                  <p className="text-[16px] font-semibold text-slate-600 pl-4 leading-snug">
-                    빛 반사나 구김이 심하면 잘 안보여요
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            {/* 2. 병원 안내문 사진 등록 카드 */}
+            {/* 병원 안내문 사진 예시 샘플 및 촬영/가져오기 버튼 카드 */}
             <section className="bg-white border-2 border-slate-200 rounded-3xl p-4 sm:p-5 shadow-xs space-y-4">
-              <div className="flex items-center gap-2">
-                <span className="w-7 h-7 rounded-full bg-amber-100 text-amber-800 font-black text-[15px] flex items-center justify-center">
-                  1
-                </span>
-                <h3 className="text-[19px] sm:text-[20px] font-black text-slate-900 tracking-tight">
-                  병원 안내문 사진
-                </h3>
-              </div>
+              {/* 예시 사진 제목 (숫자 없이 '진료 후 안내문') */}
+              <h3 className="text-[19px] sm:text-[20px] font-black text-slate-900 tracking-tight">
+                진료 후 안내문
+              </h3>
 
-              {/* 안내문 예시 사진 */}
-              <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-950 aspect-[4/3] flex items-center justify-center shadow-inner select-none">
+              {/* 안내문 예시 사진 (검정 베젤 + 중앙 흰색 볼드 '예 시' 오버레이) */}
+              <div className="relative rounded-2xl overflow-hidden border-2 border-slate-900 bg-slate-950 aspect-[4/3] flex items-center justify-center shadow-lg select-none">
                 <img
                   src="/images/guide/hospital_guide.jpg"
                   alt="안내문 예시"
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-contain opacity-70"
                 />
-                <div className="absolute inset-3 border-2 border-white/40 rounded-xl pointer-events-none" />
-                <div className="absolute top-3 left-3 bg-black/50 text-white text-[13px] font-bold px-3 py-1 rounded-full backdrop-blur-xs flex items-center gap-1.5 shadow-xs">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse" />
-                  <span>안내문 예시</span>
+                <div className="absolute inset-2 border border-white/20 rounded-xl pointer-events-none" />
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <span
+                    className="text-[63px] sm:text-[78px] font-extrabold text-white tracking-normal select-none"
+                    style={{
+                      fontFamily: "'NanumSquare', 'Pretendard', sans-serif",
+                      fontWeight: 800,
+                      textShadow: '0 2px 10px rgba(0, 0, 0, 0.8)',
+                    }}
+                  >
+                    예 시
+                  </span>
                 </div>
               </div>
 
-              {/* 사진 업로드 버튼 / 프리뷰 */}
-              <div className="space-y-2.5 pt-1">
-                {noticePreview ? (
+              {/* 촬영하기 / 사진 가져오기 2개 버튼 (원클릭 즉시 실행) */}
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                {/* 1. 📷 촬영하기 버튼 (즉시 카메라 실행) */}
+                <button
+                  type="button"
+                  onClick={() => cameraInputRef.current?.click()}
+                  className="min-h-[58px] rounded-2xl border-2 border-[#86EFAC] bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#14532D] font-black text-[17px] sm:text-[18px] flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] transition cursor-pointer"
+                >
+                  <Camera className="w-5 h-5 text-[#16A34A] stroke-[2.4]" />
+                  <span>촬영하기</span>
+                </button>
+
+                {/* 2. 🖼️ 사진 가져오기 버튼 (즉시 앨범 실행) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (galleryInputRef.current) {
+                      galleryInputRef.current.value = '';
+                      galleryInputRef.current.click();
+                    }
+                  }}
+                  className="min-h-[58px] rounded-2xl border-2 border-[#93C5FD] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1E40AF] font-black text-[17px] sm:text-[18px] flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] transition cursor-pointer"
+                >
+                  <Images className="w-5 h-5 text-[#2563EB] stroke-[2.4]" />
+                  <span>사진 가져오기</span>
+                </button>
+              </div>
+
+              {/* 등록된 사진 미리보기 영역 (사진 선택 완료 시 표출) */}
+              {noticePreview && (
+                <div className="pt-2 space-y-3">
                   <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-950 flex items-center justify-center aspect-[16/9] shadow-inner">
                     <img
                       src={noticePreview}
@@ -360,11 +358,11 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
                     <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setDropdownOpen(true)}
+                        onClick={() => cameraInputRef.current?.click()}
                         className="bg-black/60 hover:bg-black/80 text-white text-[13px] font-bold px-2.5 py-1.5 rounded-xl backdrop-blur-xs transition active:scale-95 flex items-center gap-1 cursor-pointer"
                       >
                         <Camera className="w-3.5 h-3.5" />
-                        <span>다시 선택</span>
+                        <span>다시 촬영</span>
                       </button>
                       <button
                         type="button"
@@ -383,52 +381,102 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
                       <span>등록 완료</span>
                     </div>
                   </div>
-                ) : (
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setDropdownOpen(true)}
-                      className="w-full border-2 border-dashed border-amber-300 hover:border-amber-400 bg-amber-50/50 hover:bg-amber-100/50 rounded-2xl py-6 sm:py-7 px-4 flex flex-col items-center justify-center gap-2.5 transition active:scale-98 cursor-pointer"
-                    >
-                      <div className="flex items-center justify-center gap-3">
-                        <div className="w-12 h-12 rounded-2xl bg-white shadow-2xs border border-amber-200 flex items-center justify-center text-amber-700">
-                          <Camera className="w-6 h-6 stroke-[2.2]" />
-                        </div>
-                        <div className="w-12 h-12 rounded-2xl bg-white shadow-2xs border border-amber-200 flex items-center justify-center text-amber-700">
-                          <Images className="w-6 h-6 stroke-[2.2]" />
-                        </div>
-                      </div>
-                      <span className="text-[17px] sm:text-[18px] font-black text-amber-950 tracking-tight">
-                        촬영하기 또는 사진 가져오기
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* 스크롤 맨 하단 등록 진행 / 안내 버튼 */}
-            <div className="pt-2 pb-8">
-              {noticePreview ? (
-                <button
-                  type="button"
-                  onClick={handleStartAnalysis}
-                  className="w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[18px] sm:text-[20px] shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
-                >
-                  <Sparkles className="w-5 h-5 text-emerald-200" />
-                  <span>AI 분석 및 병원 일정 등록 진행하기</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled
-                  className="w-full py-4 bg-slate-300 text-slate-500 rounded-2xl font-black text-[17px] sm:text-[18px] flex items-center justify-center gap-2 cursor-not-allowed shadow-sm"
-                >
-                  <span>사진을 1장 이상 등록해 주세요</span>
-                </button>
+                </div>
               )}
-            </div>
+            </section>
           </div>
+
+          {/* 스크롤과 무관하게 하단 플로팅 등록 버튼 (약 등록 UI와 동일하게 배경 투명) */}
+          <div className="sticky bottom-4 z-20 px-4 sm:px-5 mt-auto pointer-events-none animate-fade-in">
+            {noticePreview ? (
+              <button
+                type="button"
+                onClick={handleStartAnalysis}
+                className="pointer-events-auto w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[19px] sm:text-[21px] shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
+              >
+                <span>등록하러 가기</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="pointer-events-auto w-full py-4 bg-slate-300 text-slate-500 rounded-2xl font-black text-[18px] sm:text-[19px] flex items-center justify-center gap-2 cursor-not-allowed shadow-md"
+              >
+                <span>사진을 넣어주세요</span>
+              </button>
+            )}
+          </div>
+
+          {/* 사진 등록 가이드 팝업 모달 (초록색 ⓘ 버튼 클릭 시 표출) */}
+          {showGuideModal && (
+            <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+              <div className="w-full max-w-[360px] bg-white rounded-[28px] p-6 space-y-5 shadow-2xl animate-scale-up border border-slate-100">
+                {/* 상단 헤더 */}
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                  <div className="flex items-center gap-2 text-slate-900 font-black text-[19px]">
+                    <span className="w-6 h-6 rounded-full border-2 border-emerald-500 text-emerald-600 flex items-center justify-center text-xs font-black">
+                      i
+                    </span>
+                    <span>사진 등록 가이드</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowGuideModal(false)}
+                    className="p-1 rounded-full text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                  >
+                    <X className="w-5 h-5 stroke-[2.5]" />
+                  </button>
+                </div>
+
+                {/* 본문 가이드 */}
+                <div className="space-y-4 text-left">
+                  <h3 className="text-[20px] font-black text-slate-900">
+                    이렇게 등록해주세요!
+                  </h3>
+
+                  <div className="space-y-3.5">
+                    <div className="space-y-0.5">
+                      <h4 className="text-[17px] font-black text-slate-900">
+                        ① 밝은 곳에서
+                      </h4>
+                      <p className="text-[15px] font-semibold text-slate-600 pl-4">
+                        어두우면 글씨가 잘 안보여요
+                      </p>
+                    </div>
+
+                    <div className="space-y-0.5">
+                      <h4 className="text-[17px] font-black text-slate-900">
+                        ② 전체가 보이도록
+                      </h4>
+                      <p className="text-[15px] font-semibold text-slate-600 pl-4">
+                        잘린 부분 없이 화면에 쏙 담아주세요
+                      </p>
+                    </div>
+
+                    <div className="space-y-0.5">
+                      <h4 className="text-[17px] font-black text-slate-900">
+                        ③ 바르게 펴놓고
+                      </h4>
+                      <p className="text-[15px] font-semibold text-slate-600 pl-4">
+                        접힌 곳 없이 펼쳐서 위에서 찍어주세요
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 확인했어요 버튼 */}
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowGuideModal(false)}
+                    className="w-full py-4 rounded-2xl bg-[#00B86B] hover:bg-[#009E5B] text-white font-black text-[18px] shadow-md active:scale-[0.98] transition cursor-pointer flex items-center justify-center"
+                  >
+                    확인했어요
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* 사진 선택 방식 모달 / 바텀시트 */}
           {dropdownOpen && (
@@ -594,7 +642,14 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
           initialData={extractedData}
           onSuccess={handleFormSuccess}
           onRetake={handleRetake}
-          onBack={handleRetake}
+          onBack={(extractedData as any)?.isEditMode ? () => (onComplete ? onComplete([]) : onCancel?.()) : handleRetake}
+          onDelete={() => {
+            if (onComplete) {
+              onComplete([]);
+            } else if (onCancel) {
+              onCancel();
+            }
+          }}
         />
       )}
 

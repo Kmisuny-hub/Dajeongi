@@ -200,6 +200,20 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
   const [showDetailRegister, setShowDetailRegister] = useState<boolean>(false);
   // 분석중 팝업 표시 상태
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
+  // 분석중 팝업 문구 단계 (6초 간격으로 0, 1 번갈아 표시)
+  const [analyzingStep, setAnalyzingStep] = useState<number>(0);
+
+  // 분석중일 때 6초마다 문구 번갈아 표시하는 타이머
+  useEffect(() => {
+    if (!isAnalyzing) {
+      setAnalyzingStep(0);
+      return;
+    }
+    const interval = setInterval(() => {
+      setAnalyzingStep((prev) => (prev === 0 ? 1 : 0));
+    }, 6000);
+    return () => clearInterval(interval);
+  }, [isAnalyzing]);
 
   // 촬영 세션 데이터 초기화 유틸
   const clearCameraSession = clearMedicineCameraSession;
@@ -578,22 +592,14 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
   };
   void handleOpenGallery;
 
-  // 초입 화면에서 [사진으로 등록하기] 카드 클릭 (30분 이내 작업 중이던 단계가 있으면 그대로 복원)
+  // 초입 화면에서 [사진으로 등록하기] 카드 클릭 (항상 깨끗한 빈 상태로 초기화)
   const handleOpenPhotoShoot = () => {
-    try {
-      sessionStorage.setItem('reg_entry_mode', 'camera');
-      const lastActive = sessionStorage.getItem('reg_last_active_time');
-      if (lastActive) {
-        const elapsed = Date.now() - Number(lastActive);
-        if (elapsed > SESSION_TTL_MS) {
-          clearCameraSession();
-          setCaptureStep('guide');
-          setPaperPhotoUrl(null);
-          setPillPhotoUrl(null);
-        }
-      }
-      sessionStorage.setItem('reg_last_active_time', String(Date.now()));
-    } catch {}
+    clearCameraSession();
+    setCaptureStep('guide');
+    setPaperPhotoUrl(null);
+    setPillPhotoUrl(null);
+    setGalleryPhotoUrls([]);
+    setGalleryPhotoOrientations({});
     setShowCameraGuide(true);
   };
 
@@ -1132,15 +1138,29 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
                 <Loader2 className="w-9 h-9 animate-spin stroke-[2.5]" />
               </div>
 
-              {/* 팝업 문구: '분석중' */}
-              <div className="space-y-1.5">
-                <h3 className="text-[22px] font-black text-slate-900 tracking-tight">
-                  분석중
-                </h3>
-                <p className="text-[16px] sm:text-[17px] font-semibold text-slate-600 leading-snug">
-                  사진 속 약 정보를 확인하고 있어요.<br />
-                  잠시만 기다려주세요.
-                </p>
+              {/* 팝업 문구: 6초마다 어르신 안심 문구 2개 번갈아 표출 */}
+              <div className="min-h-[88px] flex flex-col justify-center">
+                {analyzingStep === 0 ? (
+                  <div key="step-0" className="space-y-1.5 animate-fade-in">
+                    <h3 className="text-[21px] font-black text-slate-900 tracking-tight">
+                      꼼꼼하게 읽고 있어요 🔍
+                    </h3>
+                    <p className="text-[15px] sm:text-[16px] font-medium text-slate-600 leading-snug">
+                      어르신의 소중한 처방전과 약을<br />
+                      하나하나 확인하고 있어요.
+                    </p>
+                  </div>
+                ) : (
+                  <div key="step-1" className="space-y-1.5 animate-fade-in">
+                    <h3 className="text-[21px] font-black text-slate-900 tracking-tight">
+                      조금만 기다려주세요 ✨
+                    </h3>
+                    <p className="text-[15px] sm:text-[16px] font-medium text-slate-600 leading-snug">
+                      글씨가 작아도 걱정 마세요,<br />
+                      보기 쉽게 바르게 정리해 드릴게요.
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* 취소/닫기 버튼 */}
@@ -1357,15 +1377,29 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
                 <Loader2 className="w-9 h-9 animate-spin stroke-[2.5]" />
               </div>
 
-              {/* 팝업 문구: '분석중' */}
-              <div className="space-y-1.5">
-                <h3 className="text-[22px] font-black text-slate-900 tracking-tight">
-                  분석중
-                </h3>
-                <p className="text-[16px] sm:text-[17px] font-semibold text-slate-600 leading-snug">
-                  사진 속 약 정보를 확인하고 있어요.<br />
-                  잠시만 기다려주세요.
-                </p>
+              {/* 팝업 문구: 6초마다 어르신 안심 문구 2개 번갈아 표출 */}
+              <div className="min-h-[88px] flex flex-col justify-center">
+                {analyzingStep === 0 ? (
+                  <div key="step-0" className="space-y-1.5 animate-fade-in">
+                    <h3 className="text-[21px] font-black text-slate-900 tracking-tight">
+                      꼼꼼하게 읽고 있어요 🔍
+                    </h3>
+                    <p className="text-[15px] sm:text-[16px] font-medium text-slate-600 leading-snug">
+                      어르신의 소중한 처방전과 약을<br />
+                      하나하나 확인하고 있어요.
+                    </p>
+                  </div>
+                ) : (
+                  <div key="step-1" className="space-y-1.5 animate-fade-in">
+                    <h3 className="text-[21px] font-black text-slate-900 tracking-tight">
+                      조금만 기다려주세요 ✨
+                    </h3>
+                    <p className="text-[15px] sm:text-[16px] font-medium text-slate-600 leading-snug">
+                      글씨가 작아도 걱정 마세요,<br />
+                      보기 쉽게 바르게 정리해 드릴게요.
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* 취소/닫기 버튼 */}
@@ -1439,6 +1473,10 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
       <header className="flex-shrink-0 z-30 bg-white border-b border-slate-200 px-4 h-[58px] min-h-[58px] max-h-[58px] flex items-center justify-between shadow-2xs relative">
         <button
           onClick={() => {
+            clearCameraSession();
+            setPaperPhotoUrl(null);
+            setPillPhotoUrl(null);
+            setGalleryPhotoUrls([]);
             try {
               sessionStorage.setItem('reg_entry_mode', 'intro');
             } catch {}

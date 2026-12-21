@@ -62,6 +62,7 @@ export interface ClinicNoticeExtractData {
   visitDate: string;               // 진료일 (안내문을 수령한 날짜, YYYY-MM-DD)
   futureSchedules: FutureScheduleItem[]; // 진료일 이후의 모든 예약/검사 일정 목록
   departmentNotices: string[];     // 진료과 안내사항 및 주의사항 목록
+  isEditMode?: boolean;            // 기존 일정 수정 모드 여부
 }
 
 /**
