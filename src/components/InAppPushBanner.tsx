@@ -20,7 +20,7 @@ export const InAppPushBanner: React.FC<InAppPushBannerProps> = ({
   onClose,
   onBannerClick,
   title = '[복약 알림] 어머님 복용 알림 시간',
-  body = '약 드실 시간이에요! 터치하여 확인해 주세요.',
+  body = '약 드실 시간이에요!',
   autoCloseMs = 3000,
 }) => {
   const timerRef = useRef<number | null>(null);
