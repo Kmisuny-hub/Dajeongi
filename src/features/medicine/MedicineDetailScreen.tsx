@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { MedicineItem, MedicineTimeSlot } from '../../types';
-import { useDajeongStore, isMedicineForSenior } from '../../store/dajeongStore';
+import { useDajeongStore } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { storageService } from '../../services/storageService';
 import { Check, ChevronRight, RotateCcw, AlertCircle } from 'lucide-react';
@@ -61,7 +61,7 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
   onOpenRegisterMedicine,
   onEditMedicine,
 }) => {
-  const { role, senior, medicines, allMedicines, pastMedications, toggleMedicineTaken } = useDajeongStore();
+  const { role, senior, pastMedications, toggleMedicineTaken } = useDajeongStore();
   const isGuardian = role === 'GUARDIAN';
 
   const [mainTab, setMainTab] = useState<MainTab>('TODAY');
@@ -115,16 +115,10 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
       : (targetSeniorId || senior?.id)) || '';
 
   // 현재 시니어의 약만 필터링 (storageService SSOT 격리 로드 우선)
-  const sourceMedicines = allMedicines && allMedicines.length > 0 ? allMedicines : medicines;
-
   const seniorMedicines = useMemo(() => {
     if (!effectiveSeniorId) return [];
-    const fromStorage = storageService.getMedications(effectiveSeniorId);
-    if (fromStorage && fromStorage.length > 0) {
-      return fromStorage;
-    }
-    return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
-  }, [sourceMedicines, effectiveSeniorId]);
+    return storageService.getMedications(effectiveSeniorId);
+  }, [effectiveSeniorId]);
 
   // 현재 시간대 슬롯의 약 목록 (시간이 먼저인 순으로 오름차순 정렬)
   const currentSlotMedicines = useMemo(() => {

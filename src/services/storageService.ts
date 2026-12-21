@@ -202,7 +202,7 @@ export const storageService = {
           const parsed = JSON.parse(scopedRaw) as MedicineItem[];
           if (Array.isArray(parsed)) {
             return parsed
-              .filter((m) => m && (m.seniorId === targetId || !m.seniorId))
+              .filter((m) => m && m.seniorId === targetId)
               .map((m) => ({ ...m, seniorId: targetId }));
           }
         } catch {}
@@ -212,35 +212,14 @@ export const storageService = {
     // 2) 레거시 전역 키에서 targetId 일치 데이터만 엄격 조회 및 마이그레이션
     const legacyAll = getStoredItem<MedicineItem[]>(STORAGE_KEYS.LEGACY_MEDICATIONS, []);
     const matching = legacyAll
-      .filter((m) => m && (m.seniorId === targetId || !m.seniorId))
+      .filter((m) => m && m.seniorId === targetId)
       .map((m) => ({ ...m, seniorId: targetId }));
     if (matching.length > 0) {
       setStoredItem(scopedKey, matching);
       return matching;
     }
 
-    // 3) v9 레거시 키('dajeong_medicines_v9')에서 데이터 조회 및 자동 마이그레이션
-    if (typeof window !== 'undefined') {
-      const v9Raw = localStorage.getItem('dajeong_medicines_v9');
-      if (v9Raw) {
-        try {
-          const parsedV9 = JSON.parse(v9Raw) as MedicineItem[];
-          if (Array.isArray(parsedV9) && parsedV9.length > 0) {
-            const matched = parsedV9.filter(
-              (m) => m && (m.seniorId === targetId || m.seniorId === 'senior_01' || !m.seniorId)
-            );
-            const toReturn = (matched.length > 0 ? matched : parsedV9).map((m) => ({
-              ...m,
-              seniorId: targetId,
-            }));
-            setStoredItem(scopedKey, toReturn);
-            return toReturn;
-          }
-        } catch {}
-      }
-    }
-
-    // 4) 없으면 빈 배열 반환 (Empty State 보장)
+    // 3) 없으면 빈 배열 반환 (신규 회원 Empty State 완전 보장)
     return [];
   },
 
@@ -520,7 +499,7 @@ export const storageService = {
           const parsed = JSON.parse(scopedRaw) as (HospitalSchedule & { seniorId?: string })[];
           if (Array.isArray(parsed)) {
             return parsed
-              .filter((h) => h && (h.seniorId === targetId || !h.seniorId))
+              .filter((h) => h && h.seniorId === targetId)
               .map((h) => ({ ...h, seniorId: targetId }));
           }
         } catch {}
