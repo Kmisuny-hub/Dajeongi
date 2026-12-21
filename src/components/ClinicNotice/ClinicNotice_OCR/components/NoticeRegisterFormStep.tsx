@@ -5,8 +5,8 @@
  * =================================================================
  */
 
-import React, { useState, useRef, useMemo } from 'react';
-import { ArrowLeft, X, AlertTriangle } from 'lucide-react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
+import { ArrowLeft, X, AlertTriangle, ChevronLeft, ChevronRight, Check } from 'lucide-react';
 import {
   ClinicAppointment,
   NoticeViewData,
@@ -18,6 +18,7 @@ import { saveClinicAppointments, deleteStoredClinicAppointment } from '../servic
 import { formatDateLabels, formatTimeKorean } from '../validationUtils';
 import { SeniorTimePickerModal } from './SeniorTimePickerModal';
 import { ClinicDatePickerModal } from './ClinicDatePickerModal';
+import { preloadCommonAssets } from '../../../../utils/imagePreloader';
 
 interface NoticeRegisterFormStepProps {
   initialData: NoticeViewData | any;
@@ -28,6 +29,31 @@ interface NoticeRegisterFormStepProps {
 }
 
 const QUICK_DEPARTMENTS = ['내과', '정형외과', '안과', '치과', '이비인후과', '신경과'];
+const CIRCLE_NUMBERS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
+
+// 예약 날짜별 순차 카드 테마 색상 (1번째: 연노랑, 2번째: 연주황, 3번째: 연초록, 4번째: 연보라)
+const DATE_CARD_THEMES = [
+  {
+    containerBg: 'bg-[#FFF9EA]',
+    borderColor: 'border-[#FFE6A3]',
+    headerBorder: 'border-[#FFE6A3]/80',
+  },
+  {
+    containerBg: 'bg-[#FFF4EC]', // 연주황 (약 등록과 동일한 산뜻한 오렌지 톤)
+    borderColor: 'border-[#FFD8BF]',
+    headerBorder: 'border-[#FFD8BF]/80',
+  },
+  {
+    containerBg: 'bg-[#F0FAF2]', // 연초록
+    borderColor: 'border-[#C8EADB]',
+    headerBorder: 'border-[#C8EADB]/80',
+  },
+  {
+    containerBg: 'bg-[#F3F4FD]', // 연보라
+    borderColor: 'border-[#D4D7F8]',
+    headerBorder: 'border-[#D4D7F8]/80',
+  },
+];
 
 /**
  * 전달된 데이터가 구버전 ClinicNoticeExtractData인 경우 NoticeViewData로 변환
@@ -108,14 +134,20 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
   const isEditMode = Boolean(initialData?.isEditMode || initialData?.editScheduleId);
   const editScheduleId = initialData?.editScheduleId || initialData?.futureSchedules?.[0]?.id;
 
+  // 완료 화면 캐릭터 이미지 사전 프리로드
+  useEffect(() => {
+    preloadCommonAssets();
+  }, []);
+
   // 삭제 확인 모달 상태
   const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
 
-  // 직접 입력 모드 여부
+  // 직접 입력 모드 여부 (수정 모드 제외)
   const isDirectInput =
-    !normalizedData.is_hospital_notice ||
-    initialData?.isManual === true ||
-    initialData?.source === 'direct';
+    !isEditMode &&
+    (!normalizedData.is_hospital_notice ||
+      initialData?.isManual === true ||
+      initialData?.source === 'direct');
 
   // 오늘 날짜 문자열
   const todayStr = useMemo(() => {
@@ -128,11 +160,7 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
   // 1. 기본 정보 상태
   const [hospitalName, setHospitalName] = useState(normalizedData.hospital_name.value);
   const [department, setDepartment] = useState(normalizedData.department.value);
-  const [isCustomDeptInput, setIsCustomDeptInput] = useState<boolean>(
-    Boolean(department && !QUICK_DEPARTMENTS.includes(department))
-  );
-  const [visitDate, setVisitDate] = useState(normalizedData.visit_date.value);
-  const [visitDateDismissed, setVisitDateDismissed] = useState(false);
+  const customDeptInputRef = useRef<HTMLInputElement>(null);
 
   // 2. 날짜별 일정 목록 (날짜순 정렬 유지)
   const [days, setDays] = useState<ViewDay[]>(normalizedData.days);
@@ -151,14 +179,13 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
   } | null>(null);
 
   const [datePickerTarget, setDatePickerTarget] = useState<{
-    type: 'visit_date' | 'add_day' | 'edit_day';
+    type: 'add_day' | 'edit_day';
     dayId?: string;
     currentDate?: string | null;
     title: string;
   } | null>(null);
 
   // 6. 유효성 검사 에러 상태
-  const [errorBannerMessage, setErrorBannerMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{
     hospitalName?: string;
     dates?: string;
@@ -172,8 +199,10 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
 
   // 전체 일정 통계
   const allAppointments = days.flatMap((d) => d.appointments);
-  const totalCount = allAppointments.length;
-  const confirmedCount = allAppointments.filter((a) => confirmedMap[a.id]).length;
+  const allConfirmed =
+    isDirectInput ||
+    isEditMode ||
+    (days.length > 0 && allAppointments.every((a) => confirmedMap[a.id]));
 
   // 병원 이름 검증 헬퍼 (2글자 이상, 자음/모음만으로 구성되지 않음)
   const validateHospitalName = (name: string): boolean => {
@@ -202,21 +231,10 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
     });
   };
 
-  const handleOpenVisitDate = () => {
-    setVisitDateDismissed(true);
-    setDatePickerTarget({
-      type: 'visit_date',
-      title: '진료 받은 날',
-      currentDate: visitDate || todayStr,
-    });
-  };
-
   const handleDatePickerConfirm = (selectedDateStr: string) => {
     if (!datePickerTarget) return;
 
-    if (datePickerTarget.type === 'visit_date') {
-      setVisitDate(selectedDateStr);
-    } else if (datePickerTarget.type === 'add_day') {
+    if (datePickerTarget.type === 'add_day') {
       // 이미 존재하는 날짜인지 검사
       const existingDay = days.find((d) => d.date === selectedDateStr);
       if (existingDay) {
@@ -250,7 +268,6 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
       }
       // 날짜 에러 해제
       setFieldErrors((prev) => ({ ...prev, dates: undefined }));
-      setErrorBannerMessage(null);
     } else if (datePickerTarget.type === 'edit_day' && datePickerTarget.dayId) {
       const targetDayId = datePickerTarget.dayId;
       const labels = formatDateLabels(selectedDateStr);
@@ -282,6 +299,7 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
       setActiveTab(remainingDays[0]?.id || '');
     }
   };
+
 
   // 일정 추가
   const handleAddAppointment = (dayId: string) => {
@@ -392,40 +410,71 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
     }
   };
 
-  // ─── 사진 모드 일정 확인 토글 핸들러 ───────────────────────────────────────
-  const handleToggleConfirm = (dayId: string, apptId: string) => {
-    const isCurrentlyConfirmed = !!confirmedMap[apptId];
-    const nextConfirmedState = !isCurrentlyConfirmed;
+  // ─── 사진 모드 당일 일정 일괄 확인 & 다음 일정 자동 이동 핸들러 ──────────
+  const handleConfirmCurrentDay = (dayId: string) => {
+    const targetDay = days.find((d) => d.id === dayId);
+    if (!targetDay) return;
 
-    const newConfirmedMap = {
-      ...confirmedMap,
-      [apptId]: nextConfirmedState,
-    };
+    const newConfirmedMap = { ...confirmedMap };
+    targetDay.appointments.forEach((a) => {
+      newConfirmedMap[a.id] = true;
+    });
     setConfirmedMap(newConfirmedMap);
 
-    // 미확인 에러 목록에서 제거
+    // 미확인 에러 목록에서 해당 일정들 제거
     setFieldErrors((prev) => ({
       ...prev,
-      unconfirmedApptIds: prev.unconfirmedApptIds?.filter((id) => id !== apptId),
+      unconfirmedApptIds: prev.unconfirmedApptIds?.filter(
+        (id) => !targetDay.appointments.some((a) => a.id === id)
+      ),
     }));
 
-    // 확인 완료 시 다음 미확인 탭으로 자동 이동
-    if (nextConfirmedState) {
+    // 다음 날짜로 자동 이동 (미확인 날짜 우선, 없으면 다음 순서 날짜)
+    if (days.length > 1) {
       const currentDayIdx = days.findIndex((d) => d.id === dayId);
-      let nextUnconfirmedDay = days
+      let nextTargetDay = days
         .slice(currentDayIdx + 1)
         .find((d) => d.appointments.some((a) => !newConfirmedMap[a.id]));
 
-      if (!nextUnconfirmedDay) {
-        nextUnconfirmedDay = days
+      if (!nextTargetDay) {
+        nextTargetDay = days
           .slice(0, currentDayIdx)
           .find((d) => d.appointments.some((a) => !newConfirmedMap[a.id]));
       }
 
-      if (nextUnconfirmedDay) {
-        setActiveTab(nextUnconfirmedDay.id);
+      if (!nextTargetDay) {
+        const nextIdx = (currentDayIdx + 1) % days.length;
+        nextTargetDay = days[nextIdx];
+      }
+
+      if (nextTargetDay && nextTargetDay.id !== dayId) {
+        setActiveTab(nextTargetDay.id);
+        setTimeout(() => {
+          datesAreaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
       }
     }
+  };
+
+  // 날짜 캐러셀 이전/다음 이동 핸들러
+  const handlePrevDay = () => {
+    if (days.length <= 1) return;
+    const currentIdx = days.findIndex((d) => d.id === activeTab);
+    const prevIdx = currentIdx <= 0 ? days.length - 1 : currentIdx - 1;
+    setActiveTab(days[prevIdx].id);
+    setTimeout(() => {
+      datesAreaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const handleNextDay = () => {
+    if (days.length <= 1) return;
+    const currentIdx = days.findIndex((d) => d.id === activeTab);
+    const nextIdx = currentIdx >= days.length - 1 ? 0 : currentIdx + 1;
+    setActiveTab(days[nextIdx].id);
+    setTimeout(() => {
+      datesAreaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
   };
 
   // ─── 진료과 빠른 선택 핸들러 ─────────────────────────────────────────────
@@ -456,14 +505,6 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
 
     // 1단계: 필수값 검사
     if (errors.hospitalName || errors.dates) {
-      if (errors.hospitalName && errors.dates) {
-        setErrorBannerMessage('⚠ 병원 이름과 예약 날짜를 입력해 주세요');
-      } else if (errors.hospitalName) {
-        setErrorBannerMessage(errors.hospitalName);
-      } else if (errors.dates) {
-        setErrorBannerMessage(errors.dates);
-      }
-
       setFieldErrors(errors);
 
       if (errors.hospitalName) {
@@ -478,7 +519,6 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
     if (!isDirectInput) {
       const unconfirmed = allAppointments.filter((a) => !confirmedMap[a.id]);
       if (unconfirmed.length > 0) {
-        setErrorBannerMessage(`⚠ 확인하지 않은 일정이 ${unconfirmed.length}개 있어요`);
         setFieldErrors({
           unconfirmedApptIds: unconfirmed.map((a) => a.id),
         });
@@ -565,7 +605,7 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
   };
 
   return (
-    <div className="flex flex-col min-h-full flex-1 bg-[#F5F7FA] text-[#1F2638] font-sans pb-36">
+    <div className="flex flex-col min-h-full flex-1 bg-[#F5F7FA] text-[#1F2638] font-sans pb-24">
       {/* ─── 상단 네비게이션 헤더 (중앙 정렬) ────────────────────────── */}
       <div className="relative h-16 border-b border-[#E3E8EF] bg-white flex items-center justify-center px-4 sticky top-0 z-20 shadow-2xs">
         {onBack && (
@@ -579,33 +619,23 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
           </button>
         )}
         <h1 className="text-[20px] font-extrabold text-[#1F2638] text-center">
-          {isEditMode ? '병원 일정 수정' : '병원 일정 등록'}
+          {isEditMode ? '병원 상세 수정' : '병원 상세 등록'}
         </h1>
-        {isEditMode && (
-          <button
-            type="button"
-            onClick={handleDeleteSchedule}
-            className="absolute right-4 text-[16px] font-bold text-rose-500 hover:text-rose-600 px-2 py-1 cursor-pointer"
-          >
-            삭제
-          </button>
-        )}
       </div>
 
       <div className="p-4 flex flex-col gap-4 flex-1 max-w-[480px] mx-auto w-full">
+        {/* 안심 경고 배너 (사진 등록 시에만 노출 - 약등록과 동일) */}
+        {!isDirectInput && !isEditMode && (
+          <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-3.5 text-center shadow-2xs">
+            <p className="text-[18px] font-bold text-rose-600 leading-snug flex items-center justify-center gap-1.5">
+              <span>⚠</span>
+              <span>파란색 글씨는 반드시 확인해주세요</span>
+            </p>
+          </div>
+        )}
+
         {/* ─── 상단 병원 기본 정보 카드 ───────────────────────────────── */}
         <div className="bg-white border-[1.5px] border-[#E3E8EF] rounded-[24px] p-5 flex flex-col gap-3.5 shadow-sm">
-          {/* 안심 경고 배너 (사진 등록 시에만 노출) */}
-          {!isDirectInput && (
-            <div className="bg-[#FDF1EA] border-[1.5px] border-[#F6CBB0] rounded-[16px] p-3.5 flex gap-3 text-[16px] font-bold text-[#B4410C] leading-snug">
-              <span aria-hidden="true" className="text-xl">⚠️</span>
-              <div>
-                파란 글씨는 다정이가 적었어요.<br />
-                받으신 종이와 같은지 보고,<br />
-                일정마다 확인을 눌러주세요.
-              </div>
-            </div>
-          )}
 
           {/* 병원 이름 필드 */}
           <div ref={hospitalNameRef} className="flex flex-col gap-1.5">
@@ -620,7 +650,6 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
                 setHospitalName(e.target.value);
                 if (fieldErrors.hospitalName) {
                   setFieldErrors((prev) => ({ ...prev, hospitalName: undefined }));
-                  setErrorBannerMessage(null);
                 }
               }}
               className={`w-full min-h-[58px] border-[2.5px] rounded-[16px] px-4 py-2 text-[20px] font-extrabold outline-none transition-all ${
@@ -628,7 +657,7 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
                   ? 'border-[#E5484D] bg-red-50/30 text-[#1F2638]'
                   : isDirectInput || !normalizedData.hospital_name.value
                   ? 'border-[#CBD5E1] focus:border-[#0D7A68] text-[#1F2638]'
-                  : 'border-[#5AAEF5] text-[#2F6FD6]'
+                  : 'border-[#CBD5E1] text-[#2F6FD6]'
               }`}
             />
             {fieldErrors.hospitalName && (
@@ -638,414 +667,532 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
             )}
           </div>
 
-          {/* 진료과 & 진료 받은 날 */}
+          {/* 진료과 필드 (직접 입력 모드 vs 사진 등록 모드 분기) */}
           {isDirectInput ? (
-            /* 직접 입력 모드: 진료과 한 줄, 진료 받은 날 한 줄 */
-            <div className="flex flex-col gap-3.5">
-              {/* 진료과 (선택) */}
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-1.5">
-                  <label className="text-[17px] font-extrabold">진료과</label>
-                  <span className="text-[14px] font-bold text-slate-400">(선택)</span>
-                </div>
-
-                {!isCustomDeptInput ? (
-                  <div className="space-y-2">
-                    {/* 빠른 선택 버튼 6개 */}
-                    <div className="grid grid-cols-3 gap-2">
-                      {QUICK_DEPARTMENTS.map((deptName) => {
-                        const isSelected = department === deptName;
-                        return (
-                          <button
-                            key={deptName}
-                            type="button"
-                            onClick={() => handleToggleDeptChip(deptName)}
-                            className={`py-3 px-2 rounded-xl text-center font-bold text-[16px] transition active:scale-98 cursor-pointer ${
-                              isSelected
-                                ? 'bg-sky-50 border-2 border-sky-400 text-sky-950 font-black shadow-xs'
-                                : 'bg-slate-100 hover:bg-slate-200 border-2 border-transparent text-slate-700'
-                            }`}
-                          >
-                            {deptName}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* [✏️ 직접 쓰기] 버튼 */}
-                    <button
-                      type="button"
-                      onClick={() => setIsCustomDeptInput(true)}
-                      className="w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-[#F2B77F] text-[#B4410C] font-extrabold text-[16px] hover:bg-orange-50 transition active:scale-98 flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <span>✏️ 직접 쓰기</span>
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    <input
-                      type="text"
-                      value={department}
-                      placeholder="진료과를 입력하세요 (예: 순환기내과)"
-                      onChange={(e) => setDepartment(e.target.value)}
-                      className="w-full min-h-[54px] border-[2px] border-[#CBD5E1] rounded-[16px] px-4 py-2 text-[18px] font-bold outline-none focus:border-[#0D7A68] text-[#1F2638]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setIsCustomDeptInput(false)}
-                      className="text-[14px] font-bold text-slate-500 hover:text-slate-800 underline px-1 py-0.5 cursor-pointer"
-                    >
-                      ← 버튼으로 다시 고르기
-                    </button>
-                  </div>
-                )}
+            /* 직접 입력 모드: 빠른 선택 6개 + 진료과 직접 입력 필드 */
+            <div className="flex flex-col gap-2 pt-1">
+              <div className="flex items-center gap-1.5">
+                <label className="text-[17px] font-extrabold">진료과</label>
+                <span className="text-[14px] font-bold text-slate-400">(선택)</span>
               </div>
 
-              {/* 진료 받은 날 (선택) */}
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-1.5">
-                  <label className="text-[17px] font-extrabold">진료 받은 날</label>
-                  <span className="text-[14px] font-bold text-slate-400">(선택)</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleOpenVisitDate}
-                  className={`w-full text-left min-h-[58px] border-[2.5px] rounded-[16px] bg-white px-4 py-2 text-[19px] font-extrabold leading-tight cursor-pointer ${
-                    visitDate ? 'border-[#CBD5E1] text-[#1F2638]' : 'border-[#CBD5E1] text-[#64748B] font-medium'
-                  }`}
-                >
-                  {visitDate || '비어 있어요 (클릭하여 선택)'}
-                </button>
+              {/* 빠른 선택 버튼 6개 */}
+              <div className="grid grid-cols-3 gap-2">
+                {QUICK_DEPARTMENTS.map((deptName) => {
+                  const isSelected = department === deptName;
+                  return (
+                    <button
+                      key={deptName}
+                      type="button"
+                      onClick={() => handleToggleDeptChip(deptName)}
+                      className={`py-3 px-2 rounded-xl text-center font-bold text-[16px] transition active:scale-98 cursor-pointer ${
+                        isSelected
+                          ? 'bg-sky-50 border-2 border-sky-400 text-sky-950 font-black shadow-xs'
+                          : 'bg-slate-100 hover:bg-slate-200 border-2 border-transparent text-slate-700'
+                      }`}
+                    >
+                      {deptName}
+                    </button>
+                  );
+                })}
               </div>
+
+              {/* 진료과 직접 입력 필드 */}
+              <input
+                ref={customDeptInputRef}
+                type="text"
+                value={department}
+                placeholder="눌러서 직접 입력하세요"
+                onChange={(e) => setDepartment(e.target.value)}
+                className="w-full min-h-[52px] border-[2px] border-[#CBD5E1] rounded-[16px] px-4 py-2 text-[17px] sm:text-[18px] font-bold outline-none focus:border-[#0D7A68] text-[#1F2638] bg-white transition-all mt-1"
+              />
             </div>
           ) : (
-            /* 사진 등록 모드: 진료과 & 진료 받은 날 2열 그리드 */
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[17px] font-extrabold">진료과</label>
-                <input
-                  type="text"
-                  value={department}
-                  placeholder="비어 있어요"
-                  onChange={(e) => setDepartment(e.target.value)}
-                  className={`w-full min-h-[58px] border-[2.5px] rounded-[16px] bg-white px-3.5 py-2 text-[19px] font-extrabold leading-tight outline-none ${
-                    !department
-                      ? 'border-[#CBD5E1] text-[#64748B] font-medium'
-                      : 'border-[#5AAEF5] text-[#2F6FD6]'
-                  }`}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[17px] font-extrabold">진료 받은 날</label>
-                <button
-                  type="button"
-                  onClick={handleOpenVisitDate}
-                  className={`w-full text-left min-h-[58px] border-[2.5px] rounded-[16px] bg-white px-3.5 py-2 text-[19px] font-extrabold leading-tight cursor-pointer ${
-                    !isDirectInput && normalizedData.visit_date.check && !visitDateDismissed
-                      ? 'border-[#E5484D] text-[#2F6FD6]'
-                      : !visitDate
-                      ? 'border-[#CBD5E1] text-[#64748B] font-medium'
-                      : 'border-[#5AAEF5] text-[#2F6FD6]'
-                  }`}
-                >
-                  {visitDate || '비어 있어요'}
-                </button>
-                {!isDirectInput && normalizedData.visit_date.check && !visitDateDismissed && (
-                  <span className="text-[14px] font-extrabold text-[#E5484D] px-1 text-right">
-                    위 내용을 확인해 주세요.
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* ─── 예약 일정 헤더 ─────────────────────────────────────────── */}
-        <div ref={datesAreaRef} className="flex justify-between items-center px-1 pt-1">
-          <div className="text-[20px] font-extrabold">
-            {isDirectInput ? '예약 일정' : '다음 예약 일정'}
-          </div>
-          {!isDirectInput && (
-            <div className="text-[16px] font-bold text-[#475569]">
-              확인 {confirmedCount} / {totalCount}
-            </div>
-          )}
-        </div>
-
-        {/* 날짜 탭 바 + [+ 날짜 추가] 버튼 (한 줄 3개 그리드, 옆으로 스크롤 방지) */}
-        <div className="grid grid-cols-3 gap-2 pb-1">
-          {days.map((d) => {
-            const isDayAllDone = d.appointments.every((a) => confirmedMap[a.id]);
-            const isSelected = activeTab === d.id;
-
-            return (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => setActiveTab(d.id)}
-                className={`w-full min-h-[62px] rounded-[18px] p-2 flex flex-col items-center justify-center gap-0.5 font-sans transition-all cursor-pointer ${
-                  isSelected
-                    ? 'bg-[#FBF3B4] border-[2.5px] border-[#1F2638] text-[#1F2638] shadow-sm font-extrabold'
-                    : 'bg-white border-2 border-[#CBD5E1] text-[#1F2638]'
+            /* 사진 등록 모드 (OCR 분석 후) & 수정 모드: 단일 진료과 입력창 */
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[17px] font-extrabold">진료과</label>
+              <input
+                type="text"
+                value={department}
+                placeholder="비어 있어요"
+                onChange={(e) => setDepartment(e.target.value)}
+                className={`w-full min-h-[58px] border-[2.5px] rounded-[16px] bg-white px-4 py-2 text-[19px] font-extrabold leading-tight outline-none transition-all ${
+                  !department
+                    ? 'border-[#CBD5E1] text-[#64748B] font-medium'
+                    : 'border-[#CBD5E1] text-[#2F6FD6]'
                 }`}
-              >
-                <b className="text-[16px] leading-tight whitespace-nowrap">{d.label}</b>
-                {!isDirectInput && (
-                  <span
-                    className={`text-[12px] font-extrabold whitespace-nowrap ${
-                      isDayAllDone ? 'text-[#1F7A45]' : 'text-[#B4410C]'
-                    }`}
-                  >
-                    {isDayAllDone ? '확인 완료' : '확인 전'}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-
-          {/* [+ 날짜 추가] 버튼 */}
-          <button
-            type="button"
-            onClick={handleOpenAddDate}
-            className="w-full min-h-[62px] rounded-[18px] border-2 border-dashed border-[#F2B77F] bg-white text-[#B4410C] font-extrabold text-[15px] flex items-center justify-center px-2 hover:bg-orange-50 transition active:scale-98 cursor-pointer"
-          >
-            + 날짜 추가
-          </button>
+              />
+            </div>
+          )}
         </div>
 
-        {fieldErrors.dates && (
-          <span className="text-[14px] font-extrabold text-[#E5484D] px-1">
-            {fieldErrors.dates}
-          </span>
-        )}
+        {/* ─── 예약 일정 목록 또는 빈 상태 ───────────────────────────────── */}
+        {days.length === 0 ? (
+          <div className="bg-white border-[1.5px] border-[#E3E8EF] p-8 rounded-[24px] text-center flex flex-col items-center justify-center gap-3 shadow-sm">
+            <p className="font-bold text-[#64748B] text-[18px]">등록된 예약 날짜가 없어요.</p>
+            <button
+              type="button"
+              onClick={handleOpenAddDate}
+              className="px-6 py-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 border-2 border-transparent text-slate-700 font-bold text-[17px] transition active:scale-98 cursor-pointer shadow-2xs"
+            >
+              + 예약 날짜 추가하기
+            </button>
+          </div>
+        ) : !isDirectInput && !isEditMode ? (
+          /* ========================================================================= */
+          /* 사진 등록 모드 (OCR 분석 후): 테마 카드 컨테이너 + 날짜 캐러셀 네비게이션 */
+          /* ========================================================================= */
+          (() => {
+            const currentDayIdx = days.findIndex((d) => d.id === (activeTab || days[0]?.id));
+            const currentDay = days[currentDayIdx >= 0 ? currentDayIdx : 0] || days[0];
+            if (!currentDay) return null;
 
-        {/* ─── 선택된 날짜의 일정 목록 ─────────────────────────────────── */}
-        {(() => {
-          const currentDay = days.find((d) => d.id === activeTab) || days[0];
+            const theme = DATE_CARD_THEMES[(currentDayIdx >= 0 ? currentDayIdx : 0) % DATE_CARD_THEMES.length];
 
-          if (!currentDay) {
             return (
-              <div className="bg-white border-2 border-dashed border-[#CBD5E1] p-8 rounded-[24px] text-center flex flex-col items-center justify-center gap-3">
-                <p className="font-bold text-[#64748B] text-[18px]">
-                  등록된 예약 날짜가 없어요.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleOpenAddDate}
-                  className="px-6 py-3.5 rounded-[18px] border-2 border-dashed border-[#F2B77F] bg-white text-[#B4410C] font-extrabold text-[17px] hover:bg-orange-50 transition active:scale-98 cursor-pointer"
-                >
-                  + 예약 날짜 추가하기
-                </button>
+              <div className="flex flex-col gap-2.5">
+                <div ref={datesAreaRef} className="text-[20px] sm:text-[21px] font-extrabold text-[#1F2638] pt-1 scroll-mt-20">
+                  다음 예약 일정
+                </div>
+
+                {/* 테마별 색상 카드 컨테이너 */}
+                <div className={`rounded-[24px] border ${theme.borderColor} ${theme.containerBg} p-4 sm:p-5 flex flex-col gap-3.5 shadow-xs transition-colors duration-200`}>
+                  {/* 상단 날짜 캐러셀: < 12월 28일 (월) > */}
+                  <div className={`flex items-center justify-between px-2 pt-1 pb-2 border-b ${theme.headerBorder}`}>
+                    <button
+                      type="button"
+                      onClick={handlePrevDay}
+                      className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-black/5 transition cursor-pointer"
+                      aria-label="이전 날짜"
+                    >
+                      <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
+                    </button>
+                    <div className="text-[19px] sm:text-[20px] font-black text-slate-900 tracking-tight">
+                      {currentDay.label}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleNextDay}
+                      className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-black/5 transition cursor-pointer"
+                      aria-label="다음 날짜"
+                    >
+                      <ChevronRight className="w-5 h-5 stroke-[2.5]" />
+                    </button>
+                  </div>
+
+                  {/* 해당 날짜의 세부 일정 카드들 */}
+                  <div className="flex flex-col gap-3">
+                    {currentDay.appointments.map((appt, idx) => (
+                      <div
+                        key={appt.id}
+                        ref={(el) => {
+                          apptCardRefs.current[appt.id] = el;
+                        }}
+                        className="rounded-[20px] border border-slate-200/90 bg-white p-4 sm:p-5 flex flex-col gap-3 shadow-2xs"
+                      >
+                        {/* 상단: 일정 ① + 우측 닫기(X) 버튼 */}
+                        <div className="flex items-center justify-between pb-0.5">
+                          <span className="px-3 py-1 rounded-xl bg-slate-100 text-slate-900 text-[16px] font-black">
+                            일정 {CIRCLE_NUMBERS[idx] || idx + 1}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAppointment(currentDay.id, appt.id)}
+                            className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                            aria-label="일정 삭제"
+                          >
+                            <X className="w-5 h-5 stroke-[2.5]" />
+                          </button>
+                        </div>
+
+                        {/* 시간 필드 */}
+                        <div className="flex flex-col gap-1.5">
+                          <label className="text-[16px] font-bold text-slate-800">시간</label>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTimePickerTarget({
+                                dayId: currentDay.id,
+                                apptId: appt.id,
+                                currentTime: appt.time,
+                              })
+                            }
+                            className="w-full text-left min-h-[54px] border-[2px] border-[#CBD5E1] rounded-[16px] bg-white px-4 py-2 text-[18px] sm:text-[19px] font-extrabold text-[#2F6FD6] hover:border-[#0D7A68] transition cursor-pointer"
+                          >
+                            {appt.time ? formatTimeKorean(appt.time) : '비어 있어요 (클릭하여 입력)'}
+                          </button>
+                        </div>
+
+                        {/* 진료/검사 내용 필드 */}
+                        <div className="flex flex-col gap-1.5">
+                          <label className="text-[16px] font-bold text-slate-800">진료/검사 내용</label>
+                          <input
+                            type="text"
+                            value={appt.title || ''}
+                            placeholder="진료 내용이나 검사 항목을 적어주세요"
+                            onChange={(e) =>
+                              handleUpdateApptField(currentDay.id, appt.id, 'title', e.target.value)
+                            }
+                            className="w-full min-h-[54px] border-[2px] border-[#CBD5E1] rounded-[16px] bg-white px-4 py-2 text-[18px] sm:text-[19px] font-extrabold text-[#2F6FD6] outline-none focus:border-[#0D7A68] transition"
+                          />
+                        </div>
+
+                        {/* 메모 필드 */}
+                        <div className="flex flex-col gap-1.5">
+                          <label className="text-[16px] font-bold text-slate-800">메모</label>
+                          <input
+                            type="text"
+                            value={appt.memo || ''}
+                            placeholder="눌러서 입력하세요"
+                            onChange={(e) =>
+                              handleUpdateApptField(currentDay.id, appt.id, 'memo', e.target.value)
+                            }
+                            className="w-full min-h-[52px] border-[2px] border-[#CBD5E1] rounded-[16px] bg-white px-4 py-2 text-[16px] font-bold text-slate-800 placeholder-slate-400 outline-none focus:border-[#0D7A68] transition"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* 주황색 [맞으면 눌러주세요] 버튼 (확인 완료 전까지만 노출, 완료 시 소멸) */}
+                  {!allConfirmed && (
+                    <button
+                      type="button"
+                      onClick={() => handleConfirmCurrentDay(currentDay.id)}
+                      className="w-full py-4 rounded-2xl bg-[#E86E25] hover:bg-[#D45E17] text-white font-black text-[18px] sm:text-[19px] flex items-center justify-center gap-2 active:scale-98 transition shadow-md shadow-[#E86E25]/25 cursor-pointer mt-1"
+                    >
+                      <Check className="w-5 h-5 stroke-[3]" />
+                      <span>맞으면 눌러주세요</span>
+                    </button>
+                  )}
+                </div>
               </div>
             );
-          }
+          })()
+        ) : isEditMode ? (
+          /* ========================================================================= */
+          /* 수정 모드 (isEditMode): 연노랑색 카드가 스크롤되어 나타나고 확인 버튼 없음 */
+          /* ========================================================================= */
+          <div className="flex flex-col gap-4">
+            <div ref={datesAreaRef} className="text-[20px] sm:text-[21px] font-extrabold text-[#1F2638] pt-1">
+              예약 일정
+            </div>
 
-          const isPastDate = currentDay.date < todayStr;
-
-          return (
-            <div className="flex flex-col gap-3">
-              <div className="bg-white border-[1.5px] border-[#E3E8EF] rounded-[24px] p-5 flex flex-col gap-3.5 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-[18px] font-extrabold text-[#1F2638]">예약 날짜</span>
-                </div>
-
-                {/* 날짜 표시 필드 & 날짜 변경 & 삭제 버튼 */}
-                <div className="flex gap-2 items-center">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEditDate(currentDay.id, currentDay.date)}
-                    className="flex-1 min-w-0 text-left min-h-[58px] border-[2.5px] border-[#CBD5E1] rounded-[16px] bg-white px-4 py-3 text-[17px] sm:text-[18px] font-extrabold leading-tight text-[#1F2638] hover:border-[#0D7A68] transition cursor-pointer whitespace-nowrap truncate"
-                  >
-                    {currentDay.full}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteDay(currentDay.id)}
-                    className="whitespace-nowrap px-3.5 min-h-[58px] rounded-[14px] bg-[#FDECEC] text-[#C62828] text-[16px] font-extrabold active:bg-red-200 transition cursor-pointer flex-shrink-0"
-                  >
-                    삭제하기
-                  </button>
-                </div>
-
-                {/* 지난 날짜 안내 문구 (정책 6번) */}
-                {isPastDate && (
-                  <div className="text-[14px] font-bold text-[#B4410C] bg-orange-50 border border-orange-200 rounded-xl px-3 py-2">
-                    지난 날짜예요. 지난 일정에 저장돼요
+            {/* 날짜별 카드 목록 (스크롤) */}
+            {days.map((day, dIdx) => {
+              const theme = DATE_CARD_THEMES[dIdx % DATE_CARD_THEMES.length];
+              return (
+                <div
+                  key={day.id}
+                  className={`rounded-[24px] border ${theme.borderColor} ${theme.containerBg} p-4 sm:p-5 flex flex-col gap-3.5 shadow-xs`}
+                >
+                  {/* 상단 날짜 헤더 & 수정/삭제 */}
+                  <div className={`flex items-center justify-between px-2 pt-1 pb-2 border-b ${theme.headerBorder}`}>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditDate(day.id, day.date)}
+                      className="text-[19px] sm:text-[20px] font-black text-slate-900 tracking-tight hover:text-[#0D7A68] transition cursor-pointer text-left flex items-center gap-1.5"
+                    >
+                      <span>{day.full || day.label}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteDay(day.id)}
+                      className="text-[13.5px] font-bold text-rose-600 bg-rose-50/90 hover:bg-rose-100 border border-rose-200/90 px-2.5 py-1 rounded-[10px] shadow-2xs transition active:scale-95 cursor-pointer"
+                    >
+                      날짜 삭제
+                    </button>
                   </div>
-                )}
 
-                {/* 개별 일정 목록 */}
-                {currentDay.appointments.map((appt, idx) => {
-                  const isDone = confirmedMap[appt.id];
-                  const isUnconfirmedError = fieldErrors.unconfirmedApptIds?.includes(appt.id);
-
-                  return (
+                {/* 해당 날짜의 세부 일정 카드들 */}
+                <div className="flex flex-col gap-3">
+                  {day.appointments.map((appt, idx) => (
                     <div
                       key={appt.id}
                       ref={(el) => {
                         apptCardRefs.current[appt.id] = el;
                       }}
-                      className={`border-[1.5px] rounded-[20px] p-4 flex flex-col gap-2.5 bg-[#FBFCFD] shadow-xs transition-all ${
-                        isUnconfirmedError
-                          ? 'border-[#E5484D] bg-red-50/20'
-                          : 'border-[#E3E8EF]'
-                      }`}
+                      className="rounded-[20px] border border-slate-200/90 bg-white p-4 sm:p-5 flex flex-col gap-3 shadow-2xs"
                     >
-                      {/* 카드 상단 번호 & 이 일정 삭제 X 버튼 */}
-                      <div className="flex items-center justify-between pb-1">
-                        <div className="flex items-center gap-2.5">
-                          <span className="w-8 h-8 rounded-full bg-[#E7F5EC] text-[#1F7A45] text-[18px] font-extrabold flex items-center justify-center">
-                            {idx + 1}
-                          </span>
-                          <span className="text-[19px] font-extrabold">일정 {idx + 1}</span>
-                        </div>
-
+                      {/* 상단: 일정 ① + 우측 닫기(X) 버튼 */}
+                      <div className="flex items-center justify-between pb-0.5">
+                        <span className="px-3 py-1 rounded-xl bg-slate-100 text-slate-900 text-[16px] font-black">
+                          일정 {CIRCLE_NUMBERS[idx] || idx + 1}
+                        </span>
                         <button
                           type="button"
-                          onClick={() => handleDeleteAppointment(currentDay.id, appt.id)}
-                          className="w-11 h-11 flex items-center justify-center text-slate-400 hover:text-red-500 rounded-xl active:bg-red-50 transition cursor-pointer"
+                          onClick={() => handleDeleteAppointment(day.id, appt.id)}
+                          className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
                           aria-label="일정 삭제"
                         >
-                          <X className="w-6 h-6 stroke-[2.5]" />
+                          <X className="w-5 h-5 stroke-[2.5]" />
                         </button>
                       </div>
 
                       {/* 시간 필드 */}
-                      <div className="text-[16px] font-bold text-[#475569]">시간</div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setTimePickerTarget({
-                            dayId: currentDay.id,
-                            apptId: appt.id,
-                            currentTime: appt.time,
-                          })
-                        }
-                        className={`w-full text-left min-h-[54px] border-[2.5px] rounded-[14px] bg-white px-3.5 py-2 text-[19px] cursor-pointer ${
-                          !appt.time
-                            ? 'border-[#CBD5E1] text-[#64748B] font-medium'
-                            : !isDirectInput && appt.check?.time && !isDone
-                            ? 'border-[#E5484D] text-[#2F6FD6] font-extrabold'
-                            : appt.isManual || isDirectInput
-                            ? 'border-[#CBD5E1] text-[#1F2638] font-extrabold'
-                            : 'border-[#5AAEF5] text-[#2F6FD6] font-extrabold'
-                        }`}
-                      >
-                        {appt.time ? formatTimeKorean(appt.time) : '비어 있어요 (클릭하여 입력)'}
-                      </button>
+                      <div className="flex flex-col gap-1.5">
+                        <label className="text-[16px] font-bold text-slate-800">시간</label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTimePickerTarget({
+                              dayId: day.id,
+                              apptId: appt.id,
+                              currentTime: appt.time,
+                            })
+                          }
+                          className="w-full text-left min-h-[54px] border-[2px] border-[#CBD5E1] rounded-[16px] bg-white px-4 py-2 text-[18px] sm:text-[19px] font-extrabold text-[#2F6FD6] hover:border-[#0D7A68] transition cursor-pointer"
+                        >
+                          {appt.time ? formatTimeKorean(appt.time) : '비어 있어요 (클릭하여 입력)'}
+                        </button>
+                      </div>
 
-                      {/* 진료/검사 내용 인라인 입력 필드 */}
-                      <div className="text-[16px] font-bold text-[#475569]">진료/검사 내용</div>
-                      <input
-                        type="text"
-                        value={appt.title || ''}
-                        placeholder="진료 내용이나 검사 항목을 적어주세요 (선택)"
-                        onChange={(e) =>
-                          handleUpdateApptField(currentDay.id, appt.id, 'title', e.target.value)
-                        }
-                        className={`w-full min-h-[54px] border-[2.5px] rounded-[14px] bg-white px-3.5 py-2 text-[18px] outline-none ${
-                          !appt.title
-                            ? 'border-[#CBD5E1] text-[#1F2638]'
-                            : appt.isManual || isDirectInput
-                            ? 'border-[#CBD5E1] text-[#1F2638] font-extrabold'
-                            : 'border-[#5AAEF5] text-[#2F6FD6] font-extrabold'
-                        }`}
-                      />
+                      {/* 진료/검사 내용 필드 */}
+                      <div className="flex flex-col gap-1.5">
+                        <label className="text-[16px] font-bold text-slate-800">진료/검사 내용</label>
+                        <input
+                          type="text"
+                          value={appt.title || ''}
+                          placeholder="진료 내용이나 검사 항목을 적어주세요"
+                          onChange={(e) =>
+                            handleUpdateApptField(day.id, appt.id, 'title', e.target.value)
+                          }
+                          className="w-full min-h-[54px] border-[2px] border-[#CBD5E1] rounded-[16px] bg-white px-4 py-2 text-[18px] sm:text-[19px] font-extrabold text-[#2F6FD6] outline-none focus:border-[#0D7A68] transition"
+                        />
+                      </div>
 
-                      {/* 메모 인라인 입력 필드 */}
-                      <div className="text-[16px] font-bold text-[#475569]">메모</div>
-                      <input
-                        type="text"
-                        value={appt.memo || ''}
-                        placeholder="준비물이나 주의사항을 적어주세요 (선택)"
-                        onChange={(e) =>
-                          handleUpdateApptField(currentDay.id, appt.id, 'memo', e.target.value)
-                        }
-                        className="w-full min-h-[48px] border-[2px] border-[#CBD5E1] rounded-[14px] bg-white px-3.5 py-2 text-[16px] outline-none text-[#1F2638] font-bold"
-                      />
-
-                      {/* 사진 등록 모드 전용: 일정 확인 토글 버튼 */}
-                      {!isDirectInput && (
-                        <div className="pt-1 flex flex-col gap-1.5">
-                          {!isDone && appt.check?.time && (
-                            <div className="text-[13.5px] font-extrabold text-[#E5484D] flex items-center gap-1">
-                              <span>꼭 확인해 주세요 · 오전인지 오후인지 종이와 같은지 확인해 주세요.</span>
-                            </div>
-                          )}
-                          {!isDone && !appt.check?.time && appt.flagReason && (
-                            <div className="text-[13.5px] font-extrabold text-[#E5484D] flex items-center gap-1">
-                              <span>꼭 확인해 주세요 · {appt.flagReason}</span>
-                            </div>
-                          )}
-                          {isDone ? (
-                            <button
-                              type="button"
-                              onClick={() => handleToggleConfirm(currentDay.id, appt.id)}
-                              className="min-h-[64px] rounded-[18px] bg-[#E7F5EC] border-2 border-[#9BD3AF] text-[#1F7A45] font-extrabold text-[19px] shadow-xs active:scale-[0.99] transition-transform cursor-pointer"
-                            >
-                              ✓ 확인 완료 (다시 누르면 취소)
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleToggleConfirm(currentDay.id, appt.id)}
-                              className="min-h-[64px] rounded-[18px] bg-[#BF5512] text-white font-extrabold text-[19px] shadow-md active:bg-[#9C430B] active:scale-[0.99] transition-transform cursor-pointer"
-                            >
-                              ✓ 네, 맞아요! 확인했어요
-                            </button>
-                          )}
-
-                          {isUnconfirmedError && (
-                            <span className="text-[14px] font-extrabold text-[#E5484D] text-center">
-                              ⚠ 종이와 같은지 보고 확인을 눌러 주세요
-                            </span>
-                          )}
-                        </div>
-                      )}
+                      {/* 메모 필드 */}
+                      <div className="flex flex-col gap-1.5">
+                        <label className="text-[16px] font-bold text-slate-800">메모</label>
+                        <input
+                          type="text"
+                          value={appt.memo || ''}
+                          placeholder="눌러서 입력하세요"
+                          onChange={(e) =>
+                            handleUpdateApptField(day.id, appt.id, 'memo', e.target.value)
+                          }
+                          className="w-full min-h-[52px] border-[2px] border-[#CBD5E1] rounded-[16px] bg-white px-4 py-2 text-[16px] font-bold text-slate-800 placeholder-slate-400 outline-none focus:border-[#0D7A68] transition"
+                        />
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
+                  ))}
+                </div>
 
-              {/* 같은 날 안에 일정 추가하기 버튼 */}
+                {/* 같은 날 안에 일정 추가하기 버튼 */}
+                <button
+                  type="button"
+                  onClick={() => handleAddAppointment(day.id)}
+                  className="w-full min-h-[52px] rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-[16px] active:scale-98 transition cursor-pointer flex items-center justify-center gap-1 shadow-2xs"
+                >
+                  + [{day.short}]에 일정 추가하기
+                </button>
+              </div>
+            );
+          })}
+          </div>
+        ) : (
+          /* ========================================================================= */
+          /* 직접 입력 모드 / 수정 모드: 날짜 탭 바 + 전체 일정 폼 */
+          /* ========================================================================= */
+          <>
+            <div ref={datesAreaRef} className="flex justify-between items-center px-1 pt-1">
+              <div className="text-[20px] sm:text-[21px] font-extrabold text-[#1F2638]">
+                {isDirectInput ? '예약 일정' : '다음 예약 일정'}
+              </div>
+            </div>
+
+            {/* 날짜 탭 바 + [+ 날짜 추가] 버튼 */}
+            <div className="grid grid-cols-3 gap-2 pb-1">
+              {days.map((d) => {
+                const isSelected = activeTab === d.id;
+
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => setActiveTab(d.id)}
+                    className={`w-full min-h-[62px] rounded-[18px] p-2 flex flex-col items-center justify-center gap-0.5 font-sans transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#FBF3B4] border-[2.5px] border-[#1F2638] text-[#1F2638] shadow-sm font-extrabold'
+                        : 'bg-white border-2 border-[#CBD5E1] text-[#1F2638]'
+                    }`}
+                  >
+                    <b className="text-[16px] leading-tight whitespace-nowrap">{d.label}</b>
+                  </button>
+                );
+              })}
+
+              {/* [+ 날짜 추가] 버튼 */}
               <button
                 type="button"
-                onClick={() => handleAddAppointment(currentDay.id)}
-                className="w-full min-h-[58px] rounded-[18px] bg-white text-[#B4410C] border-2 border-dashed border-[#F2B77F] text-[18px] font-extrabold active:bg-orange-50 shadow-xs transition cursor-pointer"
+                onClick={handleOpenAddDate}
+                className="w-full min-h-[62px] rounded-[18px] border-2 border-dashed border-[#F2B77F] bg-white text-[#B4410C] font-extrabold text-[15px] flex items-center justify-center px-2 hover:bg-orange-50 transition active:scale-98 cursor-pointer"
               >
-                + [{currentDay.short}]에 일정 추가하기
+                + 날짜 추가
               </button>
             </div>
-          );
-        })()}
-      </div>
 
-      {/* ─── 하단 고정 등록 버튼 및 경고 문구 (정책 8번) ──────────────── */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 flex justify-center pointer-events-none">
-        <div className="w-full max-w-[430px] bg-white/95 backdrop-blur-md border-t border-[#E3E8EF] p-4 pb-[max(1rem,env(safe-area-inset-bottom,1rem))] shadow-2xl pointer-events-auto">
-          <div className="flex flex-col gap-2">
-            {/* 미확인 안내 배너 또는 유효성 에러 배너 (0개 되면 즉시 사라짐) */}
-            {(errorBannerMessage || (!isDirectInput && totalCount - confirmedCount > 0)) && (
-              <div className="bg-red-50 border border-red-200 text-[#C62828] text-[15px] font-extrabold px-4 py-2.5 rounded-xl flex items-center justify-center text-center animate-shake">
-                {errorBannerMessage || `⚠ 확인하지 않은 일정이 ${totalCount - confirmedCount}개 남았어요`}
-              </div>
+            {fieldErrors.dates && (
+              <span className="text-[14px] font-extrabold text-[#E5484D] px-1">
+                {fieldErrors.dates}
+              </span>
             )}
 
+            {/* 선택된 날짜의 일정 목록 */}
+            {(() => {
+              const currentDay = days.find((d) => d.id === activeTab) || days[0];
+              if (!currentDay) return null;
+              const isPastDate = currentDay.date < todayStr;
+
+              return (
+                <div className="flex flex-col gap-3">
+                  <div className="bg-white border-[1.5px] border-[#E3E8EF] rounded-[24px] p-5 flex flex-col gap-3.5 shadow-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[18px] font-extrabold text-[#1F2638]">예약 날짜</span>
+                    </div>
+
+                    {/* 날짜 표시 필드 & 날짜 변경 & 삭제 버튼 */}
+                    <div className="flex gap-2 items-center">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditDate(currentDay.id, currentDay.date)}
+                        className="flex-1 min-w-0 text-left min-h-[58px] border-[2.5px] border-[#CBD5E1] rounded-[16px] bg-white px-4 py-3 text-[17px] sm:text-[18px] font-extrabold leading-tight text-[#1F2638] hover:border-[#0D7A68] transition cursor-pointer whitespace-nowrap truncate"
+                      >
+                        {currentDay.full}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteDay(currentDay.id)}
+                        className="whitespace-nowrap px-3.5 min-h-[58px] rounded-[14px] bg-[#FDECEC] text-[#C62828] text-[16px] font-extrabold active:bg-red-200 transition cursor-pointer flex-shrink-0"
+                      >
+                        삭제하기
+                      </button>
+                    </div>
+
+                    {isPastDate && (
+                      <div className="text-[14px] font-bold text-[#B4410C] bg-orange-50 border border-orange-200 rounded-xl px-3 py-2">
+                        지난 날짜예요. 지난 일정에 저장돼요
+                      </div>
+                    )}
+
+                    {/* 개별 일정 목록 */}
+                    {currentDay.appointments.map((appt, idx) => (
+                      <div
+                        key={appt.id}
+                        className="border-[1.5px] border-[#E3E8EF] rounded-[20px] p-4 flex flex-col gap-2.5 bg-[#FBFCFD] shadow-xs"
+                      >
+                        <div className="flex items-center justify-between pb-1">
+                          <div className="flex items-center gap-2.5">
+                            <span className="w-8 h-8 rounded-full bg-[#E7F5EC] text-[#1F7A45] text-[18px] font-extrabold flex items-center justify-center">
+                              {idx + 1}
+                            </span>
+                            <span className="text-[19px] font-extrabold">일정 {idx + 1}</span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAppointment(currentDay.id, appt.id)}
+                            className="w-11 h-11 flex items-center justify-center text-slate-400 hover:text-red-500 rounded-xl active:bg-red-50 transition cursor-pointer"
+                            aria-label="일정 삭제"
+                          >
+                            <X className="w-6 h-6 stroke-[2.5]" />
+                          </button>
+                        </div>
+
+                        <div className="text-[16px] font-bold text-[#475569]">시간</div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTimePickerTarget({
+                              dayId: currentDay.id,
+                              apptId: appt.id,
+                              currentTime: appt.time,
+                            })
+                          }
+                          className="w-full text-left min-h-[54px] border-[2.5px] border-[#CBD5E1] rounded-[14px] bg-white px-3.5 py-2 text-[19px] text-[#1F2638] font-extrabold cursor-pointer"
+                        >
+                          {appt.time ? formatTimeKorean(appt.time) : '비어 있어요 (클릭하여 입력)'}
+                        </button>
+
+                        <div className="text-[16px] font-bold text-[#475569]">진료/검사 내용</div>
+                        <input
+                          type="text"
+                          value={appt.title || ''}
+                          placeholder="진료 내용이나 검사 항목을 적어주세요 (선택)"
+                          onChange={(e) =>
+                            handleUpdateApptField(currentDay.id, appt.id, 'title', e.target.value)
+                          }
+                          className="w-full min-h-[54px] border-[2.5px] border-[#CBD5E1] rounded-[14px] bg-white px-3.5 py-2 text-[18px] text-[#1F2638] font-extrabold outline-none"
+                        />
+
+                        <div className="text-[16px] font-bold text-[#475569]">메모</div>
+                        <input
+                          type="text"
+                          value={appt.memo || ''}
+                          placeholder="준비물이나 주의사항을 적어주세요 (선택)"
+                          onChange={(e) =>
+                            handleUpdateApptField(currentDay.id, appt.id, 'memo', e.target.value)
+                          }
+                          className="w-full min-h-[48px] border-[2px] border-[#CBD5E1] rounded-[14px] bg-white px-3.5 py-2 text-[16px] outline-none text-[#1F2638] font-bold"
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleAddAppointment(currentDay.id)}
+                    className="w-full min-h-[54px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[16px] active:scale-98 transition cursor-pointer flex items-center justify-center gap-1"
+                  >
+                    + [{currentDay.short}]에 일정 추가하기
+                  </button>
+                </div>
+              );
+            })()}
+          </>
+        )}
+      </div>
+
+      {/* ─── 하단 고정 등록 버튼 (약등록과 동일: 모든 일정 확인 시 활성화) ──────────────── */}
+      <div className="fixed bottom-4 left-0 right-0 z-30 px-4 pointer-events-none flex justify-center">
+        <div className="w-full max-w-[480px]">
+          {isEditMode ? (
+            <div className="flex items-center gap-2.5 pointer-events-auto w-full">
+              <button
+                type="button"
+                onClick={handleDeleteSchedule}
+                className="flex-1 py-4 bg-rose-500 hover:bg-rose-600 text-white rounded-2xl font-black text-[17px] sm:text-[18px] shadow-xl shadow-rose-600/30 ring-2 ring-rose-300 flex items-center justify-center active:scale-98 transition cursor-pointer text-center whitespace-nowrap"
+              >
+                일정 삭제하기
+              </button>
+              <button
+                type="button"
+                onClick={handleFinalSubmit}
+                className="flex-1 py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[18px] sm:text-[19px] shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300 flex items-center justify-center gap-1.5 active:scale-98 transition cursor-pointer text-center whitespace-nowrap"
+              >
+                <Check className="w-5 h-5 stroke-[3]" />
+                <span>수정 완료하기</span>
+              </button>
+            </div>
+          ) : isDirectInput ? (
             <button
               type="button"
-              disabled={!isDirectInput && totalCount - confirmedCount > 0}
               onClick={handleFinalSubmit}
-              className={`w-full min-h-[64px] rounded-[20px] font-extrabold text-[20px] sm:text-[21px] transition-all flex items-center justify-center gap-2 ${
-                !isDirectInput && totalCount - confirmedCount > 0
-                  ? 'bg-[#CBD5E1] text-[#94A3B8] cursor-not-allowed shadow-none'
-                  : 'bg-gradient-to-r from-[#E86E25] to-[#EB782E] text-white shadow-lg active:scale-[0.99] cursor-pointer'
-              }`}
+              className="pointer-events-auto w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[19px] sm:text-[21px] shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer animate-scale-in"
             >
-              <span>✓</span>
-              <span>병원 일정 최종 등록하기</span>
+              <Check className="w-6 h-6 stroke-[3]" />
+              <span>병원 등록 완료하기</span>
             </button>
-          </div>
+          ) : !allConfirmed ? null : (
+            <button
+              type="button"
+              onClick={handleFinalSubmit}
+              className="pointer-events-auto w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[19px] sm:text-[21px] shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer animate-scale-in"
+            >
+              <Check className="w-6 h-6 stroke-[3]" />
+              <span>병원 등록 완료하기</span>
+            </button>
+          )}
         </div>
       </div>
 

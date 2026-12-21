@@ -19,8 +19,43 @@ export const NoticeLoadingStep: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
+  // 모바일 화면(< 768px)에서만 상단 노치/상태바 및 하단 바 영역을 #FBEFE2로 일치시키기 위한 테마색 및 배경 동기화
+  useEffect(() => {
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (!isMobile) return;
+
+    const originalBodyBg = document.body.style.backgroundColor;
+    const originalHtmlBg = document.documentElement.style.backgroundColor;
+    let metaThemeColor = document.querySelector('meta[name="theme-color"]') as HTMLMetaElement | null;
+    if (!metaThemeColor) {
+      metaThemeColor = document.createElement('meta');
+      metaThemeColor.setAttribute('name', 'theme-color');
+      document.head.appendChild(metaThemeColor);
+    }
+    const originalThemeColor = metaThemeColor.getAttribute('content');
+
+    document.documentElement.style.backgroundColor = '#FBEFE2';
+    document.body.style.backgroundColor = '#FBEFE2';
+    metaThemeColor.setAttribute('content', '#FBEFE2');
+
+    return () => {
+      document.documentElement.style.backgroundColor = originalHtmlBg;
+      document.body.style.backgroundColor = originalBodyBg;
+      if (metaThemeColor && originalThemeColor) {
+        metaThemeColor.setAttribute('content', originalThemeColor);
+      }
+    };
+  }, []);
+
   return (
-    <div className="fixed inset-0 z-50 w-full h-full min-h-[100dvh] bg-[#FBEFE2] text-[#1B2333] flex items-center justify-center font-['Pretendard','Noto_Sans_KR',sans-serif] overflow-hidden select-none">
+    <div
+      className="fixed inset-0 md:absolute md:inset-0 z-50 w-full h-full min-h-[100dvh] md:min-h-0 bg-[#FBEFE2] text-[#1B2333] flex items-center justify-center font-['Pretendard','Noto_Sans_KR',sans-serif] overflow-hidden select-none"
+      style={{
+        backgroundColor: '#FBEFE2',
+        paddingTop: 'env(safe-area-inset-top, 0px)',
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+      }}
+    >
       <main className="w-full max-w-[390px] h-[844px] min-h-[844px] bg-[#FBEFE2] text-[#1B2333] relative overflow-hidden flex flex-col justify-between mx-auto select-none">
         {/* 인라인 애니메이션 스타일 정의 */}
         <style>{`

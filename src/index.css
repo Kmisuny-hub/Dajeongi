@@ -215,10 +215,10 @@ body,
    ========================================================================== */
 .top-gnb-container {
   width: 100%;
-  height: calc(58px + env(safe-area-inset-top, 0px));
-  min-height: calc(58px + env(safe-area-inset-top, 0px));
-  max-height: calc(58px + env(safe-area-inset-top, 0px));
-  padding-top: env(safe-area-inset-top, 0px);
+  height: calc(62px + env(safe-area-inset-top, 0px));
+  min-height: calc(62px + env(safe-area-inset-top, 0px));
+  max-height: calc(62px + env(safe-area-inset-top, 0px));
+  padding-top: calc(4px + env(safe-area-inset-top, 0px));
   position: sticky;
   top: 0;
   z-index: 30;

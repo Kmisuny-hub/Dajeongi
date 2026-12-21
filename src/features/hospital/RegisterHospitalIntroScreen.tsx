@@ -455,8 +455,8 @@ export const RegisterHospitalIntroScreen: React.FC<RegisterHospitalIntroScreenPr
           </div>
         )}
 
-        {/* 본문 스크롤 영역 */}
-        <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-28">
+        {/* 본문 스크롤 영역 (하단 플로팅 버튼 여백 pb-36 sm:pb-40) */}
+        <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-36 sm:pb-40">
           {/* 예시 사진 제목 (숫자 없이 '진료 후 안내문') */}
           <h3 className="text-[19px] sm:text-[20px] font-black text-slate-900 tracking-tight">
             진료 후 안내문
@@ -764,8 +764,8 @@ export const RegisterHospitalIntroScreen: React.FC<RegisterHospitalIntroScreenPr
           <div className="w-16" />
         </header>
 
-        {/* 본문 스크롤 영역: 선택한 사진 확인 및 안내 문구 (하단 플로팅 버튼 여백 pb-28) */}
-        <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-28">
+        {/* 본문 스크롤 영역: 선택한 사진 확인 및 안내 문구 (하단 플로팅 버튼 여백 pb-36 sm:pb-40) */}
+        <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-36 sm:pb-40">
           {/* 가져온 사진 썸네일 (1장이면 단독 뷰, 2장 이상일 때 가로 사진 포함 시 위아래 배치, 모두 세로일 때 2열 그리드) */}
           <section className="space-y-3">
             <div className="flex items-center px-1">

@@ -1,5 +1,6 @@
-import React from 'react';
-import { Building2, Calendar } from 'lucide-react';
+import React, { useEffect } from 'react';
+import confetti from 'canvas-confetti';
+import dajeongHappyImg from '../../../components/HospitalRegister/assets/dajeong_happy.png';
 
 interface MedRegisteredScreenProps {
   onConfirm: () => void;
@@ -14,30 +15,42 @@ export const MedRegisteredScreen: React.FC<MedRegisteredScreenProps> = ({
   durationText,
   summaryContent,
 }) => {
+  useEffect(() => {
+    // 성공 축하 컨페티 효과
+    try {
+      confetti({
+        particleCount: 80,
+        spread: 60,
+        origin: { y: 0.6 },
+      });
+    } catch {
+      // ignore
+    }
+  }, []);
+
   return (
     <div
       className="fixed inset-0 z-50 md:absolute flex flex-col justify-between items-center overflow-hidden font-['Pretendard','Noto_Sans_KR',sans-serif]"
       style={{ backgroundColor: '#F5F6FA' }}
     >
-      <div className="w-full h-full max-w-[430px] mx-auto flex flex-col items-center px-6 pt-[120px] sm:pt-[140px] pb-7 box-border">
+      <div className="w-full h-full max-w-[390px] mx-auto flex flex-col items-center px-[24px] pt-[76px] pb-[38px] box-border relative overflow-hidden">
         {/* 다정이 행복 아바타 + 체크 뱃지 */}
-        <div className="relative w-[140px] h-[140px] shrink-0">
-          <div
-            className="absolute inset-0 rounded-full overflow-hidden"
-            style={{ backgroundColor: '#DCEFE0' }}
-          >
+        <div className="relative w-[130px] h-[130px] flex-shrink-0">
+          <div className="absolute inset-0 rounded-[65px] bg-[#DCEFE0] overflow-hidden">
             <img
-              src="/images/characters/dajeong_happy.png"
+              src={dajeongHappyImg}
               alt="웃고 있는 다정이"
-              className="absolute left-[22px] top-[18px] w-[100px] h-auto select-none"
+              loading="eager"
+              decoding="sync"
+              fetchPriority="high"
+              className="absolute left-[20px] top-[16px] w-[92px] h-auto select-none"
             />
           </div>
           <div
-            className="absolute -right-1 -bottom-0.5 w-12 h-12 box-border rounded-full flex items-center justify-center border-4"
-            style={{ backgroundColor: '#2F8A4E', borderColor: '#F5F6FA' }}
+            className="absolute -right-[4px] -bottom-[2px] w-[44px] h-[44px] box-border rounded-[22px] bg-[#2F8A4E] border-[4px] border-[#F5F6FA] flex items-center justify-center shadow-sm"
             aria-hidden="true"
           >
-            <svg width="24" height="24" viewBox="0 0 24 24">
+            <svg width="22" height="22" viewBox="0 0 24 24">
               <path
                 d="M5 12.5l4.5 4.5L19 7.5"
                 fill="none"
@@ -51,49 +64,77 @@ export const MedRegisteredScreen: React.FC<MedRegisteredScreenProps> = ({
         </div>
 
         {/* 완료 문구 */}
-        <h1 className="mt-7 text-center text-[30px] sm:text-[32px] leading-[44px] font-black text-[#1B2333]">
+        <h1 className="mt-[20px] mb-0 text-center text-[30px] leading-[40px] font-[900] tracking-tight text-[#1B2333]">
           약 등록이
           <br />
           완료되었습니다!
         </h1>
 
         {/* 약 요약 카드 영역 (다녀온 병원 & 복용 기간 표시) */}
-        <section
-          className="mt-8 sm:mt-9 w-full box-border bg-white rounded-[26px] p-6 flex flex-col justify-center gap-4 min-h-[180px] sm:min-h-[200px] shadow-2xs"
-          style={{ border: '1px solid #E3E7EF' }}
-        >
+        <section className="mt-[24px] w-full box-border bg-white border border-[#E3E7EF] rounded-[26px] px-[22px] py-[16px] flex flex-col gap-[12px] shadow-sm">
           {summaryContent ? (
             summaryContent
           ) : (
-            <div className="flex flex-col justify-center gap-4 py-2">
+            <>
               {hospitalName && (
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-[16px]">
                   <div
-                    className="w-12 h-12 shrink-0 rounded-2xl flex items-center justify-center text-[#CF6529]"
-                    style={{ backgroundColor: '#FDEBDD' }}
+                    className="w-[48px] h-[48px] flex-shrink-0 rounded-[14px] bg-[#FDEBDD] flex items-center justify-center"
+                    aria-hidden="true"
                   >
-                    <Building2 className="w-6 h-6 stroke-[2.2]" />
+                    <svg width="26" height="26" viewBox="0 0 24 24">
+                      <path
+                        d="M4 20V8l8-4 8 4v12z"
+                        fill="none"
+                        stroke="#C2591F"
+                        strokeWidth="2.2"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M12 9v6M9 12h6"
+                        stroke="#C2591F"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                      />
+                    </svg>
                   </div>
-                  <span className="text-[21px] sm:text-[23px] font-bold text-[#1B2333] leading-snug truncate">
+                  <span className="text-[22px] leading-[32px] font-[700] text-[#1B2333] break-keep break-words flex-1">
                     {hospitalName}
                   </span>
                 </div>
               )}
 
               {durationText && (
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-[16px]">
                   <div
-                    className="w-12 h-12 shrink-0 rounded-2xl flex items-center justify-center text-[#A8720A]"
-                    style={{ backgroundColor: '#FFF1C9' }}
+                    className="w-[48px] h-[48px] flex-shrink-0 rounded-[14px] bg-[#FFF1C9] flex items-center justify-center"
+                    aria-hidden="true"
                   >
-                    <Calendar className="w-6 h-6 stroke-[2.2]" />
+                    <svg width="26" height="26" viewBox="0 0 24 24">
+                      <rect
+                        x="3.5"
+                        y="5"
+                        width="17"
+                        height="15.5"
+                        rx="3"
+                        fill="none"
+                        stroke="#8A5A12"
+                        strokeWidth="2"
+                      />
+                      <path
+                        d="M3.5 10h17M8 3v4M16 3v4"
+                        stroke="#8A5A12"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                      />
+                    </svg>
                   </div>
-                  <span className="text-[17px] sm:text-[19px] font-bold text-[#1B2333] leading-snug break-keep">
+                  <span className="text-[22px] leading-[32px] font-[700] text-[#1B2333] break-keep flex-1">
                     {durationText}
                   </span>
                 </div>
               )}
-            </div>
+            </>
           )}
         </section>
 
@@ -101,8 +142,7 @@ export const MedRegisteredScreen: React.FC<MedRegisteredScreenProps> = ({
         <button
           type="button"
           onClick={onConfirm}
-          className="mt-auto w-full h-[68px] rounded-[22px] text-white text-[24px] font-extrabold cursor-pointer transition active:scale-98 shadow-md"
-          style={{ backgroundColor: '#CF6529' }}
+          className="mt-auto w-full h-[68px] border-0 rounded-[22px] bg-[#CF6529] hover:bg-[#B8541F] active:scale-[0.99] text-white font-['Pretendard','Noto_Sans_KR',sans-serif] text-[24px] font-[800] cursor-pointer shadow-md transition-all flex items-center justify-center"
         >
           확인
         </button>
