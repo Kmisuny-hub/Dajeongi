@@ -102,14 +102,11 @@ export const INITIAL_SENIORS: SeniorStatus[] = [
     lastActiveTime: '3시간전',
     pairCode: '782914',
     emergencyPhone: '010-8765-4321',
-    guardianName: '보호자',
+    guardianName: '',
     birthDate: '1950-10-25',
     calendarType: 'LUNAR',
     phone: '010-1234-5678',
-    guardianList: [
-      { id: 'g_1', name: '김자녀', relation: '딸', phone: '010-8765-4321' },
-      { id: 'g_2', name: '김다정', relation: '아들', phone: '010-2345-6789' },
-    ],
+    guardianList: [],
   },
   {
     id: 'senior_02',
@@ -120,13 +117,11 @@ export const INITIAL_SENIORS: SeniorStatus[] = [
     lastActiveTime: '20분전',
     pairCode: '439201',
     emergencyPhone: '010-9988-7766',
-    guardianName: '보호자',
+    guardianName: '',
     birthDate: '1947-12-10',
     calendarType: 'SOLAR',
     phone: '010-9988-7766',
-    guardianList: [
-      { id: 'g_1', name: '김자녀', relation: '딸', phone: '010-8765-4321' },
-    ],
+    guardianList: [],
   },
 ];
 
@@ -466,6 +461,64 @@ export const normalizeSeniorId = (id?: string | null): string => {
   return id.replace(/[-_]0?(\d+)/, '_$1');
 };
 
+/**
+ * 시니어 식별자(ID, 복합ID, pairCode 기반 ID)의 모든 동등 ID 집합 반환
+ * 자녀와 시니어 간 홈, 약, 병원 데이터가 완벽히 매핑 연동되도록 지원
+ */
+export function getSeniorMatchingIds(targetSeniorId?: string | null): Set<string> {
+  const ids = new Set<string>();
+  if (!targetSeniorId) return ids;
+  ids.add(targetSeniorId);
+  ids.add(targetSeniorId.replace('_', '-'));
+  ids.add(targetSeniorId.replace('-', '_'));
+  ids.add(normalizeSeniorId(targetSeniorId));
+
+  try {
+    const pool = getRegisteredSeniorsPool();
+    const targetInPool = pool.find(
+      (s) =>
+        s.id === targetSeniorId ||
+        s.id.replace('_', '-') === targetSeniorId.replace('_', '-') ||
+        normalizeSeniorId(s.id) === normalizeSeniorId(targetSeniorId)
+    );
+    if (targetInPool) {
+      if (targetInPool.id) ids.add(targetInPool.id);
+      if (targetInPool.pairCode) {
+        ids.add(`senior_${targetInPool.pairCode}`);
+        ids.add(targetInPool.pairCode);
+      }
+      if (targetInPool.phone && targetInPool.birthDate) {
+        const cleanP = targetInPool.phone.replace(/\D/g, '');
+        const cleanB = targetInPool.birthDate.replace(/\D/g, '');
+        if (cleanP && cleanB) ids.add(`${cleanP}_${cleanB}`);
+      }
+    }
+
+    const regUsers = getRegisteredUsers();
+    const targetInUsers = regUsers.find(
+      (u) =>
+        u.id === targetSeniorId ||
+        (u.phone &&
+          u.birthDate &&
+          `${u.phone.replace(/\D/g, '')}_${u.birthDate.replace(/\D/g, '')}` === targetSeniorId)
+    );
+    if (targetInUsers) {
+      if (targetInUsers.id) ids.add(targetInUsers.id);
+      if (targetInUsers.pairCode) {
+        ids.add(`senior_${targetInUsers.pairCode}`);
+        ids.add(targetInUsers.pairCode);
+      }
+      if (targetInUsers.phone && targetInUsers.birthDate) {
+        const cleanP = targetInUsers.phone.replace(/\D/g, '');
+        const cleanB = targetInUsers.birthDate.replace(/\D/g, '');
+        if (cleanP && cleanB) ids.add(`${cleanP}_${cleanB}`);
+      }
+    }
+  } catch {}
+
+  return ids;
+}
+
 export const isMedicineForSenior = (
   m: MedicineItem,
   targetSeniorId?: string | null
@@ -479,19 +532,28 @@ export const isMedicineForSenior = (
   if (m.seniorId === targetSeniorId) return true;
   if (m.seniorId.replace('_', '-') === targetSeniorId.replace('_', '-')) return true;
   if (normalizeSeniorId(m.seniorId) === normalizeSeniorId(targetSeniorId)) return true;
+  const matchIds = getSeniorMatchingIds(targetSeniorId);
+  if (matchIds.has(m.seniorId)) return true;
+  if (matchIds.has(m.seniorId.replace('_', '-'))) return true;
+  if (matchIds.has(normalizeSeniorId(m.seniorId))) return true;
   return false;
 };
 
 export const isHospitalForSenior = (
-  h: HospitalSchedule & { seniorId?: string },
+  h: HospitalSchedule & { seniorId?: string; userId?: string },
   targetSeniorId?: string | null
 ): boolean => {
   if (!h) return false;
   if (!targetSeniorId) return false;
-  if (!h.seniorId) return false;
-  if (h.seniorId === targetSeniorId) return true;
-  if (h.seniorId.replace('_', '-') === targetSeniorId.replace('_', '-')) return true;
-  if (normalizeSeniorId(h.seniorId) === normalizeSeniorId(targetSeniorId)) return true;
+  const itemSeniorId = h.seniorId || h.userId;
+  if (!itemSeniorId) return false;
+  if (itemSeniorId === targetSeniorId) return true;
+  if (itemSeniorId.replace('_', '-') === targetSeniorId.replace('_', '-')) return true;
+  if (normalizeSeniorId(itemSeniorId) === normalizeSeniorId(targetSeniorId)) return true;
+  const matchIds = getSeniorMatchingIds(targetSeniorId);
+  if (matchIds.has(itemSeniorId)) return true;
+  if (matchIds.has(itemSeniorId.replace('_', '-'))) return true;
+  if (matchIds.has(normalizeSeniorId(itemSeniorId))) return true;
   return false;
 };
 
@@ -953,7 +1015,7 @@ export function useDajeongStore() {
       lastActiveTime: '방금 전 활동',
       pairCode: newSenior.pairCode || String(Math.floor(100000 + Math.random() * 900000)),
       emergencyPhone: newSenior.emergencyPhone || newSenior.phone || '010-0000-0000',
-      guardianName: senior.guardianName || '김자녀',
+      guardianName: senior.guardianName || '',
       birthDate,
       calendarType: newSenior.calendarType || 'LUNAR',
       phone: newSenior.phone || '010-0000-0000',
@@ -1042,7 +1104,7 @@ export function useDajeongStore() {
         lastActiveTime: '방금 전 활동',
         pairCode: cleanCode,
         emergencyPhone: '010-0000-0000',
-        guardianName: currentGuardianName || senior?.guardianName || '김자녀',
+        guardianName: currentGuardianName || senior?.guardianName || '',
         birthDate,
         calendarType: 'LUNAR',
         phone: '010-0000-0000',

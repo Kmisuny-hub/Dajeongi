@@ -417,9 +417,12 @@ export const Signup: React.FC<SignupProps> = ({
     if (selectedRole === 'SENIOR') {
       // [시니어 모드]: 1페이지에서 즉시 완료
       setRole('SENIOR');
+      const cleanP = phone.replace(/\D/g, '');
+      const cleanB = birthDate.replace(/\D/g, '');
+      const seniorId = cleanP && cleanB ? `${cleanP}_${cleanB}` : `senior_${Date.now()}`;
       const seniorAge = calculateKoreanAge(birthDate);
       const seniorObj = {
-        id: `senior_${Date.now()}`,
+        id: seniorId,
         name: name.trim(),
         age: seniorAge,
         batteryLevel: 80,
@@ -436,17 +439,21 @@ export const Signup: React.FC<SignupProps> = ({
       registerSeniorToPool(seniorObj);
 
       updateSeniorProfile({
+        id: seniorId,
         name: name.trim(),
         pairCode: seniorPairCode,
         birthDate: birthDate,
         calendarType: calendarType,
         phone: phone,
         age: seniorAge,
+        guardianName: '',
+        guardianList: [],
       });
       setSeniorsList([seniorObj]);
 
       try {
         const userInfo: RegisteredUser = {
+          id: seniorId,
           name: name.trim(),
           birthDate: birthDate,
           calendarType: calendarType,

@@ -166,7 +166,7 @@ export const storageService = {
         lastActiveTime: u.lastActiveTime || '방금 전',
         pairCode: u.pairCode || '123456',
         emergencyPhone: u.emergencyPhone || u.phone,
-        guardianName: u.guardianName || '김자녀',
+        guardianName: u.guardianName || '',
         birthDate: u.birthDate,
         calendarType: u.calendarType,
         phone: u.phone,

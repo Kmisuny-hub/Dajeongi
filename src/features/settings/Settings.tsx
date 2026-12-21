@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useDajeongStore } from '../../store/dajeongStore';
+import { useDajeongStore, getRegisteredUsers } from '../../store/dajeongStore';
 import { FontSizeOption, UserRole, CalendarType, SeniorStatus } from '../../types';
 import { TopGnb } from '../../components/common/TopGnb';
 import {
@@ -157,38 +157,63 @@ export const Settings: React.FC<SettingsProps> = ({
       if (session?.role === 'GUARDIAN' && session?.name) {
         return {
           name: session.name.trim(),
-          phone: session.phone || '010-9876-5432',
-          birthDate: session.birthDate || '1982-05-15',
+          phone: session.phone || '',
+          birthDate: session.birthDate || '',
         };
       }
       if (u?.role === 'GUARDIAN' && u?.name) {
         return {
           name: u.name.trim(),
-          phone: u.phone || '010-9876-5432',
-          birthDate: u.birthDate || '1982-05-15',
+          phone: u.phone || '',
+          birthDate: u.birthDate || '',
         };
       }
 
-      // 2) senior 객체에 직접 등록된 guardianName이 있는 경우
-      if (senior?.guardianName && senior.guardianName.trim() && senior.guardianName !== '보호자') {
+      // 2) 초대코드(pairCode)를 통해 매핑된 가입된 자녀(GUARDIAN)가 있는 경우
+      const pairCodeToMatch = senior?.pairCode || localStorage.getItem('dajeongi_senior_pair_code');
+      if (pairCodeToMatch) {
+        const cleanPair = pairCodeToMatch.replace(/\D/g, '');
+        const regUsers = getRegisteredUsers();
+        const matchedChild = regUsers.find(
+          (user) =>
+            user.role === 'GUARDIAN' &&
+            user.pairCode &&
+            user.pairCode.replace(/\D/g, '') === cleanPair
+        );
+        if (matchedChild && matchedChild.name && matchedChild.name.trim()) {
+          return {
+            name: matchedChild.name.trim(),
+            phone: matchedChild.phone || '',
+            birthDate: matchedChild.birthDate || '',
+          };
+        }
+      }
+
+      // 3) senior 객체에 직접 등록된 guardianName이 있는 경우 (단, 더미/기본 '보호자'나 '김자녀'는 제외)
+      if (
+        senior?.guardianName &&
+        senior.guardianName.trim() &&
+        senior.guardianName !== '보호자' &&
+        senior.guardianName !== '김자녀'
+      ) {
         return {
           name: senior.guardianName.trim(),
-          phone: '010-9876-5432',
-          birthDate: '1982-05-15',
+          phone: senior.emergencyPhone || '',
+          birthDate: '',
         };
       }
 
-      // 3) 보호자 본인 기본 이름: '김자녀'
+      // 4) 새로 가입했거나 미연동 상태인 경우 -> 빈 값 (기본 '김자녀' 매핑 방지)
       return {
-        name: '김자녀',
-        phone: '010-9876-5432',
-        birthDate: '1982-05-15',
+        name: '',
+        phone: '',
+        birthDate: '',
       };
     } catch {
       return {
-        name: '김자녀',
-        phone: '010-9876-5432',
-        birthDate: '1982-05-15',
+        name: '',
+        phone: '',
+        birthDate: '',
       };
     }
   };
@@ -220,11 +245,28 @@ export const Settings: React.FC<SettingsProps> = ({
     if (senior.calendarType) {
       setProfileCalendarType(senior.calendarType);
     }
-    setAuthGuardianInfo(getInitialGuardianInfo());
+    const guardian = getInitialGuardianInfo();
+    setAuthGuardianInfo(guardian);
+    setIsSeniorFamilyConnected(
+      Boolean(
+        guardian.name &&
+          guardian.name.trim() !== '' &&
+          guardian.name !== '보호자' &&
+          guardian.name !== '김자녀'
+      )
+    );
   }, [senior, role]);
 
   // 2. 가족 연결 현황 상태
-  const [isSeniorFamilyConnected, setIsSeniorFamilyConnected] = useState<boolean>(true);
+  const [isSeniorFamilyConnected, setIsSeniorFamilyConnected] = useState<boolean>(() => {
+    const info = getInitialGuardianInfo();
+    return Boolean(
+      info.name &&
+        info.name.trim() !== '' &&
+        info.name !== '보호자' &&
+        info.name !== '김자녀'
+    );
+  });
   const [isDisconnectModalOpen, setIsDisconnectModalOpen] = useState<boolean>(false);
   const [seniorPairCode, setSeniorPairCode] = useState<string>(senior.pairCode || '593124');
   const [isCodeCopied, setIsCodeCopied] = useState<boolean>(false);
@@ -300,7 +342,7 @@ export const Settings: React.FC<SettingsProps> = ({
         .replace(/님$/, '')
         .replace(/\s*보호자$/, '')
         .trim();
-      setEditName(cleanGuardianName || authGuardianInfo.name || '김자녀');
+      setEditName(cleanGuardianName || authGuardianInfo.name || '보호자');
       setEditPhone(authGuardianInfo.phone);
       setEditBirthDate(authGuardianInfo.birthDate);
       setEditCalendarType('SOLAR');
@@ -507,6 +549,26 @@ export const Settings: React.FC<SettingsProps> = ({
   const handleConfirmDisconnectSeniorFamily = () => {
     setIsDisconnectModalOpen(false);
     setIsSeniorFamilyConnected(false);
+    setAuthGuardianInfo({ name: '', phone: '', birthDate: '' });
+    updateSeniorProfile({ guardianName: '', guardianList: [] });
+
+    // 가입된 자녀 풀에서도 해당 pairCode 연동 해제
+    try {
+      const regUsers = getRegisteredUsers();
+      let hasChange = false;
+      const cleanPair = (senior.pairCode || seniorPairCode).replace(/\D/g, '');
+      const nextUsers = regUsers.map((u) => {
+        if (u.role === 'GUARDIAN' && u.pairCode && u.pairCode.replace(/\D/g, '') === cleanPair) {
+          hasChange = true;
+          return { ...u, pairCode: undefined };
+        }
+        return u;
+      });
+      if (hasChange) {
+        localStorage.setItem('dajeong_registered_users_v1', JSON.stringify(nextUsers));
+      }
+    } catch {}
+
     showToast('보호자와의 가족 연결이 해제되었습니다.');
   };
 
@@ -825,10 +887,12 @@ export const Settings: React.FC<SettingsProps> = ({
                 <div className="flex-1">
                   <p className="text-[15px] text-slate-500">연결된 보호자</p>
                   <p className="text-[20px] font-black text-slate-900">
-                    {isSeniorFamilyConnected ? `${authGuardianInfo.name.replace(/\s*님$/, '') || '김자녀'} 님` : '연결된 보호자 없음'}
+                    {isSeniorFamilyConnected && authGuardianInfo.name
+                      ? `${authGuardianInfo.name.replace(/\s*님$/, '')} 님`
+                      : '연결된 보호자 없음'}
                   </p>
                 </div>
-                {isSeniorFamilyConnected ? (
+                {isSeniorFamilyConnected && authGuardianInfo.name ? (
                   <span className="flex items-center gap-1.5 text-[15px] font-bold text-emerald-600">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                     연결됨
@@ -841,11 +905,11 @@ export const Settings: React.FC<SettingsProps> = ({
                 )}
               </div>
               <p className="px-5 pb-4 text-[15px] text-slate-500 break-keep">
-                {isSeniorFamilyConnected
+                {isSeniorFamilyConnected && authGuardianInfo.name
                   ? '보호자가 복약 시간과 병원 일정을 함께 챙기고 있어요.'
                   : '보호자에게 초대 코드를 전달하여 가족을 연결해 보세요.'}
               </p>
-              {isSeniorFamilyConnected ? (
+              {isSeniorFamilyConnected && authGuardianInfo.name ? (
                 <Row
                   label="연결 해제"
                   muted

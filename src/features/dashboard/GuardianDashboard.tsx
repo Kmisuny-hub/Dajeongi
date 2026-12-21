@@ -4,6 +4,7 @@ import {
   calculateKoreanAge,
   getRegisteredSeniorsPool,
   isMedicineForSenior,
+  isHospitalForSenior,
 } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { TodayMedicineDashboard } from './TodayMedicineDashboard';
@@ -139,7 +140,7 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
     const mergedMap = new Map<string, any>();
 
     storeHospitals.forEach((h: any) => {
-      if (h && h.id && (!h.seniorId || h.seniorId === effectiveSeniorId)) {
+      if (h && h.id && (!h.seniorId || isHospitalForSenior(h, effectiveSeniorId))) {
         mergedMap.set(h.id, h);
       }
     });

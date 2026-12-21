@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useDajeongStore, isMedicineForSenior } from '../../store/dajeongStore';
+import { useDajeongStore, isMedicineForSenior, isHospitalForSenior } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { storageService } from '../../services/storageService';
 import { TodayMedicineDashboard } from './TodayMedicineDashboard';
@@ -65,7 +65,7 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
     const mergedMap = new Map<string, any>();
 
     storeHospitals.forEach((h: any) => {
-      if (h && h.id && (!h.seniorId || h.seniorId === effectiveSeniorId)) {
+      if (h && h.id && (!h.seniorId || isHospitalForSenior(h, effectiveSeniorId))) {
         mergedMap.set(h.id, h);
       }
     });
