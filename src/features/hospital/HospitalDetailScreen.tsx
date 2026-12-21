@@ -2,9 +2,8 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { HospitalSchedule, CalendarType, SeniorStatus } from '../../types';
 import { useDajeongStore } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
-import { ChevronDown, ChevronLeft, ChevronRight, X, CheckCircle2, Clock } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { TopGnb } from '../../components/common/TopGnb';
-import { calendarService, CalendarMedicationCheck } from '../../services/calendarService';
 import { storageService } from '../../services/storageService';
 
 interface HospitalDetailScreenProps {
@@ -46,9 +45,6 @@ interface MonthCalendarDay {
   isBirthday?: boolean;
   birthdayLabel?: string;
   birthdays?: BirthdayEvent[];
-  medications?: CalendarMedicationCheck[];
-  hasMedicineSchedule?: boolean;
-  isAllMedsTaken?: boolean;
 }
 
 /**
@@ -234,8 +230,7 @@ function generateMonthCalendar(
   month: number, // 0-based: 0~11
   hospitals: HospitalSchedule[],
   baseToday = new Date(),
-  birthdayTargets: BirthdayTarget[] = [],
-  calendarStorage: Record<string, any> = {}
+  birthdayTargets: BirthdayTarget[] = []
 ): MonthCalendarDay[] {
   const todayStr = `${baseToday.getFullYear()}-${String(baseToday.getMonth() + 1).padStart(2, '0')}-${String(baseToday.getDate()).padStart(2, '0')}`;
 
@@ -272,10 +267,6 @@ function generateMonthCalendar(
       const dateStr = `${prevYear}-${String(prevMonth + 1).padStart(2, '0')}-${String(curDay).padStart(2, '0')}`;
       const schedules = scheduleMap.get(dateStr) || [];
       const bdays = findBirthdaysForDate(d, birthdayTargets);
-      const calDay = calendarStorage[dateStr];
-      const meds: CalendarMedicationCheck[] = calDay?.medications || [];
-      const hasMed = meds.length > 0;
-      const allTaken = hasMed && meds.every((m) => m.isTaken);
 
       leadingItems.push({
         dateStr,
@@ -289,9 +280,6 @@ function generateMonthCalendar(
         isBirthday: bdays.length > 0,
         birthdayLabel: bdays.map((b) => `${b.relationLabel} (${b.label})`).join(', '),
         birthdays: bdays,
-        medications: meds,
-        hasMedicineSchedule: hasMed,
-        isAllMedsTaken: allTaken,
       });
     }
     days.push(...leadingItems);
@@ -305,10 +293,6 @@ function generateMonthCalendar(
     const schedules = scheduleMap.get(dateStr) || [];
     const isHoliday = (month + 1 === 12 && d === 25);
     const bdays = findBirthdaysForDate(curDate, birthdayTargets);
-    const calDay = calendarStorage[dateStr];
-    const meds: CalendarMedicationCheck[] = calDay?.medications || [];
-    const hasMed = meds.length > 0;
-    const allTaken = hasMed && meds.every((m) => m.isTaken);
 
     days.push({
       dateStr,
@@ -322,9 +306,6 @@ function generateMonthCalendar(
       isBirthday: bdays.length > 0,
       birthdayLabel: bdays.map((b) => `${b.relationLabel} (${b.label})`).join(', '),
       birthdays: bdays,
-      medications: meds,
-      hasMedicineSchedule: hasMed,
-      isAllMedsTaken: allTaken,
     });
   }
 
@@ -342,10 +323,6 @@ function generateMonthCalendar(
       const dateStr = `${nextYear}-${String(nextMonth + 1).padStart(2, '0')}-${String(curDay).padStart(2, '0')}`;
       const schedules = scheduleMap.get(dateStr) || [];
       const bdays = findBirthdaysForDate(d, birthdayTargets);
-      const calDay = calendarStorage[dateStr];
-      const meds: CalendarMedicationCheck[] = calDay?.medications || [];
-      const hasMed = meds.length > 0;
-      const allTaken = hasMed && meds.every((m) => m.isTaken);
 
       days.push({
         dateStr,
@@ -359,9 +336,6 @@ function generateMonthCalendar(
         isBirthday: bdays.length > 0,
         birthdayLabel: bdays.map((b) => `${b.relationLabel} (${b.label})`).join(', '),
         birthdays: bdays,
-        medications: meds,
-        hasMedicineSchedule: hasMed,
-        isAllMedsTaken: allTaken,
       });
     }
   }
@@ -539,19 +513,13 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
     }
   };
 
-  // 캘린더 스토리지 데이터 동기화 조회 (복약 Dot 및 일자별 스케줄)
-  const calendarStorage = useMemo(() => {
-    return calendarService.getCalendarData(targetSeniorId);
-  }, [targetSeniorId, hospitals]);
-
-  // 월 달력 데이터 생성 (양력/음력 한국식 달력 자녀 + 시니어 생일 동시 자동 연동 + 복약 파이프라인)
+  // 월 달력 데이터 생성 (병원 일정 전용 캘린더)
   const monthCalendarDays = generateMonthCalendar(
     calendarYear,
     calendarMonth,
     seniorHospitals,
     today,
-    birthdayTargets,
-    calendarStorage
+    birthdayTargets
   );
 
   const selectedCalendarDay = monthCalendarDays.find((d) => d.dateStr === selectedDate);
@@ -825,19 +793,7 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                             <span className="hidden sm:inline">예약</span>
                           </span>
                         )}
-                        {cell.hasMedicineSchedule && (
-                          <span
-                            className={`inline-flex items-center gap-0.5 text-[11px] font-black px-1.5 py-0.2 rounded-md ${
-                              cell.isAllMedsTaken
-                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                : 'bg-amber-100 text-amber-800 border border-amber-300'
-                            }`}
-                            title={cell.isAllMedsTaken ? '🟢 모든 약 복약 완료' : '🟡 복약 예정 (대기)'}
-                          >
-                            <span>{cell.isAllMedsTaken ? '🟢' : '🟡'}</span>
-                          </span>
-                        )}
-                        {!cell.isBirthday && !cell.hasSchedule && !cell.hasMedicineSchedule && (
+                        {!cell.isBirthday && !cell.hasSchedule && (
                           <span className="text-xs text-transparent select-none">·</span>
                         )}
                       </div>
@@ -894,61 +850,6 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                       </div>
                     );
                   })}
-                </div>
-              )}
-
-              {/* 선택된 날짜의 복약 스케줄 연동 카드 */}
-              {selectedCalendarDay?.medications && selectedCalendarDay.medications.length > 0 && (
-                <div className="bg-white rounded-3xl p-5 border-2 border-slate-200 shadow-xs space-y-3">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xl">💊</span>
-                      <h5 className="text-[18px] font-black text-slate-900">당일 복약 스케줄</h5>
-                    </div>
-                    <span
-                      className={`text-[13px] font-bold px-2.5 py-1 rounded-xl ${
-                        selectedCalendarDay.isAllMedsTaken
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-orange-100 text-orange-800'
-                      }`}
-                    >
-                      {selectedCalendarDay.isAllMedsTaken ? '전체 복약 완료 🧡' : '복약 대기'}
-                    </span>
-                  </div>
-                  <div className="space-y-2">
-                    {selectedCalendarDay.medications.map((med) => (
-                      <div
-                        key={med.id}
-                        className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-100"
-                      >
-                        <div>
-                          <p className="text-[16px] font-black text-slate-900">{med.medName}</p>
-                          <p className="text-[13px] font-bold text-slate-500">
-                            {med.timeSlot === 'MORNING'
-                              ? '아침'
-                              : med.timeSlot === 'LUNCH'
-                              ? '점심'
-                              : med.timeSlot === 'DINNER'
-                              ? '저녁'
-                              : '취침전'}{' '}
-                            {med.scheduledTime && `(${med.scheduledTime})`}
-                            {med.hospitalName && ` · ${med.hospitalName}`}
-                          </p>
-                        </div>
-                        {med.isTaken ? (
-                          <span className="flex items-center gap-1 text-[13px] font-black text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-xl border border-emerald-200">
-                            <CheckCircle2 className="w-4 h-4" />
-                            <span>복용 완료</span>
-                          </span>
-                        ) : (
-                          <span className="flex items-center gap-1 text-[13px] font-bold text-slate-400 bg-slate-100 px-2.5 py-1 rounded-xl">
-                            <Clock className="w-4 h-4" />
-                            <span>예정</span>
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
                 </div>
               )}
 
