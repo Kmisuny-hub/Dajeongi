@@ -799,38 +799,11 @@ export const Signup: React.FC<SignupProps> = ({
               />
             </div>
 
-            {/* 2. 생년월일 (8자리) 필드 - 라벨 우측 양력/음력 토글 및 100% 가로폭 인풋 */}
+            {/* 2. 생년월일 (8자리) 필드 */}
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-black text-slate-800">
-                  생년월일 (8자리) <span className="text-orange-500">*</span>
-                </label>
-                {/* 양력 / 음력 선택 세그먼트 버튼 */}
-                <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setCalendarType('SOLAR')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition active:scale-95 flex items-center justify-center whitespace-nowrap ${
-                      calendarType === 'SOLAR'
-                        ? 'bg-orange-500 text-white shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    양력
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCalendarType('LUNAR')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition active:scale-95 flex items-center justify-center whitespace-nowrap ${
-                      calendarType === 'LUNAR'
-                        ? 'bg-orange-500 text-white shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    음력
-                  </button>
-                </div>
-              </div>
+              <label className="block text-xs font-black text-slate-800 mb-1.5">
+                생년월일 (8자리) <span className="text-orange-500">*</span>
+              </label>
               <input
                 type="tel"
                 name="signup_birth_date"

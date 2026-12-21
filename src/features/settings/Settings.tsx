@@ -14,7 +14,7 @@ import {
   UserX,
 } from 'lucide-react';
 
-export type VoiceCharacter = 'GRANDDAUGHTER' | 'GRANDSON' | 'DEFAULT';
+export type VoiceCharacter = 'granddaughter' | 'grandson' | 'default_voice';
 
 export interface VoiceCharacterOption {
   id: VoiceCharacter;
@@ -30,37 +30,37 @@ export interface VoiceCharacterOption {
 
 export const VOICE_OPTIONS: VoiceCharacterOption[] = [
   {
-    id: 'GRANDDAUGHTER',
+    id: 'granddaughter',
     name: '다정한 손녀 목소리',
     sub: '애교 있고 또박또박 챙겨줘요',
     emoji: '👧',
     badge: '다정함',
     pitch: 1.3,
     rate: 1.05,
-    speechText: '할머니, 할아버지! 오늘 약 잊지 말고 꼭 챙겨 드세요~ 사랑해요!',
-    audioSrc: '/audio/granddaughter.mp3',
+    speechText: '약 드실 시간이에요!',
+    audioSrc: '/static/audio/granddaughter_0.mp3',
   },
   {
-    id: 'GRANDSON',
+    id: 'grandson',
     name: '씩씩한 손자 목소리',
     sub: '밝고 힘차게 알려줘요',
     emoji: '👦',
     badge: '활기참',
     pitch: 1.2,
     rate: 1.0,
-    speechText: '할아버지! 오늘 씩씩하게 약 드실 시간이에요! 제가 응원할게요!',
-    audioSrc: '/audio/grandson.mp3',
+    speechText: '약 드실 시간이에요!',
+    audioSrc: '/static/audio/grandson_0.mp3',
   },
   {
-    id: 'DEFAULT',
+    id: 'default_voice',
     name: '기본 목소리',
     sub: '편안하고 또렷한 안내 음성',
     emoji: '👩',
     badge: '표준',
     pitch: 1.0,
     rate: 0.9,
-    speechText: '안녕하세요. 다정이 복약 시간입니다. 처방받으신 약을 복용해 주세요.',
-    audioSrc: '/audio/default_voice.mp3',
+    speechText: '약 드실 시간이에요!',
+    audioSrc: '/static/audio/default_voice_0.mp3',
   },
 ];
 
@@ -289,9 +289,14 @@ export const Settings: React.FC<SettingsProps> = ({
   });
 
   const [voiceType, setVoiceType] = useState<VoiceCharacter>(() => {
-    const saved = (localStorage.getItem('dajeong_voice_type') || localStorage.getItem('dajeong_voice_character')) as VoiceCharacter;
-    if (saved && VOICE_OPTIONS.some((opt) => opt.id === saved)) return saved;
-    return 'GRANDDAUGHTER';
+    const saved = localStorage.getItem('dajeong_voice_type') || localStorage.getItem('dajeong_voice_character');
+    if (saved) {
+      const lower = saved.toLowerCase();
+      if (lower.includes('granddaughter') || lower.includes('dajeong')) return 'granddaughter';
+      if (lower.includes('grandson')) return 'grandson';
+      if (lower.includes('default')) return 'default_voice';
+    }
+    return 'granddaughter';
   });
   const [isPlayingVoice, setIsPlayingVoice] = useState<boolean>(false);
 
@@ -749,21 +754,21 @@ export const Settings: React.FC<SettingsProps> = ({
     },
     {
       q: '가족 연동 코드는 어디서 보나요?',
-      a: '보호자 화면의 가족 연결 메뉴에서 코드를 확인하고 입력할 수 있어요.',
+      a: "'계정/설정' 페이지의 '가족 연결 메뉴'에서 코드를 확인하고 입력할 수 있어요.",
     },
     {
       q: '알림 소리가 잘 안 들려요',
       a: '휴대폰 소리 크기를 올리고, 위의 알림 목소리에서 다른 목소리를 골라 보세요.',
     },
     {
-      q: '검사 전날 금식도 알려주나요?',
-      a: '병원 안내문을 등록하면 금식이 필요한 날 전날 저녁에 알려드려요.',
+      q: '병원가기전날 일정을 알려주나요?',
+      a: '병원 안내문을 등록하면 병원가기전 일정을 알려드려요.',
     },
   ];
 
   // 고객센터 문의 (이메일 복사)
   const handleContactClick = () => {
-    const email = 'help@dajeongi.kr';
+    const email = 'songpa_ai05@iceu.kr';
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(email);
     }
@@ -790,12 +795,12 @@ export const Settings: React.FC<SettingsProps> = ({
 
   // 서비스 이용약관
   const handleOpenTerms = () => {
-    window.open('https://notion.so', '_blank', 'noopener,noreferrer');
+    window.open('https://app.notion.com/p/4390daa1141b80d1a53fe3989eb6bac1?source=copy_link', '_blank', 'noopener,noreferrer');
   };
 
   // 개인정보 처리방침
   const handleOpenPrivacy = () => {
-    window.open('https://notion.so', '_blank', 'noopener,noreferrer');
+    window.open('https://app.notion.com/p/4390daa1141b80c2bbdec9fd269ebf82?source=copy_link', '_blank', 'noopener,noreferrer');
   };
 
   // 로그아웃 / 회원탈퇴 모달 상태
@@ -849,13 +854,24 @@ export const Settings: React.FC<SettingsProps> = ({
         {/* 1. 프로필 정보 카드 */}
         {/* ============================================================== */}
         <div className="bg-white border-2 border-slate-200 rounded-3xl p-5 flex items-center gap-4">
-          <div className="w-16 h-16 shrink-0 rounded-full bg-slate-100 flex items-center justify-center text-[36px]">
-            {role === 'SENIOR' ? '👵' : '🧑'}
+          <div className="w-16 h-16 shrink-0 rounded-full bg-gradient-to-tr from-orange-100 to-amber-50 border border-orange-200/80 p-1 flex items-center justify-center shadow-xs overflow-hidden">
+            {role === 'SENIOR' ? (
+              <img
+                src="/static/images/dajeongi_character_transparent.png"
+                alt="어르신 프로필 아이콘"
+                className="w-full h-full object-contain filter drop-shadow-xs"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = '/static/images/dajeongi_character.png';
+                }}
+              />
+            ) : (
+              <span className="text-[32px]">🧑</span>
+            )}
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-[20px] sm:text-[22px] font-black text-slate-900 whitespace-nowrap overflow-hidden text-ellipsis">
               {role === 'SENIOR'
-                ? (profileName.endsWith('어르신') ? profileName : `${profileName} 어르신`)
+                ? `${profileName.replace(/\s*(어르신|님)$/, '').trim() || profileName}님`
                 : (authGuardianInfo.name.endsWith('님')
                     ? authGuardianInfo.name
                     : `${authGuardianInfo.name}님`)}
@@ -865,7 +881,7 @@ export const Settings: React.FC<SettingsProps> = ({
             </p>
             <p className="text-[16px] text-slate-500 whitespace-nowrap">
               {role === 'SENIOR'
-                ? `${profileBirthDate.replace(/-/g, '.')} (${profileCalendarType === 'LUNAR' ? '음력' : '양력'})`
+                ? `${profileBirthDate.replace(/-/g, '.')}`
                 : `${authGuardianInfo.birthDate.replace(/-/g, '.')}`}
             </p>
           </div>
@@ -1052,6 +1068,9 @@ export const Settings: React.FC<SettingsProps> = ({
                   setVoiceType(v.id);
                   localStorage.setItem('dajeong_voice_type', v.id);
                   localStorage.setItem('dajeong_voice_character', v.id);
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new Event('dajeongi_store_update'));
+                  }
                   showToast(`${v.name}로 설정되었습니다. 👧`);
                 }}
                 className="w-full min-h-[72px] flex items-center gap-4 px-5 py-4 text-left border-t-2 border-slate-100 first:border-t-0 active:bg-slate-50 transition"
@@ -1130,7 +1149,7 @@ export const Settings: React.FC<SettingsProps> = ({
         <Section title="고객 지원">
           <Row
             label="고객센터 문의하기"
-            sub="help@dajeongi.kr"
+            sub="songpa_ai05@iceu.kr"
             onClick={handleContactClick}
           />
           <Row
@@ -1234,39 +1253,11 @@ export const Settings: React.FC<SettingsProps> = ({
                 {phoneError && <p className="mt-1 text-[13px] font-bold text-rose-500">{phoneError}</p>}
               </div>
 
-              {/* 생년월일 입력 및 양력/음력 토글 (모바일 짤림 방지: 라벨 우측 컴팩트 토글 배치 및 인풋 100% 폭) */}
+              {/* 생년월일 입력 */}
               <div>
-                <div className="flex items-center justify-between mb-1.5 gap-1.5">
-                  <label className="text-[14px] sm:text-[15px] font-bold text-slate-700">
-                    생년월일 <span className="text-slate-400 font-normal text-xs">(YYYY-MM-DD)</span>
-                  </label>
-                  {role === 'SENIOR' && (
-                    <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setEditCalendarType('SOLAR')}
-                        className={`px-3 py-1 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
-                          editCalendarType === 'SOLAR'
-                            ? 'bg-white text-orange-600 shadow-xs font-black'
-                            : 'text-slate-500 hover:text-slate-700'
-                        }`}
-                      >
-                        양력
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditCalendarType('LUNAR')}
-                        className={`px-3 py-1 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
-                          editCalendarType === 'LUNAR'
-                            ? 'bg-white text-orange-600 shadow-xs font-black'
-                            : 'text-slate-500 hover:text-slate-700'
-                        }`}
-                      >
-                        음력
-                      </button>
-                    </div>
-                  )}
-                </div>
+                <label className="block text-[15px] font-bold text-slate-700 mb-1.5">
+                  생년월일 <span className="text-slate-400 font-normal text-xs">(YYYY-MM-DD)</span>
+                </label>
                 <input
                   type="text"
                   value={editBirthDate}
@@ -1542,7 +1533,7 @@ export const Settings: React.FC<SettingsProps> = ({
       {/* 14. 하단 플로팅 토스트 메시지 알림 바 */}
       {/* ============================================================== */}
       {toastMessage && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-5 py-3.5 bg-slate-900/95 text-white text-[15px] font-bold rounded-2xl shadow-xl backdrop-blur-xs flex items-center gap-2 max-w-[90vw] animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-[380px] px-5 py-3.5 bg-slate-900/95 text-white text-[15px] font-bold rounded-2xl shadow-xl backdrop-blur-xs flex items-center justify-center text-center gap-2 animate-in fade-in slide-in-from-bottom-4 duration-200">
           <span>{toastMessage}</span>
         </div>
       )}

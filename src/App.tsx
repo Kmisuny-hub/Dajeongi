@@ -238,29 +238,23 @@ export const App: React.FC = () => {
     }
 
     if (matchingMeds.length > 0) {
-      const firstMed = matchingMeds[0];
-      const count = matchingMeds.length;
-      const medNameSummary =
-        count > 1 ? `${firstMed.name} 외 ${count - 1}개` : firstMed.name;
-      const hospInfo = firstMed.hospitalName ? `${firstMed.hospitalName} ` : '';
-
       return {
         title: `[복약 알림] ${seniorName}님 ${targetSlotLabel} 복약 시간`,
-        body: `${hospInfo}${medNameSummary} 드실 시간이에요! 터치하여 복약 확인해 주세요.`,
+        body: '약 드실 시간이에요!',
         slot: targetSlotLabel,
       };
     }
 
     return {
       title: `[복약 알림] ${seniorName}님 ${targetSlotLabel} 복약 시간`,
-      body: '약 드실 시간이에요! 터치하여 확인해 주세요.',
+      body: '약 드실 시간이에요!',
       slot: targetSlotLabel,
     };
   };
 
   const [pushBannerData, setPushBannerData] = useState<{ title: string; body: string }>({
     title: '[복약 알림] 어머님 복용 알림 시간',
-    body: '약 드실 시간이에요! 터치하여 확인해 주세요.',
+    body: '약 드실 시간이에요!',
   });
 
   // 3초 뒤 상단 가상 인앱 푸시 배너 출현 스케줄링 (커스텀 제목 및 내용 지원)
@@ -409,14 +403,9 @@ export const App: React.FC = () => {
 
             const slotLabel = slotMap[firstDue.timeSlot] || '아침';
             const seniorName = senior?.name || userName || '어르신';
-            const hospText = firstDue.hospitalName ? `${firstDue.hospitalName} ` : '';
-            const medNames =
-              dueMeds.length > 1
-                ? `${firstDue.name} 외 ${dueMeds.length - 1}개`
-                : firstDue.name;
 
             const title = `[복약 알림] ${seniorName}님 ${slotLabel} 복약 시간`;
-            const body = `${hospText}${medNames} 드실 시간이에요! 터치하여 복약 확인해 주세요.`;
+            const body = '약 드실 시간이에요!';
 
             // 1. 인앱 가상 푸시 배너 발송
             setPushBannerData({ title, body });
