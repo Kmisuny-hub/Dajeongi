@@ -142,6 +142,9 @@ export function registerSeniorToPool(senior: SeniorStatus) {
       pool.push(senior);
     }
     localStorage.setItem(SENIORS_POOL_KEY, JSON.stringify(pool));
+    try {
+      window.dispatchEvent(new CustomEvent('dajeongi_sync_senior', { detail: { senior } }));
+    } catch {}
   } catch {}
 }
 
@@ -289,6 +292,9 @@ export function saveRegisteredUser(user: RegisteredUser): void {
     }
 
     localStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(users));
+    try {
+      window.dispatchEvent(new CustomEvent('dajeongi_sync_user', { detail: { user: newUser } }));
+    } catch {}
   } catch {}
 }
 
