@@ -435,19 +435,11 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
       </div>
 
       {/* 2. 중앙 메인 컨텐츠 영역 (세로 스크롤 없이 한 화면에 컴팩트 Fit) */}
-      <div className="w-full max-w-md flex flex-col items-center text-center my-auto py-1 space-y-2 sm:space-y-2.5">
-        {/* ① [상단 텍스트 알림 문구] - 2줄 구성 (1줄: 박할매님 아침 / 2줄: 약 드실 시간이에요!) */}
-        <div className="flex flex-col items-center justify-center text-center space-y-0.5">
-          <div className="flex items-baseline justify-center gap-2">
-            <span className="text-xl sm:text-2xl font-bold text-slate-100 tracking-tight drop-shadow-md">
-              {displayName}
-            </span>
-            <span className="text-3xl sm:text-4xl font-black text-orange-400 tracking-wide drop-shadow-md">
-              {timeSlot}
-            </span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug drop-shadow-md">
-            {getStepMessage()}
+      <div className="w-full max-w-md flex flex-col items-center text-center mt-2 sm:mt-3 mb-auto py-1 space-y-2 sm:space-y-2.5">
+        {/* ① [상단 텍스트 알림 문구] - 1줄 구성 (저녁 약 드실 시간이에요!) */}
+        <div className="flex items-center justify-center text-center pt-1 pb-0.5">
+          <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight drop-shadow-md">
+            <span className="text-orange-400 font-black">{timeSlot}</span> 약 드실 시간이에요!
           </h2>
         </div>
 
@@ -520,8 +512,8 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
             </div>
           </div>
 
-          {/* 실물 약 사진 영역 (사진 없으면 파란 모자의 다정이 캐릭터 표출) */}
-          <div className="w-full h-32 sm:h-36 rounded-2xl overflow-hidden bg-orange-50/50 border-2 border-orange-200 flex items-center justify-center relative shadow-inner">
+          {/* 실물 약 사진 영역 (기존보다 0.3배 확대) */}
+          <div className="w-full h-44 sm:h-48 rounded-2xl overflow-hidden bg-orange-50/50 border-2 border-orange-200 flex items-center justify-center relative shadow-inner">
             {hasPhoto ? (
               <img
                 src={currentMed.imageUrl}
@@ -529,7 +521,7 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
                 onError={() => {
                   setImageError((prev) => ({ ...prev, [currentMed.id]: true }));
                 }}
-                className="w-full h-full object-contain p-1.5"
+                className="w-full h-full object-contain p-1"
               />
             ) : (
               /* 사진 미등록 시: 파란 모자를 쓴 다정이 아기 캐릭터 이미지 표출 */
@@ -537,7 +529,7 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
                 <img
                   src={CHARACTER_IMAGE_URL}
                   alt="파란 모자를 쓴 다정이 캐릭터"
-                  className="w-20 h-20 sm:w-24 sm:h-24 object-contain drop-shadow-md"
+                  className="w-28 h-28 sm:w-32 sm:h-32 object-contain drop-shadow-md"
                 />
                 <span className="text-[11px] font-bold text-slate-500">
                   약 봉투의 이름을 확인해 주세요
@@ -546,32 +538,29 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
             )}
           </div>
 
-          {/* ④ 대표 약품명 & 당부 메시지 (복합 투약량은 인지 피로 방지를 위해 완전 삭제) */}
-          <div className="space-y-1 pt-0.5">
+          {/* ④ 대표 약품명 */}
+          <div className="pt-0.5">
             <h3 className="text-xl sm:text-2xl font-black text-black tracking-tight leading-snug">
               {currentMed.name}
             </h3>
-            <p className="text-xs sm:text-sm font-bold text-orange-950 leading-relaxed bg-orange-50 px-3 py-1.5 rounded-xl border border-orange-200">
-              {currentMed.guideMessage || '※ 충분한 미온수와 함께 천천히 삼켜주세요.'}
-            </p>
           </div>
         </div>
 
-        {/* ⑤ [메인 조작 버튼]: 후속 약 여부에 따라 정밀 분기 */}
+        {/* ⑤ [메인 조작 버튼] */}
         <div className="w-full max-w-md mx-auto pt-0.5">
           <button
             type="button"
             onClick={handleNextMedicine}
-            className="w-full py-3 sm:py-3.5 px-5 rounded-2xl bg-orange-500 hover:bg-orange-600 active:scale-95 text-white shadow-xl transition flex flex-col items-center justify-center gap-0.5 border-2 border-orange-300 cursor-pointer"
+            className="w-full py-3.5 sm:py-4 px-5 rounded-2xl bg-orange-500 hover:bg-orange-600 active:scale-95 text-white shadow-xl transition flex flex-col items-center justify-center gap-0.5 border-2 border-orange-300 cursor-pointer"
           >
-            <span className="text-lg sm:text-xl font-black leading-tight tracking-tight">
-              {isFinalMedicine
-                ? `${timeSlot} 약 모두 먹었어요 🎉`
-                : '이 약 먹었어요 🧡'}
+            <span className="text-xl sm:text-2xl font-black leading-tight tracking-tight">
+              먹었으면 눌러주세요
             </span>
-            <span className="text-xs sm:text-sm font-bold text-orange-100 tracking-wide flex items-center gap-1">
-              {getSubGuideText()}
-            </span>
+            {!isFinalMedicine && (
+              <span className="text-xs sm:text-sm font-bold text-orange-100 tracking-wide flex items-center gap-1">
+                {getSubGuideText()}
+              </span>
+            )}
           </button>
         </div>
       </div>
