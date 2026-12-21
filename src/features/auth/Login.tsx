@@ -256,28 +256,44 @@ export const Login: React.FC<LoginProps> = ({
         connectSeniorByPairCode(matchedUser.pairCode);
       }
     } else {
-      // 시니어 로그인 시: 매핑된 자녀가 등록되어 있다면 보호자명 자동 연동
+      // 시니어 로그인 시: 매핑된 자녀가 등록되어 있다면 보호자명 자동 연동, 없으면 빈 값 (기본 김자녀 매핑 방지)
       let mappedGuardianName = '';
+      let mappedGuardianList: { id: string; name: string; relation: string; phone: string }[] = [];
       if (matchedUser.pairCode) {
         try {
           const regUsers = getRegisteredUsers();
+          const cleanPair = matchedUser.pairCode.replace(/\D/g, '');
           const childUser = regUsers.find(
-            (u) => u.role === 'GUARDIAN' && u.pairCode === matchedUser.pairCode
+            (u) => u.role === 'GUARDIAN' && u.pairCode && u.pairCode.replace(/\D/g, '') === cleanPair
           );
           if (childUser) {
             mappedGuardianName = childUser.name;
+            mappedGuardianList = [
+              {
+                id: `g_${childUser.id || Date.now()}`,
+                name: childUser.name,
+                relation: '자녀',
+                phone: childUser.phone || '',
+              },
+            ];
           }
         } catch {}
       }
 
+      const cleanP = matchedUser.phone.replace(/\D/g, '');
+      const cleanB = matchedUser.birthDate.replace(/\D/g, '');
+      const seniorId = matchedUser.id || (cleanP && cleanB ? `${cleanP}_${cleanB}` : `senior_${Date.now()}`);
+
       updateSeniorProfile({
+        id: seniorId,
         name: matchedName,
         birthDate: matchedUser.birthDate,
         calendarType: matchedCalendarType,
         phone: matchedUser.phone,
         age: calculatedAge,
         pairCode: matchedUser.pairCode,
-        ...(mappedGuardianName ? { guardianName: mappedGuardianName } : {}),
+        guardianName: mappedGuardianName,
+        guardianList: mappedGuardianList,
       });
     }
 
