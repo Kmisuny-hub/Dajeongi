@@ -51,86 +51,229 @@ export function buildTitle(
     if (p && p.en) mapB.set(p.en.toLowerCase(), p.ko);
   }
 
-  // A와 B 검증
-  let hasMismatch = false;
-  let reason = '';
+  const untranslatedWords: string[] = [];
 
-  for (const w of words) {
-    const lower = w.toLowerCase();
+  // 단어별로 번역 확인 및 치환: 번역이 확실한 단어는 한글로, 미번역/불일치 단어는 원문 영문 유지
+  const translated = raw.replace(/[A-Za-z]+/g, (match) => {
+    const lower = match.toLowerCase();
     const transA = mapA.get(lower);
     const transB = mapB.get(lower);
 
-    if (!transA) {
-      hasMismatch = true;
-      reason = `영문 단어 '${w}'의 번역 정보가 누락되었습니다.`;
-      break;
+    // 1차 번역이 존재하고, 2차 번역과 일치하거나 2차 번역이 없는 경우 치환
+    if (transA && (!transB || transA === transB)) {
+      return transA;
     }
 
-    // B에도 단어가 존재하는데 A와 번역이 다를 경우
-    if (transB && transA !== transB) {
-      hasMismatch = true;
-      reason = `영문 단어 '${w}'에 대해 1차(${transA})와 2차(${transB}) 번역이 일치하지 않습니다.`;
-      break;
-    }
-  }
+    // 번역되지 않았거나 1/2차 불일치인 단어는 원문 유지하고 체크 목록에 추가
+    untranslatedWords.push(match);
+    return match;
+  });
 
-  if (hasMismatch) {
+  if (untranslatedWords.length > 0) {
     return {
-      title: raw,
+      title: translated,
       check: true,
-      flagReason: reason || '번역이 확실하지 않아서 종이에 적힌 그대로 두었어요.',
+      flagReason: `일부 영문(${untranslatedWords.join(', ')})은 종이에 적힌 그대로 두었어요.`,
     };
   }
-
-  // 정규식 치환을 통해 괄호, 기호, 띄어쓰기는 그대로 유지하고 단어만 치환
-  const translated = raw.replace(/[A-Za-z]+/g, (match) => {
-    const ko = mapA.get(match.toLowerCase());
-    return ko || match;
-  });
 
   return { title: translated, check: false };
 }
 
 /**
- * 2. 24시간제 시각 문자열 정규화 (HH:MM)
- * - 숫자로 된 명확한 시/분이 없을 경우(예: '오후', '오전', '미정' 등) null 반환
+ * 2. 시각 유틸리티 및 오전/오후 판별 엔진
  */
-export function normalizeTime(rawTime: string | null | undefined): string | null {
+
+function isNonTimePhrase(str: string): boolean {
+  if (!str) return true;
+  const trimmed = str.trim();
+  if (
+    /(\d+\s*시간\s*(전|금식)|\d+\s*층|\d+\s*호기)/.test(trimmed) &&
+    !/(\d{1,2}\s*:\s*\d{2}|\d{1,2}\s*시(?!간))/.test(trimmed)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function parseRawHourMin(rawTime: string | null | undefined): {
+  hour: number;
+  min: number;
+  meridiemInText?: 'AM' | 'PM' | null;
+} | null {
   if (!rawTime) return null;
   const trimmed = rawTime.trim();
-  if (!trimmed) return null;
+  if (!trimmed || isNonTimePhrase(trimmed)) return null;
 
-  // 1) 10:30 또는 10:30:00 형태
+  let meridiemInText: 'AM' | 'PM' | null = null;
+  if (/오후|pm/i.test(trimmed)) meridiemInText = 'PM';
+  else if (/오전|am/i.test(trimmed)) meridiemInText = 'AM';
+
+  // 1) 시간 범위 형태 우선 검사 (예: "3-4시", "3~4시", "오후 3-4시", "5~6시", "3시-4시", "3시~4시", "15:00~16:00")
+  // -> 앞쪽의 더 빠른 시작 시각을 추출
+  const matchRange = trimmed.match(
+    /(오전|오후|am|pm)?\s*(\d{1,2})(?:\s*시(?:\s*(\d{1,2})분|\s*반)?|\s*:\s*(\d{2}))?\s*[-~～]\s*(\d{1,2})/i
+  );
+  if (matchRange) {
+    const h = parseInt(matchRange[2], 10);
+    let m = 0;
+    if (matchRange[3]) {
+      m = parseInt(matchRange[3], 10);
+    } else if (matchRange[4]) {
+      m = parseInt(matchRange[4], 10);
+    } else if (trimmed.includes('반')) {
+      m = 30;
+    }
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+      return { hour: h, min: m, meridiemInText };
+    }
+  }
+
+  // 2) 10:30, 16:00, 4:00 형태
   const matchColon = trimmed.match(/(\d{1,2})\s*:\s*(\d{2})/);
   if (matchColon) {
     const h = parseInt(matchColon[1], 10);
-    const m = matchColon[2];
-    const isPm = /오후|pm|PM/.test(trimmed);
-    const isAm = /오전|am|AM/.test(trimmed);
-    let hour = h;
-    if (isPm && h < 12) hour += 12;
-    if (isAm && h === 12) hour = 0;
-    if (hour >= 0 && hour <= 23 && parseInt(m, 10) >= 0 && parseInt(m, 10) <= 59) {
-      return `${String(hour).padStart(2, '0')}:${m}`;
+    const m = parseInt(matchColon[2], 10);
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+      return { hour: h, min: m, meridiemInText };
     }
   }
 
-  // 2) 10시 30분 또는 10시 형태
-  const matchKorean = trimmed.match(/(오전|오후|am|pm)?\s*(\d{1,2})\s*시\s*(\d{1,2})?\s*분?/i);
+  // 3) 10시 30분, 1시 30분, 3시 반 형태
+  const matchKorean = trimmed.match(/(오전|오후|am|pm)?\s*(\d{1,2})\s*시(?!간)\s*(?:(\d{1,2})\s*분|반)?/i);
   if (matchKorean) {
-    let hour = parseInt(matchKorean[2], 10);
-    const min = matchKorean[3] ? parseInt(matchKorean[3], 10) : 0;
-    const isPm = /오후|pm/i.test(matchKorean[1] || '');
-    const isAm = /오전|am/i.test(matchKorean[1] || '');
-    if (isPm && hour < 12) hour += 12;
-    if (isAm && hour === 12) hour = 0;
-    if (hour >= 0 && hour <= 23 && min >= 0 && min <= 59) {
-      return `${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+    const h = parseInt(matchKorean[2], 10);
+    let m = 0;
+    if (matchKorean[3]) {
+      m = parseInt(matchKorean[3], 10);
+    } else if (matchKorean[0].includes('반')) {
+      m = 30;
+    }
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+      return { hour: h, min: m, meridiemInText };
     }
   }
 
-  // 명확한 숫자 시각이 없으면 빈칸(null) 처리
   return null;
+}
+
+function getMeridiem(
+  mer?: string | null,
+  rawTime?: string | null,
+  sourceText?: string | null
+): 'AM' | 'PM' | null {
+  if (mer) {
+    if (/오후|pm/i.test(mer)) return 'PM';
+    if (/오전|am/i.test(mer)) return 'AM';
+  }
+  if (rawTime) {
+    if (/오후|pm/i.test(rawTime)) return 'PM';
+    if (/오전|am/i.test(rawTime)) return 'AM';
+  }
+  if (sourceText) {
+    if (/오후|pm/i.test(sourceText)) return 'PM';
+    if (/오전|am/i.test(sourceText)) return 'AM';
+  }
+  return null;
+}
+
+/**
+ * [오전/오후 판별 순서 (설계 규칙)]
+ * 1. 시가 13~23이거나 0시대면 24시간제로 보고 그대로 쓴다. 확인 표시 없음.
+ * 2. A와 B 둘 다 같은 오전/오후 표시를 읽었으면 그대로 따른다. 확인 표시 없음.
+ * 3. 한쪽만 오전/오후를 읽었으면 읽은 쪽을 따르고 확인 표시를 붙인다.
+ * 4. 한쪽은 오전, 한쪽은 오후면 숫자대로 두고 확인 표시를 붙인다.
+ * 5. 둘 다 표시가 없으면(또는 B 결과가 없으면 A가 표시 없음일 때) 휴리스틱 보정을 한다.
+ *    - 시가 1~6이면 오후로 바꾸고(1:30 → 13:30) 확인 표시를 붙인다.
+ *    - 시가 7~12면 그대로 둔다.
+ */
+export function resolveAppointmentTime(
+  rawA: RawAppointment,
+  rawB?: RawAppointment | GeminiResponseB['appointments'][0]
+): { time: string | null; timeCheck: boolean; flagReason?: string } {
+  const parsedA = parseRawHourMin(rawA.arrival_time_raw || rawA.exam_time_raw);
+  const parsedB = parseRawHourMin(rawB?.arrival_time_raw || rawB?.exam_time_raw);
+
+  if (!parsedA && !parsedB) {
+    return { time: null, timeCheck: false };
+  }
+
+  const primary = parsedA || parsedB!;
+  const hour = primary.hour;
+  const min = primary.min;
+
+  const merA = getMeridiem(rawA.meridiem_on_paper, rawA.arrival_time_raw || rawA.exam_time_raw, rawA.source_text);
+  const merB = rawB
+    ? getMeridiem(rawB.meridiem_on_paper, rawB.arrival_time_raw || rawB.exam_time_raw, rawB.source_text)
+    : null;
+
+  let finalHour = hour;
+  let timeCheck = false;
+  let flagReason: string | undefined = undefined;
+
+  // 1. 시가 13~23이거나 0시대면 24시간제로 보고 그대로 쓴다.
+  if ((hour >= 13 && hour <= 23) || hour === 0) {
+    finalHour = hour;
+    timeCheck = false;
+  }
+  // 2. A와 B 둘 다 같은 오전/오후 표시를 읽었으면 그대로 따른다.
+  else if (merA !== null && merB !== null && merA === merB) {
+    if (merA === 'PM') {
+      finalHour = hour < 12 ? hour + 12 : hour;
+    } else if (merA === 'AM') {
+      finalHour = hour === 12 ? 0 : hour;
+    }
+    timeCheck = false;
+  }
+  // 4. 한쪽은 오전, 한쪽은 오후면 숫자대로 두고 확인 표시를 붙인다.
+  else if (merA !== null && merB !== null && merA !== merB) {
+    finalHour = hour;
+    timeCheck = true;
+    flagReason = '오전인지 오후인지 종이와 같은지 확인해 주세요.';
+  }
+  // 3. 한쪽만 오전/오후를 읽었으면 읽은 쪽을 따르고 확인 표시를 붙인다.
+  else if ((merA !== null && merB === null) || (merA === null && merB !== null)) {
+    const effectiveMer = merA || merB;
+    if (effectiveMer === 'PM') {
+      finalHour = hour < 12 ? hour + 12 : hour;
+    } else if (effectiveMer === 'AM') {
+      finalHour = hour === 12 ? 0 : hour;
+    }
+    timeCheck = true;
+    flagReason = '오전인지 오후인지 종이와 같은지 확인해 주세요.';
+  }
+  // 5. 둘 다 표시가 없으면 (휴리스틱 보정)
+  else {
+    if (hour >= 1 && hour <= 6) {
+      finalHour = hour + 12; // 1~6시는 오후로 보정
+      timeCheck = true;
+      flagReason = '오전인지 오후인지 종이와 같은지 확인해 주세요.';
+    } else {
+      finalHour = hour === 12 ? 12 : hour; // 7~12시는 그대로
+      timeCheck = false;
+    }
+  }
+
+  const finalTime = `${String(finalHour).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+
+  // [서버/클라이언트 로그] 개인정보 제외하고 시간 원문, meridiem, 최종 결과 기록
+  console.log(
+    `[ClinicNotice OCR] Time Resolution - A: { raw: "${rawA.arrival_time_raw || rawA.exam_time_raw || ''}", meridiem: "${rawA.meridiem_on_paper || ''}" }, B: { raw: "${rawB?.arrival_time_raw || rawB?.exam_time_raw || ''}", meridiem: "${rawB?.meridiem_on_paper || ''}" } -> Resolved: "${finalTime}", timeCheck: ${timeCheck}`
+  );
+
+  return { time: finalTime, timeCheck, flagReason };
+}
+
+/**
+ * 24시간제 시각 문자열 정규화 (단일 문자열 처리용 fallback)
+ */
+export function normalizeTime(rawTime: string | null | undefined): string | null {
+  const parsed = parseRawHourMin(rawTime);
+  if (!parsed) return null;
+  let hour = parsed.hour;
+  if (parsed.meridiemInText === 'PM' && hour < 12) hour += 12;
+  if (parsed.meridiemInText === 'AM' && hour === 12) hour = 0;
+  return `${String(hour).padStart(2, '0')}:${String(parsed.min).padStart(2, '0')}`;
 }
 
 /**
@@ -226,26 +369,14 @@ export function resolveDate(
   const baseDate = parseDateToObj(baseVisitDate || '') || new Date();
   const baseYear = baseDate.getFullYear();
 
-  // 1) YYYY.MM.DD 또는 YYYY-MM-DD
+  // 1) YYYY.MM.DD 또는 YYYY-MM-DD (연도가 종이에 명시된 경우 그대로 사용)
   const ymdMatch = clean.match(/(\d{4})[.\-/년\s]+(\d{1,2})[.\-/월\s]+(\d{1,2})/);
   if (ymdMatch) {
-    let y = parseInt(ymdMatch[1], 10);
+    const y = parseInt(ymdMatch[1], 10);
     const mNum = parseInt(ymdMatch[2], 10);
     const dNum = parseInt(ymdMatch[3], 10);
     const m = String(mNum).padStart(2, '0');
     const d = String(dNum).padStart(2, '0');
-
-    // 만약 파싱된 날짜의 연도가 현재 기준 연도보다 과거인 경우 (샘플 사진 등), 현재 연도 또는 다가오는 연도로 보정
-    const parsedDate = new Date(y, mNum - 1, dNum);
-    if (parsedDate < baseDate) {
-      if (y < baseYear) {
-        y = baseYear;
-        const candidateDate = new Date(y, mNum - 1, dNum);
-        if (candidateDate < baseDate) {
-          y += 1;
-        }
-      }
-    }
 
     return `${y}-${m}-${d}`;
   }
@@ -391,13 +522,11 @@ export function processPipeline(
     // 1) 날짜 계산
     let dateStr = '';
     let isEstimated = false;
-    let memoText = '';
 
     if (rawAppt.relative_raw && (!rawAppt.date_raw || rawAppt.date_raw.trim() === '')) {
       const calc = calculateRelativeDate(rawAppt.relative_raw, visitDateValue);
       dateStr = calc.date;
       isEstimated = true;
-      memoText = calc.memo;
     } else if (rawAppt.date_raw) {
       const resolved = resolveDate(rawAppt.date_raw, visitDateValue);
       dateStr = resolved || rawAppt.date_raw;
@@ -407,14 +536,9 @@ export function processPipeline(
       dateStr = visitDateValue; // fallback
     }
 
-    // 2) 시간 정규화
-    const arrivalTime = normalizeTime(rawAppt.arrival_time_raw);
-    const examTime = normalizeTime(rawAppt.exam_time_raw);
-
-    // 도착 시간과 검사 시간이 둘 다 있는 경우 memo에 표시
-    if (arrivalTime && examTime && arrivalTime !== examTime && !memoText) {
-      memoText = `${examTime} 검사`;
-    }
+    // 2) 시간 계산 및 오전/오후 검증 엔진 적용
+    const timeResolution = resolveAppointmentTime(rawAppt, pairB);
+    const resolvedTime = timeResolution.time;
 
     // 3) 번역 검증
     const translatedResult = buildTitle(
@@ -423,19 +547,23 @@ export function processPipeline(
       pairB?.word_pairs || []
     );
 
-    // 4) 두 번 읽기 비교
+    // 4) 두 번 읽기 비교 (날짜 등)
     const dualReadResult = compareDualRead(rawAppt, pairB);
 
     const checkStatus = {
-      time: dualReadResult.timeCheck,
+      time: timeResolution.timeCheck,
       title: translatedResult.check,
     };
 
-    let flagReason = translatedResult.flagReason || dualReadResult.flagReason || null;
+    let flagReason =
+      timeResolution.flagReason ||
+      translatedResult.flagReason ||
+      dualReadResult.flagReason ||
+      null;
 
     const viewItem: ViewAppointmentItem = {
       id: `appt_${Date.now()}_${itemCounter++}`,
-      time: arrivalTime || examTime || null,
+      time: resolvedTime,
       title: translatedResult.title || (isEstimated ? '' : null),
       memo: null, // 메모는 AI가 읽지 않고 빈칸으로 유지
       flagReason,

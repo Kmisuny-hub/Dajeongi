@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>병원 등록 완료 화면 (B안)</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;800;900&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; background: #E9EBF0; }
+  .screen { width: 390px; height: 844px; margin: 0 auto; box-sizing: border-box; background: #F5F6FA; font-family: 'Pretendard', 'Noto Sans KR', sans-serif; color: #1B2333; display: flex; flex-direction: column; align-items: center; padding: 140px 24px 28px; }
+
+  .avatar { position: relative; width: 140px; height: 140px; flex-shrink: 0; }
+  .avatar-circle { position: absolute; inset: 0; border-radius: 70px; background: #DCEFE0; overflow: hidden; }
+  .avatar-circle img { position: absolute; left: 22px; top: 18px; width: 100px; height: auto; }
+  .check-badge { position: absolute; right: -4px; bottom: -2px; width: 48px; height: 48px; box-sizing: border-box; border-radius: 24px; background: #2F8A4E; border: 4px solid #F5F6FA; display: flex; align-items: center; justify-content: center; }
+
+  h1 { margin: 28px 0 0; text-align: center; font-size: 32px; line-height: 44px; font-weight: 900; }
+
+  .summary { margin-top: 36px; width: 100%; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3E7EF; border-radius: 26px; padding: 16px 22px; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; align-items: center; gap: 16px; }
+  .icon { width: 48px; height: 48px; flex-shrink: 0; border-radius: 14px; display: flex; align-items: center; justify-content: center; }
+  .icon.hospital { background: #FDEBDD; }
+  .icon.dept { background: #E4F2E8; }
+  .icon.date { background: #FFF1C9; }
+  .row span { font-size: 22px; line-height: 32px; font-weight: 700; }
+
+  .confirm { margin-top: auto; width: 100%; height: 68px; border: 0; border-radius: 22px; background: #CF6529; color: #FFFFFF; font-family: inherit; font-size: 24px; font-weight: 800; cursor: pointer; }
+</style>
+</head>
+<body>
+<main class="screen">
+  <div class="avatar">
+    <div class="avatar-circle"><img src="./assets/dajeong_happy.png" alt="웃고 있는 다정이"></div>
+    <div class="check-badge" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+  </div>
+
+  <h1>병원 등록이<br>완료되었습니다!</h1>
+
+  <section class="summary">
+    <div class="row">
+      <div class="icon hospital" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M4 20V8l8-4 8 4v12z" fill="none" stroke="#C2591F" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 9v6M9 12h6" stroke="#C2591F" stroke-width="2.4" stroke-linecap="round"/></svg></div>
+      <span>분당서울대학교병원</span>
+    </div>
+    <div class="row">
+      <div class="icon dept" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M6 3v6a4 4 0 0 0 8 0V3M10 13v3a4 4 0 0 0 8 0v-2" fill="none" stroke="#2F7D45" stroke-width="2.2" stroke-linecap="round"/><circle cx="18" cy="12" r="2" fill="none" stroke="#2F7D45" stroke-width="2.2"/></svg></div>
+      <span>비뇨의학과</span>
+    </div>
+    <div class="row">
+      <div class="icon date" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="#8A5A12" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="#8A5A12" stroke-width="2" stroke-linecap="round"/></svg></div>
+      <span>7월 5일 (월) 외 1개</span>
+    </div>
+  </section>
+
+  <button class="confirm" type="button">확인</button>
+</main>
+</body>
+</html>
