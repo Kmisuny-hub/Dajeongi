@@ -29,14 +29,15 @@ export const STORAGE_KEYS = {
 } as const;
 
 export interface DajeongiUser {
-  id: string;
+  id: string; // 핸드폰번호_생년월일 (예: "01087654321_19540101")
   name: string;
   phone: string;
   birthDate: string;
   calendarType: CalendarType;
   role: UserRole;
   pairCode?: string;
-  guardianName?: string;
+  guardianName?: string; // 연결된 보호자 성함 (예: "김민수")
+  guardianRelation?: string; // 가족 관계 (예: "아들")
   guardianPhone?: string;
   emergencyPhone?: string;
   batteryLevel?: number;
@@ -94,7 +95,7 @@ export function getEffectiveSeniorId(explicitId?: string | null): string {
     const userId = localStorage.getItem(STORAGE_KEYS.CURRENT_USER_ID);
     if (userRole === 'SENIOR' && userId) return userId;
   }
-  return 'senior-01';
+  return '01087654321_19540101';
 }
 
 /**
@@ -456,7 +457,8 @@ export const storageService = {
       calendarType: 'SOLAR',
       role: 'SENIOR',
       pairCode: '782914',
-      guardianName: '김민수 (아들)',
+      guardianName: '김민수',
+      guardianRelation: '아들',
       guardianPhone: '010-9999-8888',
       emergencyPhone: '010-8765-4321',
       batteryLevel: 92,
@@ -533,9 +535,7 @@ export const storageService = {
         date: tomorrowStr,
         time: '오전 10:00',
         dDay: 1,
-        fastingRequired: true,
-        fastingNote: '진료 전 혈액검사 예정 - 아침 식사 및 물 절대 금식',
-        memo: '혈압약은 새벽 6시 전 소량의 물과 함께 복용 가능',
+        memo: '진료 전 혈액검사 예정 (아침 식사 및 물 절대 금식 필수), 혈압약은 새벽 6시 전 소량의 물과 함께 복용 가능',
         location: '본관 2층 소화기내과 4번 진료실',
         registeredBy: 'GUARDIAN',
       },
