@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useDajeongStore } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
-import { storageService } from '../../services/storageService';
+import { storageService, getEffectiveSeniorId } from '../../services/storageService';
 import { TodayMedicineDashboard } from './TodayMedicineDashboard';
 import { WeeklyHospitalDashboard } from './WeeklyHospitalDashboard';
 import { SafeReportCard } from '../../components/SafeReport';
@@ -32,7 +32,12 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
   const { senior } = useDajeongStore();
   const { activeSeniorId, targetSeniorId } = useActiveSenior();
 
-  const effectiveSeniorId = targetSeniorId || activeSeniorId || senior?.id || '';
+  const effectiveSeniorId =
+    senior?.id ||
+    targetSeniorId ||
+    activeSeniorId ||
+    getEffectiveSeniorId() ||
+    '';
 
   // 실시간 스토리지 변경 이벤트 구독
   const [storageUpdateTrigger, setStorageUpdateTrigger] = useState(0);

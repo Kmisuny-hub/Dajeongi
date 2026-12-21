@@ -462,6 +462,8 @@ export const Signup: React.FC<SignupProps> = ({
         saveRegisteredUser(userInfo);
         syncService.syncAll().catch(() => {});
         localStorage.setItem('user_info', JSON.stringify(userInfo));
+        localStorage.setItem('dajeongi_active_senior_id', seniorId);
+        localStorage.setItem('dajeongi_current_user_id', seniorId);
         localStorage.setItem(
           'dajeong_auth_session',
           JSON.stringify({
@@ -498,7 +500,11 @@ export const Signup: React.FC<SignupProps> = ({
       }
 
       try {
+        const cleanPDigits = phone.replace(/\D/g, '');
+        const cleanBDigits = birthDate.replace(/\D/g, '');
+        const guardianId = cleanPDigits && cleanBDigits ? `${cleanPDigits}_${cleanBDigits}` : `user_${Date.now()}`;
         const userInfo: RegisteredUser = {
+          id: guardianId,
           name: name.trim(),
           birthDate: birthDate,
           calendarType: calendarType,
@@ -510,6 +516,12 @@ export const Signup: React.FC<SignupProps> = ({
         saveRegisteredUser(userInfo);
         syncService.syncAll().catch(() => {});
         localStorage.setItem('user_info', JSON.stringify(userInfo));
+        localStorage.setItem('dajeongi_current_user_id', guardianId);
+        if (cleanCode.length === 6) {
+          localStorage.setItem('dajeongi_active_senior_id', `senior_${cleanCode}`);
+        } else {
+          localStorage.removeItem('dajeongi_active_senior_id');
+        }
         localStorage.setItem(
           'dajeong_auth_session',
           JSON.stringify({

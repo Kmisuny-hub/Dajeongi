@@ -300,6 +300,11 @@ export const Login: React.FC<LoginProps> = ({
       const cleanB = matchedUser.birthDate.replace(/\D/g, '');
       const seniorId = matchedUser.id || (cleanP && cleanB ? `${cleanP}_${cleanB}` : `senior_${Date.now()}`);
 
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('dajeongi_active_senior_id', seniorId);
+        localStorage.setItem('dajeongi_current_user_id', seniorId);
+      }
+
       updateSeniorProfile({
         id: seniorId,
         name: matchedName,
