@@ -35,7 +35,6 @@ export const TodayMedicineDashboard: React.FC<TodayMedicineDashboardProps> = ({
   onOpenDetail,
   onSlotClick,
   onToggleTaken,
-  isSeniorView,
   seniorInfo,
 }) => {
   // 슬롯별 신호등 상태 계산
