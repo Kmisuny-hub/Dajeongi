@@ -148,7 +148,16 @@ export function registerSeniorToPool(senior: SeniorStatus) {
       (s) => (senior.pairCode && s.pairCode === senior.pairCode) || s.id === senior.id
     );
     if (idx >= 0) {
-      pool[idx] = { ...pool[idx], ...senior };
+      pool[idx] = {
+        ...pool[idx],
+        ...senior,
+        // 기존에 연동된 guardianName/guardianList가 있고 신규 객체에 없을 때 보존
+        guardianName: senior.guardianName || pool[idx].guardianName || '',
+        guardianList:
+          senior.guardianList && senior.guardianList.length > 0
+            ? senior.guardianList
+            : pool[idx].guardianList || [],
+      };
     } else {
       pool.push(senior);
     }
@@ -161,7 +170,35 @@ export function findSeniorByPairCode(pairCode: string): SeniorStatus | null {
   const cleanCode = pairCode.replace(/\D/g, '');
   if (cleanCode.length !== 6) return null;
   const pool = getRegisteredSeniorsPool();
-  return pool.find((s) => s.pairCode === cleanCode) || null;
+  const inPool = pool.find((s) => s.pairCode === cleanCode);
+  if (inPool) return inPool;
+
+  // 2차 탐색: 가입 회원 풀(RegisteredUser)에서 일치하는 시니어 조회 및 자동 풀 등록
+  try {
+    const regUsers = getRegisteredUsers();
+    const matchedReg = regUsers.find((u) => u.role === 'SENIOR' && u.pairCode === cleanCode);
+    if (matchedReg) {
+      const seniorFromReg: SeniorStatus = {
+        id: matchedReg.id || `senior_${cleanCode}`,
+        name: matchedReg.name,
+        age: calculateKoreanAge(matchedReg.birthDate),
+        batteryLevel: 80,
+        isCharging: false,
+        lastActiveTime: '방금 전 활동',
+        pairCode: cleanCode,
+        emergencyPhone: matchedReg.phone,
+        guardianName: '',
+        birthDate: matchedReg.birthDate,
+        calendarType: matchedReg.calendarType || 'LUNAR',
+        phone: matchedReg.phone,
+        guardianList: [],
+      };
+      registerSeniorToPool(seniorFromReg);
+      return seniorFromReg;
+    }
+  } catch {}
+
+  return null;
 }
 
 /**
@@ -177,7 +214,7 @@ export function getRegisteredUsers(): RegisteredUser[] {
       users = [...INITIAL_REGISTERED_USERS];
     }
 
-    // localStorage에 기존에 저장된 user_info가 있다면 목록에 자동 동기화
+    // localStorage에 기존에 저장된 user_info 또는 dajeong_auth_session이 있다면 목록에 자동 동기화
     const userInfoRaw = localStorage.getItem('user_info');
     if (userInfoRaw) {
       try {
@@ -200,6 +237,34 @@ export function getRegisteredUsers(): RegisteredUser[] {
               calendarType: singleUser.calendarType || 'LUNAR',
               pairCode: singleUser.pairCode,
               createdAt: singleUser.createdAt || new Date().toISOString(),
+            });
+          }
+        }
+      } catch {}
+    }
+
+    const authSessionRaw = localStorage.getItem('dajeong_auth_session');
+    if (authSessionRaw) {
+      try {
+        const sess = JSON.parse(authSessionRaw);
+        if (sess?.birthDate && sess?.phone && sess?.name) {
+          const cleanP = sess.phone.replace(/\D/g, '');
+          const cleanB = sess.birthDate.replace(/\D/g, '');
+          const exists = users.some(
+            (u) =>
+              u.phone.replace(/\D/g, '') === cleanP &&
+              u.birthDate.replace(/\D/g, '') === cleanB
+          );
+          if (!exists) {
+            users.push({
+              id: `user_${Date.now()}`,
+              name: sess.name,
+              birthDate: sess.birthDate,
+              phone: sess.phone,
+              role: sess.role || 'SENIOR',
+              calendarType: sess.calendarType || 'LUNAR',
+              pairCode: sess.pairCode,
+              createdAt: sess.loginAt || new Date().toISOString(),
             });
           }
         }
@@ -914,8 +979,55 @@ export function useDajeongStore() {
       return { success: false, message: '어르신은 최대 10명까지만 연동 가능합니다.' };
     }
 
-    if (seniors.some((s) => s.pairCode === cleanCode)) {
-      return { success: false, message: '이미 연동 목록에 존재하는 어르신입니다.' };
+    // 현재 로그인된 자녀 이름/전화번호 파악
+    let currentGuardianName = '';
+    let currentGuardianPhone = '';
+    try {
+      const sess = localStorage.getItem('dajeong_auth_session');
+      if (sess) {
+        const parsed = JSON.parse(sess);
+        if (parsed.role === 'GUARDIAN') {
+          currentGuardianName = parsed.name || '';
+          currentGuardianPhone = parsed.phone || '';
+        }
+      }
+      if (!currentGuardianName) {
+        const u = localStorage.getItem('user_info');
+        if (u) {
+          const parsed = JSON.parse(u);
+          if (parsed.role === 'GUARDIAN') {
+            currentGuardianName = parsed.name || '';
+            currentGuardianPhone = parsed.phone || '';
+          }
+        }
+      }
+    } catch {}
+
+    // 이미 연동 목록에 존재하는 어르신인 경우: 활성 시니어로 즉시 전환 및 상태 동기화
+    const existingIndex = seniors.findIndex((s) => s.pairCode === cleanCode);
+    if (existingIndex >= 0) {
+      const existing = seniors[existingIndex];
+      const updated: SeniorStatus = {
+        ...existing,
+        ...(customName?.trim() ? { name: customName.trim() } : {}),
+        ...(currentGuardianName && (!existing.guardianName || existing.guardianName === '보호자')
+          ? { guardianName: currentGuardianName }
+          : {}),
+      };
+      const nextList = [...seniors];
+      nextList[existingIndex] = updated;
+      setSeniorsState(nextList);
+      setSeniorState(updated);
+      localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify(nextList));
+      localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(updated));
+      localStorage.setItem('dajeongi_active_senior_id', updated.id);
+      registerSeniorToPool(updated);
+      notifyStoreChange();
+      return {
+        success: true,
+        message: `${updated.name}님과 연동되었습니다! 🧡`,
+        senior: updated,
+      };
     }
 
     let target = findSeniorByPairCode(cleanCode);
@@ -930,23 +1042,59 @@ export function useDajeongStore() {
         lastActiveTime: '방금 전 활동',
         pairCode: cleanCode,
         emergencyPhone: '010-0000-0000',
-        guardianName: senior?.guardianName || '김자녀',
+        guardianName: currentGuardianName || senior?.guardianName || '김자녀',
         birthDate,
         calendarType: 'LUNAR',
         phone: '010-0000-0000',
-        guardianList: [],
+        guardianList: currentGuardianName
+          ? [{ id: `g_${Date.now()}`, name: currentGuardianName, relation: '자녀', phone: currentGuardianPhone || '010-0000-0000' }]
+          : [],
       };
       registerSeniorToPool(target);
-    } else if (customName?.trim()) {
-      target = { ...target, name: customName.trim() };
-      registerSeniorToPool(target);
+    } else {
+      let shouldUpdate = false;
+      let updatedTarget = { ...target };
+      if (customName?.trim()) {
+        updatedTarget.name = customName.trim();
+        shouldUpdate = true;
+      }
+      if (currentGuardianName && (!updatedTarget.guardianName || updatedTarget.guardianName === '보호자')) {
+        updatedTarget.guardianName = currentGuardianName;
+        shouldUpdate = true;
+      }
+      if (shouldUpdate) {
+        target = updatedTarget;
+        registerSeniorToPool(target);
+      }
     }
+
+    // 자녀 계정에 pairCode 양방향 매핑 영구 저장
+    try {
+      const uRaw = localStorage.getItem('user_info');
+      if (uRaw) {
+        const u = JSON.parse(uRaw);
+        if (u.role === 'GUARDIAN' && u.pairCode !== cleanCode) {
+          u.pairCode = cleanCode;
+          localStorage.setItem('user_info', JSON.stringify(u));
+          saveRegisteredUser(u);
+        }
+      }
+      const sRaw = localStorage.getItem('dajeong_auth_session');
+      if (sRaw) {
+        const s = JSON.parse(sRaw);
+        if (s.role === 'GUARDIAN' && s.pairCode !== cleanCode) {
+          s.pairCode = cleanCode;
+          localStorage.setItem('dajeong_auth_session', JSON.stringify(s));
+        }
+      }
+    } catch {}
 
     const nextList = [...seniors, target].slice(0, 10);
     setSeniorsState(nextList);
     setSeniorState(target);
     localStorage.setItem(STORAGE_KEYS.SENIORS_LIST, JSON.stringify(nextList));
     localStorage.setItem(STORAGE_KEYS.SENIOR, JSON.stringify(target));
+    localStorage.setItem('dajeongi_active_senior_id', target.id);
     notifyStoreChange();
 
     return {
