@@ -34,6 +34,7 @@ import {
 import { PipelineExecutionOutput } from '../../components/PillRegister/GeminiOCRService';
 import { MedRegisteredScreen } from './components/MedRegisteredScreen';
 import { clearMedicineCameraSession } from './RegisterMedicineIntroScreen';
+import { preloadCommonAssets } from '../../utils/imagePreloader';
 
 interface RegisterMedicineDetailScreenProps {
   onBackToHome: () => void;
@@ -518,6 +519,11 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
     }
     return [];
   });
+
+  // 완료 화면 캐릭터 이미지 사전 프리로드
+  useEffect(() => {
+    preloadCommonAssets();
+  }, []);
 
   // 약 검색 진입 시 약 카드 추가/삭제에 따라 상단 '약 이름' 자동 동기화 (예: 총 N개 등록 시 'OO 외 (N-1)개')
   useEffect(() => {
@@ -1216,7 +1222,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
       return;
     }
 
-    // [개발자 C 전담 로직] 사진으로 등록하기 진입 시: 4대 시간대별 slotCards 기반 등록
+    // [개발자 C 전담 로직] 사진으로 등록하기 진입 시: 병원 기준으로 4대 시간대별 약들을 묶어서 등록
     if (!isFromDrugSearch && !isEditing) {
       const slotMap: Record<Slot, MedicineTimeSlot> = {
         morning: 'MORNING',
@@ -1233,39 +1239,47 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
       };
 
       const ocrItemsToRegister: Array<Parameters<typeof addMedicines>[0][0]> = [];
+      const hospitalName = medicineTitle.trim() || '처방약';
 
       SLOT_ORDER.forEach((slot) => {
         const cards = slotCards[slot] || [];
-        const medSlot = slotMap[slot];
-        cards.forEach((c) => {
-          const displayTitle = getPouchDisplayName(c);
-          const pillsList =
-            c.pills && c.pills.length > 0
-              ? c.pills.map((p) => `${p.name} 1정`)
-              : [`${displayTitle} 1포`];
-          const cardImg = c.imageUrl || initialPillPhotoUrl || undefined;
-          const cardPhotoItems: MedicinePhotoItem[] = [];
-          if (cardImg) {
-            cardPhotoItems.push({
-              imageUrl: cardImg,
-              dosageText: `${c.doseText || '1포'} (${displayTitle})`,
-            });
-          }
+        if (cards.length === 0) return;
 
-          ocrItemsToRegister.push({
-            seniorId: effectiveSeniorId,
-            name: displayTitle,
-            hospitalName: medicineTitle.trim() || '',
-            timeSlot: medSlot,
-            scheduledTime: slotTimes[medSlot] || defaultTimes[medSlot],
-            isTaken: false,
-            pills: pillsList,
+        const medSlot = slotMap[slot];
+
+        // 해당 시간대의 모든 약 카드들을 photoItems 목록으로 통합
+        const cardPhotoItems: MedicinePhotoItem[] = cards.map((c) => {
+          const displayTitle = getPouchDisplayName(c);
+          const cardImg = c.imageUrl || initialPillPhotoUrl || undefined;
+          return {
+            imageUrl: cardImg || '',
             dosageText: `${c.doseText || '1포'} (${displayTitle})`,
-            photoItems: cardPhotoItems,
-            precautions: `${c.timing || '식후 30분'} 복용, 충분한 물과 함께 섭취하세요.`,
-            imageUrl: cardImg,
-            registeredBy: role,
-          });
+          };
+        });
+
+        // 알약 구성 목록 통합
+        const pillsList = cards.flatMap((c) =>
+          c.pills && c.pills.length > 0
+            ? c.pills.map((p) => `${p.name} 1정`)
+            : [`${getPouchDisplayName(c)} 1포`]
+        );
+
+        // 첫 번째 카드의 복약 시기(예: 식후 30분) 우선 참조
+        const firstTiming = cards.find((c) => c.timing)?.timing || '식후 30분';
+
+        ocrItemsToRegister.push({
+          seniorId: effectiveSeniorId,
+          name: hospitalName,
+          hospitalName: hospitalName,
+          timeSlot: medSlot,
+          scheduledTime: slotTimes[medSlot] || defaultTimes[medSlot],
+          isTaken: false,
+          pills: pillsList.length > 0 ? pillsList : [hospitalName],
+          dosageText: cardPhotoItems[0]?.dosageText || '1포 (처방약)',
+          photoItems: cardPhotoItems,
+          precautions: `${firstTiming} 복용, 충분한 물과 함께 섭취하세요.`,
+          imageUrl: cardPhotoItems[0]?.imageUrl || undefined,
+          registeredBy: role,
         });
       });
 

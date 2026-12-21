@@ -99,22 +99,28 @@ export const NoticeCompleteStep: React.FC<NoticeCompleteStepProps> = ({
       : baseDateFormatted;
 
   return (
-    <div className="w-full min-h-screen bg-[#E9EBF0] flex items-center justify-center font-['Pretendard','Noto_Sans_KR',sans-serif]">
-      <main className="w-full max-w-[390px] h-[844px] min-h-[844px] box-border bg-[#F5F6FA] text-[#1B2333] flex flex-col items-center px-[24px] pt-[140px] pb-[28px] relative overflow-hidden shadow-xl mx-auto">
+    <div
+      className="fixed inset-0 z-50 md:absolute flex flex-col justify-between items-center overflow-hidden font-['Pretendard','Noto_Sans_KR',sans-serif]"
+      style={{ backgroundColor: '#F5F6FA' }}
+    >
+      <main className="w-full h-full max-w-[390px] mx-auto flex flex-col items-center px-[24px] pt-[76px] pb-[38px] box-border relative overflow-hidden">
         {/* 1. 아바타 영역 (원형 배경 + 웃는 다정이 + 우하단 체크 배지) */}
-        <div className="relative w-[140px] h-[140px] flex-shrink-0">
-          <div className="absolute inset-0 rounded-[70px] bg-[#DCEFE0] overflow-hidden">
+        <div className="relative w-[130px] h-[130px] flex-shrink-0">
+          <div className="absolute inset-0 rounded-[65px] bg-[#DCEFE0] overflow-hidden">
             <img
               src={dajeongHappyImg}
               alt="웃고 있는 다정이"
-              className="absolute left-[22px] top-[18px] w-[100px] h-auto"
+              loading="eager"
+              decoding="sync"
+              fetchPriority="high"
+              className="absolute left-[20px] top-[16px] w-[92px] h-auto select-none"
             />
           </div>
           <div
-            className="absolute -right-[4px] -bottom-[2px] w-[48px] h-[48px] box-border rounded-[24px] bg-[#2F8A4E] border-[4px] border-[#F5F6FA] flex items-center justify-center shadow-sm"
+            className="absolute -right-[4px] -bottom-[2px] w-[44px] h-[44px] box-border rounded-[22px] bg-[#2F8A4E] border-[4px] border-[#F5F6FA] flex items-center justify-center shadow-sm"
             aria-hidden="true"
           >
-            <svg width="24" height="24" viewBox="0 0 24 24">
+            <svg width="22" height="22" viewBox="0 0 24 24">
               <path
                 d="M5 12.5l4.5 4.5L19 7.5"
                 fill="none"
@@ -128,13 +134,13 @@ export const NoticeCompleteStep: React.FC<NoticeCompleteStepProps> = ({
         </div>
 
         {/* 2. 메인 헤더 타이틀 */}
-        <h1 className="mt-[28px] mb-0 text-center text-[32px] leading-[44px] font-[900] tracking-tight text-[#1B2333]">
+        <h1 className="mt-[20px] mb-0 text-center text-[30px] leading-[40px] font-[900] tracking-tight text-[#1B2333]">
           병원 등록이<br />
           완료되었습니다!
         </h1>
 
         {/* 3. 등록 정보 요약 카드 */}
-        <section className="mt-[36px] w-full box-border bg-white border border-[#E3E7EF] rounded-[26px] px-[22px] py-[16px] flex flex-col gap-[12px] shadow-sm">
+        <section className="mt-[24px] w-full box-border bg-white border border-[#E3E7EF] rounded-[26px] px-[22px] py-[16px] flex flex-col gap-[12px] shadow-sm">
           {/* 병원 이름 */}
           <div className="flex items-center gap-[16px]">
             <div

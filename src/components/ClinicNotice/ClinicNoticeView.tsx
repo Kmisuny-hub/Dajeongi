@@ -53,6 +53,7 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
   // 파일 인풋 refs
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
+  const retryInputRef = useRef<HTMLInputElement>(null);
   const currentUploadIdRef = useRef<number>(0);
 
   // 병원 상세 정보에서 '수정·삭제' 클릭 시 전달된 데이터 로드
@@ -196,6 +197,20 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
         }}
         className="hidden"
       />
+      <input
+        type="file"
+        ref={retryInputRef}
+        accept="image/png,image/jpeg,image/jpg,image/webp,image/heic,image/heif,image/*"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            handleFileChosen(file);
+            handleImageFileSelected(file);
+          }
+          e.target.value = '';
+        }}
+        className="hidden"
+      />
 
       {/* ───────────────────────────────────────────────────────────── */}
       {/* 1. 병원 등록 메인 화면 (2번째 사진 와이어프레임 준수)          */}
@@ -212,19 +227,20 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
             </div>
           )}
 
-          {/* 상단 헤더: ← 홈으로 | 병원 등록하기 */}
-          <div className="flex items-center justify-between pb-3 border-b border-slate-300">
+          {/* 상단 헤더: ← 홈으로 | 병원 등록하기 (완전한 중앙 정렬) */}
+          <div className="relative flex items-center justify-between pb-3 border-b border-slate-300">
             <button
               type="button"
               onClick={onCancel}
-              className="flex items-center gap-1.5 px-2 py-1 -ml-2 rounded-xl hover:bg-slate-200/70 text-slate-900 font-bold active:scale-95 transition cursor-pointer"
+              className="relative z-10 flex items-center gap-1.5 px-2 py-1 -ml-2 rounded-xl hover:bg-slate-200/70 text-slate-900 font-bold active:scale-95 transition cursor-pointer"
             >
               <ArrowLeft className="w-5 h-5 stroke-[2.5]" />
               <span className="text-base font-black">홈으로</span>
             </button>
-            <h1 className="text-lg sm:text-xl font-black text-slate-900 flex-1 text-center pr-12">
+            <h1 className="absolute left-1/2 -translate-x-1/2 text-lg sm:text-xl font-black text-slate-900 text-center pointer-events-none">
               병원 등록하기
             </h1>
+            <div className="w-16" />
           </div>
 
           {/* 1) 상단 전폭 카드: 사진으로 등록하기 (이모티콘/아이콘 2개: 카메라 + 앨범) */}
@@ -241,12 +257,12 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
             </span>
           </div>
 
-          {/* 2) 하단 전폭 카드: 직접 선택하기 (이모티콘/아이콘 1개: 달력 체크) */}
+          {/* 2) 하단 전폭 카드: 직접 선택하기 (이모티콘/아이콘 1개: 달력 체크 - 검정색) */}
           <div
             onClick={handleDirectSelect}
             className="border-2 border-purple-400 bg-purple-50/20 hover:bg-purple-50/50 hover:border-purple-500 rounded-3xl p-6 sm:p-7 flex flex-col items-center justify-center gap-3 cursor-pointer shadow-xs active:scale-[0.99] transition group"
           >
-            <div className="text-purple-600 group-hover:scale-105 transition-transform">
+            <div className="text-slate-900 group-hover:scale-105 transition-transform">
               <CalendarCheck className="w-11 h-11 stroke-[1.8]" />
             </div>
             <span className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
@@ -598,7 +614,9 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
                   </span>
                 )}
                 <h3 className="text-[20px] sm:text-[22px] font-black text-slate-900 leading-snug whitespace-pre-line">
-                  {errorMessage}
+                  {errorMessage && errorMessage.includes('네트워크가 불안정해요')
+                    ? `네트워크가 불안정해요.\n다시 한 번 사진을 찍어 주세요.`
+                    : errorMessage || `네트워크가 불안정해요.\n다시 한 번 사진을 찍어 주세요.`}
                 </h3>
                 {errorMessage?.includes('429') && (
                   <p className="text-[15px] font-semibold text-slate-600 mt-2 leading-relaxed">
@@ -609,26 +627,22 @@ export const ClinicNoticeView: React.FC<ClinicNoticeViewProps> = ({
             </div>
           </div>
 
-          {/* 하단 액션 버튼 2개: [직접 입력하기] (메인 강조) [다시 찍기] */}
+          {/* 하단 액션 버튼 2개: [사진 다시 가져오기] [직접 입력하기] */}
           <div className="space-y-3 pt-4">
             <button
               type="button"
-              onClick={handleDirectSelect}
+              onClick={() => retryInputRef.current?.click()}
               className="w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[19px] sm:text-[21px] shadow-lg shadow-emerald-600/25 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
             >
-              <span>✏️ 직접 입력하기</span>
+              <span>사진 다시 가져오기</span>
             </button>
 
             <button
               type="button"
-              onClick={() => {
-                setNoticeFile(null);
-                setNoticePreview(null);
-                setStep('photo_guide');
-              }}
+              onClick={handleDirectSelect}
               className="w-full py-4 bg-white border-2 border-slate-300 hover:border-slate-400 text-slate-800 rounded-2xl font-black text-[18px] sm:text-[20px] shadow-sm flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
             >
-              <span>다시 사진 찍기</span>
+              <span>직접 입력하기</span>
             </button>
           </div>
         </div>

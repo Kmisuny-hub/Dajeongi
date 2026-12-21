@@ -34,68 +34,66 @@ export const WeeklyHospitalDashboard: React.FC<WeeklyHospitalDashboardProps> = (
         병원 일정
       </h3>
 
-      {/* 2. 주간 캘린더 (일~토) - 클릭 시 병원 상세 정보로 이동 (데이터 전혀 없을 때는 숨김) */}
-      {stateType !== 'NO_SCHEDULE_AT_ALL' && (
-        <div
-          onClick={() => onOpenHospitalDetail?.('hospital_detail')}
-          className="bg-white border-2 border-slate-300 rounded-3xl overflow-hidden shadow-xs cursor-pointer hover:border-slate-400 active:scale-99 transition"
-          title="병원 상세 정보 보기"
-        >
-          {/* 요일 헤더 (일 월 화 수 목 금 토 - 7열) */}
-          <div className="grid grid-cols-7 bg-slate-900 text-white text-center text-[16px] sm:text-[18px] font-black py-2.5 border-b border-slate-300">
-            <div className="text-rose-300">일</div>
-            <div>월</div>
-            <div>화</div>
-            <div>수</div>
-            <div>목</div>
-            <div>금</div>
-            <div className="text-sky-300">토</div>
-          </div>
-
-          {/* 날짜 및 네잎클로버 행 */}
-          <div className="grid grid-cols-7 divide-x divide-slate-200 text-center">
-            {weekDays.map((day, idx) => {
-              const hasSchedule = day.hasSchedule;
-              const isToday = day.isToday;
-              const isSunday = idx === 0;
-              const isSaturday = idx === 6;
-
-              let bgClass = isToday ? 'bg-red-200/70' : 'bg-white';
-
-              return (
-                <div
-                  key={day.fullDate}
-                  className={`py-3 min-h-[78px] flex flex-col items-center justify-between ${bgClass}`}
-                >
-                  {/* 날짜 숫자 (기본 일: 빨강, 토: 파랑, 월~금: 검정 유지) */}
-                  <span
-                    className={`text-[18px] sm:text-[20px] font-black leading-none ${
-                      isSunday
-                        ? 'text-rose-600'
-                        : isSaturday
-                        ? 'text-sky-700'
-                        : 'text-slate-900'
-                    }`}
-                  >
-                    {day.dayNumber}
-                  </span>
-
-                  {/* 네잎클로버 표식 🍀 (지나간 일정도 회색 효과 없이 기본 클로버 표출) */}
-                  <div className="h-8 flex items-center justify-center">
-                    {hasSchedule ? (
-                      <span className="text-2xl" title="병원 진료 일정">
-                        🍀
-                      </span>
-                    ) : (
-                      <span className="text-xs text-transparent">·</span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+      {/* 2. 주간 캘린더 (일~토) - 클릭 시 병원 상세 정보로 이동 (등록된 일정 유무와 상관없이 항상 노출) */}
+      <div
+        onClick={() => onOpenHospitalDetail?.('hospital_detail')}
+        className="bg-white border-2 border-slate-300 rounded-3xl overflow-hidden shadow-xs cursor-pointer hover:border-slate-400 active:scale-99 transition"
+        title="병원 상세 정보 보기"
+      >
+        {/* 요일 헤더 (일 월 화 수 목 금 토 - 7열) */}
+        <div className="grid grid-cols-7 bg-slate-900 text-white text-center text-[16px] sm:text-[18px] font-black py-2.5 border-b border-slate-300">
+          <div className="text-rose-300">일</div>
+          <div>월</div>
+          <div>화</div>
+          <div>수</div>
+          <div>목</div>
+          <div>금</div>
+          <div className="text-sky-300">토</div>
         </div>
-      )}
+
+        {/* 날짜 및 네잎클로버 행 */}
+        <div className="grid grid-cols-7 divide-x divide-slate-200 text-center">
+          {weekDays.map((day, idx) => {
+            const hasSchedule = day.hasSchedule;
+            const isToday = day.isToday;
+            const isSunday = idx === 0;
+            const isSaturday = idx === 6;
+
+            let bgClass = isToday ? 'bg-red-200/70' : 'bg-white';
+
+            return (
+              <div
+                key={day.fullDate}
+                className={`py-3 min-h-[78px] flex flex-col items-center justify-between ${bgClass}`}
+              >
+                {/* 날짜 숫자 (기본 일: 빨강, 토: 파랑, 월~금: 검정 유지) */}
+                <span
+                  className={`text-[18px] sm:text-[20px] font-black leading-none ${
+                    isSunday
+                      ? 'text-rose-600'
+                      : isSaturday
+                      ? 'text-sky-700'
+                      : 'text-slate-900'
+                  }`}
+                >
+                  {day.dayNumber}
+                </span>
+
+                {/* 네잎클로버 표식 🍀 (지나간 일정도 회색 효과 없이 기본 클로버 표출) */}
+                <div className="h-8 flex items-center justify-center">
+                  {hasSchedule ? (
+                    <span className="text-2xl" title="병원 진료 일정">
+                      🍀
+                    </span>
+                  ) : (
+                    <span className="text-xs text-transparent">·</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
 
       {/* 3. 등록된 일정에 따른 텍스트 안내 박스 (PPT 슬라이드 4~6 스펙 반영 - 클릭 시 병원 상세로 이동) */}
       <div

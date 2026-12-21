@@ -720,7 +720,7 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
         {/* 본문 스크롤 영역: 단계별 전환 */}
         {captureStep === 'guide' && (
           <>
-            <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-28">
+            <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-36 sm:pb-40">
               {/* 1. 약봉투 등록 카드 */}
               <section className="bg-white border-2 border-slate-200 rounded-3xl p-4 sm:p-5 shadow-xs space-y-4">
                 <div className="flex items-center gap-2">
@@ -956,8 +956,8 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
         {/* 2. 중간 확인 단계: 1차 촬영(1번 사진) 확인 및 다음 사진 촬영 유도 */}
         {captureStep === 'step1_preview' && (
           <>
-            {/* 본문 스크롤 영역: 하단 플로팅 버튼 높이만큼 패딩(pb-28) 확보하여 화면 전체를 시원하게 사용 */}
-            <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-28">
+            {/* 본문 스크롤 영역: 하단 플로팅 버튼 높이만큼 패딩(pb-36 sm:pb-40) 확보하여 화면 전체를 시원하게 사용 */}
+            <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-36 sm:pb-40">
               {/* 1번 사진 썸네일 */}
               <section className="space-y-2">
                 <div className="flex items-center px-1">
@@ -1016,7 +1016,7 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
         {/* 3. 2차 촬영 완료 단계: 2장의 사진 최종 확인 */}
         {captureStep === 'complete' && (
           <>
-            <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-28">
+            <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-36 sm:pb-40">
               {/* 세로 사진 2장일 경우만 기존 2열 그리드, 가로 사진이 1장이라도 포함된 경우(가로 1장+세로 1장, 가로 2장)는 위아래로 큼직하게 배치 */}
               {paperPhotoOrientation === 'portrait' && pillPhotoOrientation === 'portrait' ? (
                 /* 세로 사진 2장일 때: 기존 좌우 2열 그리드 */
@@ -1291,8 +1291,8 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
           <div className="w-16" />
         </header>
 
-        {/* 본문 스크롤 영역: 선택한 사진 확인 및 안내 문구 (하단 플로팅 버튼 여백 pb-28) */}
-        <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-28">
+        {/* 본문 스크롤 영역: 선택한 사진 확인 및 안내 문구 (하단 플로팅 버튼 여백 pb-36 sm:pb-40) */}
+        <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-36 sm:pb-40">
           {/* 가져온 사진 썸네일 (1장이면 단독 뷰, 2장 이상일 때 가로 사진 포함 시 위아래 배치, 모두 세로일 때 2열 그리드) */}
           <section className="space-y-3">
             <div className="flex items-center px-1">
