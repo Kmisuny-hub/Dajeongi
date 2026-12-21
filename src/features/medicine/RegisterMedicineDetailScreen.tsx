@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ArrowLeft,
   AlertTriangle,
@@ -224,6 +224,46 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
 
   // [개발자 C 전담 로직] 4대 탭 (아침, 점심, 저녁, 자기 전) 활성 상태
   const [activeSlotTab, setActiveSlotTab] = useState<Slot>('morning');
+
+  // 스크롤 및 섹션 포커스용 Ref
+  const slotSectionRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  // [병원 등록 플로우와 동일] 4대 시간대 (아침, 점심, 저녁, 자기 전) 각각 확인 완료 상태 Map
+  const [reviewedSlots, setReviewedSlots] = useState<Record<Slot, boolean>>({
+    morning: false,
+    lunch: false,
+    dinner: false,
+    bedtime: false,
+  });
+
+  const allSlotsReviewed = isEditing || isFromDrugSearch || SLOT_ORDER.every((s) => reviewedSlots[s]);
+  const unconfirmedSlotCount = SLOT_ORDER.filter((s) => !reviewedSlots[s]).length;
+
+  const handleToggleSlotConfirm = (slot: Slot) => {
+    const willBeConfirmed = !reviewedSlots[slot];
+    const newReviewed = {
+      ...reviewedSlots,
+      [slot]: willBeConfirmed,
+    };
+    setReviewedSlots(newReviewed);
+
+    // 확인 완료 시 다음 미확인 슬롯 탭으로 자동 이동하고 해당 섹션 상단(처음 화면)으로 자동 스크롤
+    if (willBeConfirmed) {
+      const currentIdx = SLOT_ORDER.indexOf(slot);
+      let nextUnconfirmed = SLOT_ORDER.slice(currentIdx + 1).find((s) => !newReviewed[s]);
+      if (!nextUnconfirmed) {
+        nextUnconfirmed = SLOT_ORDER.slice(0, currentIdx).find((s) => !newReviewed[s]);
+      }
+      if (nextUnconfirmed) {
+        setActiveSlotTab(nextUnconfirmed);
+        // 다음 시간대 약 섹션의 시작 부분으로 화면 부드럽게 스크롤
+        setTimeout(() => {
+          slotSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 50);
+      }
+    }
+  };
 
   // [개발자 C 전담 로직] 슬롯별 약 카드 목록 상태
   const [slotCards, setSlotCards] = useState<Record<Slot, ScheduledCard[]>>(() => {
@@ -1041,6 +1081,14 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
 
   // 등록 및 수정 완료 핸들러 (스토어에 반영 후 오늘 먹을 약 화면으로 이동)
   const handleCompleteRegistration = () => {
+    // 사진으로 등록하기 시 4개 시간대(아침, 점심, 저녁, 자기 전)를 모두 확인해야 등록 가능 (병원 플로우 동일)
+    if (!isFromDrugSearch && !isEditing && !allSlotsReviewed) {
+      const firstUnconfirmed = SLOT_ORDER.find((s) => !reviewedSlots[s]);
+      if (firstUnconfirmed) {
+        setActiveSlotTab(firstUnconfirmed);
+      }
+      return;
+    }
     // 약 검색으로 개별 약 카드들이 등록되는 경우: 각 카드별 설정에 따라 독립적으로 복약 일정 생성
     if (isFromDrugSearch && !isEditing && drugCards.length > 0) {
       const allItemsToRegister = drugCards.flatMap((card) => {
@@ -1234,6 +1282,19 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
   const handleConfirmSuccess = () => {
     setShowSuccessModal(false);
     clearMedicineCameraSession();
+
+    try {
+      sessionStorage.removeItem('reg_show_camera_guide');
+      sessionStorage.removeItem('reg_capture_step');
+      sessionStorage.removeItem('reg_camera_target');
+      sessionStorage.removeItem('reg_paper_photo_url');
+      sessionStorage.removeItem('reg_pill_photo_url');
+      sessionStorage.removeItem('reg_paper_photo_orientation');
+      sessionStorage.removeItem('reg_pill_photo_orientation');
+      sessionStorage.removeItem('reg_last_active_time');
+      sessionStorage.removeItem('reg_is_taking_photo');
+      sessionStorage.removeItem('reg_entry_mode');
+    } catch {}
     if (onComplete) {
       // 등록된 약의 시간대 중 가장 이른 시간대 계산 (예: 저녁 약을 등록했으면 저녁 탭을 기본 표출)
       let earliestSlot: MedicineTimeSlot = 'MORNING';
@@ -1286,7 +1347,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
       </header>
 
       {/* 2. 전체 단일 스크롤 컨테이너 (사용자 요청: 상단 고정을 해제하여 스마트폰에서 전체 화면이 시원하게 스크롤되도록 통합) */}
-      <div className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-28">
+      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4 pb-44">
         {/* 안내 배너 (신규 등록 시에만 노출, 수정 모드 시에는 이미 등록된 내용이므로 숨김) */}
         {!isEditing && (
           <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-3.5 text-center shadow-2xs">
@@ -1366,21 +1427,25 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
 
         {/* 아침 / 점심 / 저녁 / 자기 전 4대 탭 ([사진으로 등록하기] 진입 시 복용 기간 바로 아래 배치) */}
         {!isFromDrugSearch && !isEditing && (
-          <div className="grid grid-cols-4 gap-2 pt-1">
+          <div ref={slotSectionRef} className="grid grid-cols-4 gap-2 pt-1 scroll-mt-2">
             {SLOT_ORDER.map((slot) => {
               const isActive = activeSlotTab === slot;
+              const isConfirmed = reviewedSlots[slot];
               return (
                 <button
                   key={slot}
                   type="button"
                   onClick={() => setActiveSlotTab(slot)}
-                  className={`py-3 px-1 rounded-2xl text-[17px] font-black transition active:scale-95 cursor-pointer text-center shadow-2xs ${
+                  className={`py-3 px-1 rounded-2xl text-[17px] font-black transition active:scale-95 cursor-pointer text-center shadow-2xs relative flex items-center justify-center gap-1 ${
                     isActive
-                      ? 'bg-[#FFD043] border-2 border-[#F5B82E] text-slate-900'
+                      ? 'bg-[#FFD043] border-2 border-[#F5B82E] text-slate-900 ring-2 ring-[#F5B82E]/40'
+                      : isConfirmed
+                      ? 'bg-[#E7F5EC] border-2 border-[#9BD3AF] text-[#1F7A45]'
                       : 'bg-white border-2 border-slate-200 text-slate-800 hover:bg-slate-50'
                   }`}
                 >
-                  {SLOT_KO[slot]}
+                  <span>{SLOT_KO[slot]}</span>
+                  {isConfirmed && <Check className="w-4 h-4 stroke-[3] text-[#1F7A45]" />}
                 </button>
               );
             })}
@@ -1747,6 +1812,29 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                 </button>
               </>
             )}
+
+            {/* 개별 시간대 확인 버튼 (병원 플로우와 동일) */}
+            <div className="pt-2">
+              {reviewedSlots[activeSlotTab] ? (
+                <button
+                  type="button"
+                  onClick={() => handleToggleSlotConfirm(activeSlotTab)}
+                  className="w-full min-h-[58px] sm:min-h-[64px] rounded-[18px] bg-[#E7F5EC] border-2 border-[#9BD3AF] text-[#1F7A45] font-extrabold text-[18px] sm:text-[19px] shadow-xs active:scale-[0.99] transition-transform cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <Check className="w-5 h-5 stroke-[3]" />
+                  <span>✓ [{SLOT_KO[activeSlotTab]}] 확인 완료 (다시 누르면 취소)</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleToggleSlotConfirm(activeSlotTab)}
+                  className="w-full min-h-[58px] sm:min-h-[64px] rounded-[18px] bg-[#BF5512] text-white font-extrabold text-[18px] sm:text-[19px] shadow-md active:bg-[#9C430B] active:scale-[0.99] transition-transform cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <Check className="w-5 h-5 stroke-[3]" />
+                  <span>✓ 네, 맞아요! [{SLOT_KO[activeSlotTab]}] 확인했어요</span>
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <>
@@ -2102,14 +2190,28 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={handleCompleteRegistration}
-            className="pointer-events-auto w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-[19px] sm:text-[21px] shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300 flex items-center justify-center gap-2 active:scale-98 transition cursor-pointer"
-          >
-            <Check className="w-6 h-6 stroke-[3]" />
-            <span>약 등록 완료하기</span>
-          </button>
+          <div className="pointer-events-auto w-full flex flex-col gap-2">
+            {/* 미확인 슬롯 안내 배너 (병원 등록 플로우와 동일, 0개 되면 즉시 사라짐) */}
+            {!isFromDrugSearch && !allSlotsReviewed && (
+              <div className="bg-red-50 border border-red-200 text-[#C62828] text-[15px] font-extrabold px-4 py-2.5 rounded-xl flex items-center justify-center text-center animate-shake shadow-md">
+                ⚠ 확인하지 않은 약 일정이 {unconfirmedSlotCount}개 남았어요
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={!allSlotsReviewed}
+              onClick={handleCompleteRegistration}
+              className={`w-full py-4 rounded-2xl font-black text-[19px] sm:text-[21px] flex items-center justify-center gap-2 transition ${
+                !allSlotsReviewed
+                  ? 'bg-[#CBD5E1] text-[#94A3B8] cursor-not-allowed shadow-none'
+                  : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-xl shadow-emerald-600/30 ring-2 ring-emerald-300 active:scale-98 cursor-pointer'
+              }`}
+            >
+              <Check className="w-6 h-6 stroke-[3]" />
+              <span>약 등록 완료하기</span>
+            </button>
+          </div>
         )}
       </div>
 
