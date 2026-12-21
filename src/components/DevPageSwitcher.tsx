@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useDajeongStore } from '../store/dajeongStore';
 import { sendSeniorBatteryStatus } from '../services/batteryService';
+import { storageService } from '../services/storageService';
 
 export interface DevPageSwitcherProps {
   currentRole?: 'SENIOR' | 'GUARDIAN';
@@ -297,7 +298,41 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
             </button>
           </div>
 
-          {/* 어르신 모드 / 보호자 모드 즉시 전환 (설정 화면에서 이관됨) */}
+          {/* [긴급 리팩토링 규격] 발표 시연용 데모 데이터 제어 */}
+          <div className="p-2 rounded-xl bg-slate-900/90 border border-amber-500/30 space-y-1.5">
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-[10px] font-black text-amber-400 flex items-center gap-1">
+                <span>⚡</span> 시연용 스토리지 제어
+              </span>
+              <span className="text-[9px] font-bold text-slate-400">CRUD SSOT</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  storageService.injectDemoData();
+                  window.location.reload();
+                }}
+                className="py-2 px-2 rounded-xl text-[11px] font-black bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1"
+                title="발표 시연용 모의 데이터(시니어 2명, 약 4종, 병원 3건) 즉시 주입"
+              >
+                <span>📥</span>
+                <span>데모 데이터 주입</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  storageService.clearAllData();
+                  window.location.reload();
+                }}
+                className="py-2 px-2 rounded-xl text-[11px] font-black bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1"
+                title="등록된 약·병원 0건 완전 초기화 (Empty State 검증)"
+              >
+                <span>🗑️</span>
+                <span>데이터 초기화</span>
+              </button>
+            </div>
+          </div>
           <div className="p-2 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5">
             <div className="flex items-center justify-between px-0.5">
               <span className="text-[10px] font-black text-slate-300 flex items-center gap-1">

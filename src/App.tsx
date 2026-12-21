@@ -451,7 +451,7 @@ export const App: React.FC = () => {
     currentScreen === 'settings';
 
   return (
-    <div style={{ position: 'relative' }} className="w-full h-full overflow-hidden flex flex-col md:min-h-screen md:h-auto">
+    <div style={{ position: 'relative' }} className="w-full h-[100dvh] max-h-[100dvh] overflow-hidden flex flex-col md:min-h-screen md:h-auto">
       {/* iOS 사파리 대응 가상 인앱 푸시 배너 */}
       <InAppPushBanner
         isOpen={isPushBannerOpen}
