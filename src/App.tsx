@@ -23,6 +23,7 @@ import { Settings, SETTINGS_ROUTE } from './features/settings/Settings';
 import { Signup } from './features/auth/Signup';
 import { Splash } from './features/auth/Splash';
 import { Login } from './features/auth/Login';
+import { syncService } from './services/syncService';
 import { DevPageSwitcher } from './components/DevPageSwitcher';
 import { MedicationAlarmModal } from './components/MedicationAlarmModal';
 import { InAppPushBanner } from './components/InAppPushBanner';
@@ -135,6 +136,28 @@ export const App: React.FC = () => {
       return cleanup;
     }
   }, [role, senior?.id]);
+
+  // 웹 <-> 모바일 실시간 데이터 동기화 (앱 진입, 탭 포커스 복귀 시)
+  useEffect(() => {
+    syncService.syncAll().catch(() => {});
+
+    const handleSync = () => {
+      syncService.syncAll().catch(() => {});
+    };
+
+    window.addEventListener('focus', handleSync);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        handleSync();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.removeEventListener('focus', handleSync);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
 
   const [selectedSlot, setSelectedSlot] = useState<MedicineTimeSlot>(() => {
     try {

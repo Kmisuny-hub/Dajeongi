@@ -7,6 +7,7 @@ import {
   findRegisteredUserByPhone,
   RegisteredUser,
 } from '../../store/dajeongStore';
+import { syncService } from '../../services/syncService';
 import { UserRole, CalendarType } from '../../types';
 import {
   ArrowLeft,
@@ -459,6 +460,7 @@ export const Signup: React.FC<SignupProps> = ({
           createdAt: new Date().toISOString(),
         };
         saveRegisteredUser(userInfo);
+        syncService.syncAll().catch(() => {});
         localStorage.setItem('user_info', JSON.stringify(userInfo));
         localStorage.setItem(
           'dajeong_auth_session',
@@ -506,6 +508,7 @@ export const Signup: React.FC<SignupProps> = ({
           createdAt: new Date().toISOString(),
         };
         saveRegisteredUser(userInfo);
+        syncService.syncAll().catch(() => {});
         localStorage.setItem('user_info', JSON.stringify(userInfo));
         localStorage.setItem(
           'dajeong_auth_session',

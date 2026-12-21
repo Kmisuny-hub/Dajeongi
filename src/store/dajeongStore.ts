@@ -10,6 +10,7 @@ import {
 } from '../types';
 import { storageService } from '../services/storageService';
 import { calendarService } from '../services/calendarService';
+import { syncService } from '../services/syncService';
 
 export const DATA_VERSION = 'v261215_clean_v5';
 
@@ -142,6 +143,9 @@ export function registerSeniorToPool(senior: SeniorStatus) {
       pool.push(senior);
     }
     localStorage.setItem(SENIORS_POOL_KEY, JSON.stringify(pool));
+    try {
+      syncService.pushSenior(senior).catch(() => {});
+    } catch {}
   } catch {}
 }
 
@@ -289,6 +293,9 @@ export function saveRegisteredUser(user: RegisteredUser): void {
     }
 
     localStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(users));
+    try {
+      syncService.pushUser(newUser).catch(() => {});
+    } catch {}
   } catch {}
 }
 
@@ -866,6 +873,9 @@ export function useDajeongStore() {
       const next = [newItem, ...currentMeds];
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
       setMedicinesState(next);
+      try {
+        syncService.pushStorageItem(STORAGE_KEYS.MEDICINES, next).catch(() => {});
+      } catch {}
 
       // [중앙 스토리지 및 캘린더 파이프라인 자동 연동]
       storageService.saveMedication(newItem, newItem.seniorId);
@@ -892,6 +902,9 @@ export function useDajeongStore() {
       const next = [...newItems, ...currentMeds];
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
       setMedicinesState(next);
+      try {
+        syncService.pushStorageItem(STORAGE_KEYS.MEDICINES, next).catch(() => {});
+      } catch {}
 
       // [중앙 스토리지 및 캘린더 파이프라인 자동 연동]
       newItems.forEach((newItem) => {
@@ -919,6 +932,9 @@ export function useDajeongStore() {
       });
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
       setMedicinesState(next);
+      try {
+        syncService.pushStorageItem(STORAGE_KEYS.MEDICINES, next).catch(() => {});
+      } catch {}
 
       if (updatedItem) {
         storageService.saveMedication(updatedItem, updatedItem.seniorId);
@@ -938,6 +954,9 @@ export function useDajeongStore() {
       const next = currentMeds.filter((m) => m.id !== id);
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
       setMedicinesState(next);
+      try {
+        syncService.pushStorageItem(STORAGE_KEYS.MEDICINES, next).catch(() => {});
+      } catch {}
 
       storageService.deleteMedication(id);
 
@@ -955,6 +974,9 @@ export function useDajeongStore() {
       const next = currentMeds.filter((m) => !ids.includes(m.id));
       localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
       setMedicinesState(next);
+      try {
+        syncService.pushStorageItem(STORAGE_KEYS.MEDICINES, next).catch(() => {});
+      } catch {}
 
       ids.forEach((id) => storageService.deleteMedication(id));
 
@@ -975,6 +997,9 @@ export function useDajeongStore() {
       const next = [newItem, ...currentHosps];
       localStorage.setItem(STORAGE_KEYS.HOSPITALS, JSON.stringify(next));
       setHospitalsState(next);
+      try {
+        syncService.pushStorageItem(STORAGE_KEYS.HOSPITALS, next).catch(() => {});
+      } catch {}
 
       // [중앙 스토리지 및 캘린더 파이프라인 자동 연동]
       storageService.saveHospital(newItem, (newItem as any).seniorId);
@@ -998,6 +1023,9 @@ export function useDajeongStore() {
       const next = [...newItems, ...currentHosps];
       localStorage.setItem(STORAGE_KEYS.HOSPITALS, JSON.stringify(next));
       setHospitalsState(next);
+      try {
+        syncService.pushStorageItem(STORAGE_KEYS.HOSPITALS, next).catch(() => {});
+      } catch {}
 
       newItems.forEach((newItem) => {
         storageService.saveHospital(newItem, (newItem as any).seniorId);

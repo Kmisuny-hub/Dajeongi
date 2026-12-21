@@ -7,6 +7,7 @@ import {
   getRegisteredUsers,
   RegisteredUser,
 } from '../../store/dajeongStore';
+import { syncService } from '../../services/syncService';
 
 interface LoginProps {
   onBack?: () => void;
@@ -105,6 +106,10 @@ export const Login: React.FC<LoginProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    syncService.syncAll().catch(() => {});
+  }, []);
+
   // 생년월일 포맷터 및 에러 검증
   const handleBirthDateChange = (val: string) => {
     const rawNums = val.replace(/\D/g, '').slice(0, 8);
@@ -195,7 +200,7 @@ export const Login: React.FC<LoginProps> = ({
   const isSubmitDisabled = !isBirthValid || !isPhoneValid || !!phoneError;
 
   // 무암호 일반 로그인 처리 (회원가입 완료 사용자만 로그인 허용)
-  const handleNormalLogin = (e: React.FormEvent) => {
+  const handleNormalLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
 
@@ -209,8 +214,17 @@ export const Login: React.FC<LoginProps> = ({
       return;
     }
 
-    // 1. 회원가입 완료 사용자 여부 엄격 검증
-    const matchedUser: RegisteredUser | null = findRegisteredUser(birthDate, phone);
+    // 1. 회원가입 완료 사용자 여부 엄격 검증 (로컬스토리지 우선 조회)
+    let matchedUser: RegisteredUser | null = findRegisteredUser(birthDate, phone);
+
+    // 로컬스토리지에 없으면 웹/모바일 기기 간 동기화를 위해 서버 DB 원격 조회 시도
+    if (!matchedUser) {
+      try {
+        matchedUser = await syncService.findUserOnServer(birthDate, phone);
+      } catch (err) {
+        console.warn('서버 원격 유저 조회 중 오류:', err);
+      }
+    }
 
     if (!matchedUser) {
       // 회원가입되지 않은 사용자: 로그인 차단 및 안내 모달 노출
@@ -300,6 +314,9 @@ export const Login: React.FC<LoginProps> = ({
     }
 
     showToast(`${matchedName}님, 로그인되었습니다! 🧡`);
+    try {
+      syncService.syncAll().catch(() => {});
+    } catch {}
     setTimeout(() => {
       if (onSuccess) {
         onSuccess();
