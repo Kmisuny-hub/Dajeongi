@@ -112,6 +112,31 @@ function checkIsBirthday(
 }
 
 /**
+ * 병원 일정 D-Day 계산 헬퍼
+ */
+function calcHospitalDDay(
+  targetDateStr: string,
+  todayStr: string
+): { label: string; isToday: boolean; isPast: boolean } {
+  try {
+    if (targetDateStr === todayStr) {
+      return { label: 'D-Day (오늘)', isToday: true, isPast: false };
+    }
+    const [y, m, d] = targetDateStr.split('-').map(Number);
+    const target = new Date(y, m - 1, d);
+    const [ty, tm, td] = todayStr.split('-').map(Number);
+    const today = new Date(ty, tm - 1, td);
+    const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+
+    if (diffDays === 0) return { label: 'D-Day', isToday: true, isPast: false };
+    if (diffDays > 0) return { label: `D-${diffDays}`, isToday: false, isPast: false };
+    return { label: '방문 완료', isToday: false, isPast: true };
+  } catch {
+    return { label: 'D-Day', isToday: false, isPast: false };
+  }
+}
+
+/**
  * 날짜별 매핑된 모든 생일 대상(자녀 본인 + 매핑된 시니어 전체)의 생일 일치 여부 판별
  */
 function findBirthdaysForDate(date: Date, targets: BirthdayTarget[]): BirthdayEvent[] {
@@ -497,12 +522,28 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                         : 'bg-slate-100/90 border border-slate-300' // 미래: 기본 회색 음영
                     }`}
                   >
-                    {/* 당일인 경우 '오늘' 배지 표시 */}
-                    {isToday && (
-                      <span className="inline-block bg-rose-100 text-rose-700 text-[14px] sm:text-[15px] font-black px-2.5 py-0.5 rounded-full mb-0.5">
-                        오늘
+                    {/* D-Day 뱃지 표출 (D-Day, D-3, 방문 완료) */}
+                    <div className="flex items-center gap-2">
+                      {(() => {
+                        const dDay = calcHospitalDDay(schedule.date, todayStr);
+                        return (
+                          <span
+                            className={`inline-block text-[13px] sm:text-[14px] font-black px-2.5 py-0.5 rounded-full ${
+                              dDay.isToday
+                                ? 'bg-rose-100 text-rose-700 ring-1 ring-rose-300'
+                                : dDay.isPast
+                                ? 'bg-slate-200 text-slate-700'
+                                : 'bg-sky-100 text-sky-800'
+                            }`}
+                          >
+                            {dDay.label}
+                          </span>
+                        );
+                      })()}
+                      <span className="text-xs font-bold text-slate-500">
+                        🏥 병원 예약
                       </span>
-                    )}
+                    </div>
 
                     {/* 날짜/시간: YYYY/MM/DD (요일) HH:mm (병원명보다 조금 더 큰 폰트) */}
                     <h3 className="text-[21px] sm:text-[23px] font-black text-slate-900 tracking-tight leading-snug">
@@ -648,7 +689,7 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                         {cell.dayNumber}
                       </span>
 
-                      {/* 병원 일정 네잎클로버 🍀 표식 및 생신/생일 케이크 🎂 표식 + 복약 Dot 💊 */}
+                      {/* 병원 일정 뱃지 🏥 및 네잎클로버 🍀 표식 및 생신/생일 케이크 🎂 표식 + 복약 Dot 🟢/🟡 */}
                       <div className="h-8 flex items-center justify-center gap-1 flex-wrap">
                         {cell.isBirthday && (
                           <span
@@ -664,20 +705,23 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                         )}
                         {cell.hasSchedule && (
                           <span
-                            className={`text-xl ${isPast ? 'opacity-90' : ''}`}
-                            title="병원 일정"
+                            className="inline-flex items-center gap-0.5 text-[11px] font-black px-1.5 py-0.2 rounded-md bg-sky-100 text-sky-800 border border-sky-300 select-none"
+                            title="🏥 병원 예약 일정"
                           >
-                            🍀
+                            <span>🏥</span>
+                            <span className="hidden sm:inline">예약</span>
                           </span>
                         )}
                         {cell.hasMedicineSchedule && (
                           <span
-                            className={`text-[12px] font-black px-1.5 py-0.2 rounded-md ${
-                              cell.isAllMedsTaken ? 'bg-emerald-100 text-emerald-800' : 'bg-orange-100 text-orange-800'
+                            className={`inline-flex items-center gap-0.5 text-[11px] font-black px-1.5 py-0.2 rounded-md ${
+                              cell.isAllMedsTaken
+                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                : 'bg-amber-100 text-amber-800 border border-amber-300'
                             }`}
-                            title={cell.isAllMedsTaken ? '모든 약 복약 완료' : '복약 예정'}
+                            title={cell.isAllMedsTaken ? '🟢 모든 약 복약 완료' : '🟡 복약 예정 (대기)'}
                           >
-                            💊
+                            <span>{cell.isAllMedsTaken ? '🟢' : '🟡'}</span>
                           </span>
                         )}
                         {!cell.isBirthday && !cell.hasSchedule && !cell.hasMedicineSchedule && (
@@ -808,12 +852,28 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
                           : 'bg-slate-100/90 border border-slate-300' // 기타 일정
                       }`}
                     >
-                      {/* 당일 배지 */}
-                      {isToday && (
-                        <span className="inline-block bg-rose-100 text-rose-700 text-[14px] sm:text-[15px] font-black px-2.5 py-0.5 rounded-full mb-0.5">
-                          오늘
+                      {/* D-Day 및 예약 뱃지 */}
+                      <div className="flex items-center gap-2">
+                        {(() => {
+                          const dDay = calcHospitalDDay(schedule.date, todayStr);
+                          return (
+                            <span
+                              className={`inline-block text-[13px] sm:text-[14px] font-black px-2.5 py-0.5 rounded-full ${
+                                dDay.isToday
+                                  ? 'bg-rose-100 text-rose-700 ring-1 ring-rose-300'
+                                  : dDay.isPast
+                                  ? 'bg-slate-200 text-slate-700'
+                                  : 'bg-sky-100 text-sky-800'
+                              }`}
+                            >
+                              {dDay.label}
+                            </span>
+                          );
+                        })()}
+                        <span className="text-xs font-bold text-slate-500">
+                          🏥 병원 예약
                         </span>
-                      )}
+                      </div>
 
                       {/* 날짜/시간 (병원명보다 조금 더 큰 폰트) */}
                       <h3 className="text-[21px] sm:text-[23px] font-black text-slate-900 tracking-tight leading-snug">

@@ -16,6 +16,22 @@ interface WeeklyHospitalDashboardProps {
  * - 상태별 텍스트 박스 (글씨 크기 +5px 상향: 1~2개 / 3개 이상 / 이번주 없음 / 전체 없음)
  * - 대형 '+ 병원 등록하기' 버튼 (버튼 글씨 크기 +3px 상향)
  */
+function getDDayBadge(targetDateStr: string, today = new Date()): { label: string; isToday: boolean } {
+  try {
+    const [y, m, d] = targetDateStr.split('-').map(Number);
+    const target = new Date(y, m - 1, d);
+    const todayZero = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const diffTime = target.getTime() - todayZero.getTime();
+    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+
+    if (diffDays === 0) return { label: 'D-Day', isToday: true };
+    if (diffDays > 0) return { label: `D-${diffDays}`, isToday: false };
+    return { label: '방문 완료', isToday: false };
+  } catch {
+    return { label: 'D-Day', isToday: false };
+  }
+}
+
 export const WeeklyHospitalDashboard: React.FC<WeeklyHospitalDashboardProps> = ({
   hospitals,
   onOpenRegister,
@@ -123,19 +139,31 @@ export const WeeklyHospitalDashboard: React.FC<WeeklyHospitalDashboardProps> = (
                   const isToday = s.date === todayStr;
                   const targetWd = weekDays.find((w) => w.fullDate === s.date);
                   const dayLabel = isToday ? '오늘' : `${targetWd?.dayName || ''}요일`;
+                  const dDay = getDDayBadge(s.date, baseDate);
 
                   return (
                     <div
                       key={s.id}
                       className={idx > 0 ? 'pt-3 border-t border-slate-200/80' : ''}
                     >
-                      <p className="text-[20px] sm:text-[22px] font-normal text-slate-800 leading-snug">
-                        {dayLabel}
-                      </p>
+                      <div className="flex items-center justify-center gap-2 mb-1">
+                        <span
+                          className={`text-xs font-black px-2.5 py-0.5 rounded-full ${
+                            dDay.isToday
+                              ? 'bg-rose-100 text-rose-700 ring-1 ring-rose-300'
+                              : 'bg-sky-100 text-sky-800'
+                          }`}
+                        >
+                          {dDay.label}
+                        </span>
+                        <span className="text-[17px] font-bold text-slate-600">
+                          {dayLabel}
+                        </span>
+                      </div>
                       <p className="text-[21px] sm:text-[23px] font-black text-slate-950 my-1 leading-snug">
                         “{s.time} {s.hospitalName} {s.department}”
                       </p>
-                      <p className="text-[20px] sm:text-[22px] font-normal text-slate-800 leading-snug">
+                      <p className="text-[18px] sm:text-[20px] font-normal text-slate-800 leading-snug">
                         일정이 있어요
                       </p>
                     </div>
@@ -186,15 +214,21 @@ export const WeeklyHospitalDashboard: React.FC<WeeklyHospitalDashboardProps> = (
               const schedDate = new Date(Number(y), Number(m) - 1, Number(d));
               const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
               const dayOfWeek = dayNames[schedDate.getDay()];
+              const dDay = getDDayBadge(s.date, baseDate);
               return (
-                <div className="pt-1">
-                  <p className="text-[20px] sm:text-[22px] font-normal text-slate-800 leading-snug">
-                    {Number(m)}/{Number(d)} ({dayOfWeek})
-                  </p>
+                <div className="pt-2">
+                  <div className="flex items-center justify-center gap-2 mb-1">
+                    <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                      {dDay.label}
+                    </span>
+                    <span className="text-[17px] font-bold text-slate-600">
+                      {Number(m)}/{Number(d)} ({dayOfWeek})
+                    </span>
+                  </div>
                   <p className="text-[21px] sm:text-[23px] font-black text-slate-950 my-1 leading-snug">
                     “{s.time} {s.hospitalName} {s.department}”
                   </p>
-                  <p className="text-[20px] sm:text-[22px] font-normal text-slate-800 leading-snug">
+                  <p className="text-[18px] sm:text-[20px] font-normal text-slate-800 leading-snug">
                     일정이 있어요
                   </p>
                 </div>
@@ -215,15 +249,21 @@ export const WeeklyHospitalDashboard: React.FC<WeeklyHospitalDashboardProps> = (
               const schedDate = new Date(Number(y), Number(m) - 1, Number(d));
               const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
               const dayOfWeek = dayNames[schedDate.getDay()];
+              const dDay = getDDayBadge(s.date, baseDate);
               return (
-                <div className="pt-1">
-                  <p className="text-[20px] sm:text-[22px] font-normal text-slate-800 leading-snug">
-                    {Number(m)}/{Number(d)} ({dayOfWeek})
-                  </p>
+                <div className="pt-2">
+                  <div className="flex items-center justify-center gap-2 mb-1">
+                    <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                      {dDay.label}
+                    </span>
+                    <span className="text-[17px] font-bold text-slate-600">
+                      {Number(m)}/{Number(d)} ({dayOfWeek})
+                    </span>
+                  </div>
                   <p className="text-[21px] sm:text-[23px] font-black text-slate-950 my-1 leading-snug">
                     “{s.time} {s.hospitalName} {s.department}”
                   </p>
-                  <p className="text-[20px] sm:text-[22px] font-normal text-slate-800 leading-snug">
+                  <p className="text-[18px] sm:text-[20px] font-normal text-slate-800 leading-snug">
                     일정이 있어요
                   </p>
                 </div>

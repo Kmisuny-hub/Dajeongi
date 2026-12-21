@@ -27,6 +27,8 @@ import { DevPageSwitcher } from './components/DevPageSwitcher';
 import { MedicationAlarmModal } from './components/MedicationAlarmModal';
 import { InAppPushBanner } from './components/InAppPushBanner';
 import { initSeniorBatteryMonitor } from './services/batteryService';
+import { storageService } from './services/storageService';
+import { calendarService } from './services/calendarService';
 
 export type AppScreen =
   | 'home'
@@ -281,11 +283,23 @@ export const App: React.FC = () => {
   // 복약 알림 모달 완료 시 전체 복약 상태 일괄 동기화 (신호등 초록불 및 리포트 즉각 반영)
   const handleCompleteAlarm = () => {
     try {
+      // 1) 중앙 스토리지(storageService) 기반 실시간 복약 완료 처리
+      const targetUserId = senior?.id || localStorage.getItem('dajeongi_active_senior_id') || '01087654321_19540101';
+      const storedMeds = storageService.getMedications(targetUserId);
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const todayStr = now.toISOString().split('T')[0];
+
+      storedMeds.forEach((m) => {
+        // 아침 약 및 당일 미복용 약 완료 처리
+        storageService.recordMedicationTaken(m.id, true, timeStr, targetUserId);
+        calendarService.markMedicationTakenInCalendar(targetUserId, todayStr, m.id, true, timeStr);
+      });
+
+      // 2) 레거시 키 호환성 동기화
       const raw = localStorage.getItem('dajeong_medicines_v9');
       if (raw) {
         const meds: MedicineItem[] = JSON.parse(raw);
-        const now = new Date();
-        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         const dateStr = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
         const updated = meds.map((m) => {
           if (m.timeSlot === 'MORNING') {
@@ -299,8 +313,9 @@ export const App: React.FC = () => {
           return m;
         });
         localStorage.setItem('dajeong_medicines_v9', JSON.stringify(updated));
-        window.dispatchEvent(new CustomEvent('dajeongi_store_update'));
       }
+      window.dispatchEvent(new CustomEvent('dajeongi_store_update'));
+      window.dispatchEvent(new CustomEvent('dajeongi_storage_updated', { detail: { key: 'medications' } }));
     } catch (e) {
       console.error('handleCompleteAlarm error:', e);
     }

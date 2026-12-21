@@ -6,6 +6,7 @@
  */
 
 import { ClinicAppointment } from '../types';
+import { storageService as centralStorageService } from '../../../../services/storageService';
 
 const STORAGE_KEY = 'clinic_appointments';
 const DAEJEONG_HOSPITALS_KEY = 'dajeong_hospital_schedules_v4';
@@ -67,6 +68,16 @@ function syncToDajeongStore(appointments: ClinicAppointment[]) {
     const merged = [...toAdd, ...updatedList];
 
     localStorage.setItem(DAEJEONG_HOSPITALS_KEY, JSON.stringify(merged));
+
+    // [중앙 스토리지 및 캘린더 파이프라인 자동 동기화]
+    newHospItems.forEach((item) => {
+      try {
+        centralStorageService.saveHospital(item);
+      } catch (e) {
+        console.error('[ClinicNotice_OCR] centralStorageService saveHospital error:', e);
+      }
+    });
+
     window.dispatchEvent(new Event(STORE_EVENT));
     window.dispatchEvent(new Event('storage'));
   } catch (err) {

@@ -15,9 +15,9 @@ export const TIME_SLOTS: TimeSlotDef[] = [
 
 /**
  * 신호등 상태 판정 알고리즘
- * ⚪ 회색 (미복용, 시간 미초과): 등록된 시간이 되지 않은 상태
- * 🔴 빨강 (미복용, 시간 초과): 해당 시간대 등록된 약이 여러 개 있으나, 등록된 시간 1시간 초과된 이후에도 단 한 개도 복용 완료하지 않은 상태
- * 🟡 주황 (일부복용): 등록된 여러 개의 약 중 일부만 복용 완료
+ * ⚪ 회색 (미도래): 아직 복용 예정 시간이 되지 않은 상태
+ * 🔴 빨강 (미복용, 30분 지연): 복용 예정 시간보다 30분 이상 지났는데 단 한 개도 복용하지 않은 상태
+ * 🟡 주황 (도래/일부복용): 복용 예정 시간이 도래했으나 미복용 약이 남아있거나 일부만 복용 완료한 상태
  * 🟢 초록 (전체복용): 해당 시간대에 등록된 모든 약을 복용 완료
  * 빈 값 (EMPTY): 등록된 약이 없음
  */
@@ -47,23 +47,33 @@ export function calculateSlotTrafficLight(
   }
 
   // 슬롯별 기본 시간 또는 첫번째 약의 scheduledTime
-  const firstScheduled = slotMeds[0]?.scheduledTime ||
-    (slot === 'MORNING' ? '08:30' :
-     slot === 'LUNCH' ? '12:30' :
-     slot === 'DINNER' ? '18:30' : '21:30');
+  const firstScheduled =
+    slotMeds[0]?.scheduledTime ||
+    (slot === 'MORNING'
+      ? '08:30'
+      : slot === 'LUNCH'
+      ? '12:30'
+      : slot === 'DINNER'
+      ? '18:30'
+      : '21:30');
 
   const [hours, minutes] = firstScheduled.split(':').map(Number);
   const scheduledDate = new Date(currentDate);
   scheduledDate.setHours(hours, minutes, 0, 0);
 
-  // 1시간 초과 시점
-  const oneHourAfter = new Date(scheduledDate.getTime() + 60 * 60 * 1000);
+  // 30분 초과 시점 (빨강 지연 경고)
+  const thirtyMinutesAfter = new Date(scheduledDate.getTime() + 30 * 60 * 1000);
 
-  if (currentDate.getTime() >= oneHourAfter.getTime()) {
-    return 'RED'; // 1시간 초과 지연
+  if (currentDate.getTime() >= thirtyMinutesAfter.getTime()) {
+    return 'RED'; // 복용 예정 시간보다 30분 이상 경과 미복용
   }
 
-  return 'GRAY'; // 아직 시간이 되지 않았거나 1시간 미만
+  // 복용 예정 시간이 도래했으나 아직 30분 미만인 경우
+  if (currentDate.getTime() >= scheduledDate.getTime()) {
+    return 'ORANGE'; // 복용 예정 시간 도래 및 미복용 대기 상태
+  }
+
+  return 'GRAY'; // 아직 시간이 되지 않음
 }
 
 export interface WeekDayInfo {

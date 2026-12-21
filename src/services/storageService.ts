@@ -6,6 +6,7 @@ import {
   UserRole,
   MedicineTimeSlot,
 } from '../types';
+import { calendarService } from './calendarService';
 
 // ============================================================================
 // [다정이 중앙 스토리지 서비스 (Central Storage Service - User Isolation)]
@@ -245,6 +246,13 @@ export const storageService = {
       action: idx >= 0 ? 'UPDATE' : 'CREATE',
       message: `${med.name} (${getTimeSlotLabel(med.timeSlot)}) 등록/수정`,
     });
+
+    // 캘린더 복약 스케줄 자동 동기화 (시작일부터 14일치 생성)
+    try {
+      calendarService.generateMedicationSchedule(targetId, itemWithSenior, undefined, 14);
+    } catch (err) {
+      console.error('[storageService] Failed to generate calendar schedule:', err);
+    }
   },
 
   deleteMedication(id: string, userId?: string | null): void {
@@ -319,7 +327,29 @@ export const storageService = {
         action: isTaken ? 'TAKEN' : 'UNTAKEN',
         message: `${med.name} 복약 ${isTaken ? '완료' : '취소'} (${timeStr})`,
       });
+
+      // 캘린더 복약 체크 동기화
+      try {
+        calendarService.markMedicationTakenInCalendar(
+          targetId,
+          dateStr,
+          id,
+          isTaken,
+          isTaken ? timeStr : undefined
+        );
+      } catch (err) {
+        console.error('[storageService] Failed to sync calendar taken status:', err);
+      }
     }
+  },
+
+  /**
+   * 복약 완료 실수 되돌리기 (Undo)
+   * - 복약 상태를 isTaken = false, takenAt = undefined 로 원복
+   * - 캘린더 및 신호등 실시간 원복
+   */
+  cancelMedicationTaken(id: string, userId?: string | null): void {
+    this.recordMedicationTaken(id, false, undefined, userId);
   },
 
   // ============================================================================
@@ -397,6 +427,13 @@ export const storageService = {
       action: idx >= 0 ? 'UPDATE' : 'CREATE',
       message: `${hospital.hospitalName} ${hospital.department} 일정 등록/수정`,
     });
+
+    // 캘린더 병원 예약 일정 자동 바인딩
+    try {
+      calendarService.addHospitalSchedule(targetId, itemWithSenior);
+    } catch (err) {
+      console.error('[storageService] Failed to bind hospital calendar event:', err);
+    }
   },
 
   deleteHospital(id: string, userId?: string | null): void {
