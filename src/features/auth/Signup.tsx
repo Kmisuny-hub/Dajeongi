@@ -184,27 +184,23 @@ export const Signup: React.FC<SignupProps> = ({
       }
     }
   }, [initialName]);
-  const [birthDate, setBirthDate] = useState(() => {
+  // 로그인 미가입 모달 등에서 전달된 1회성 임시 입력값 (소진 후 즉시 세션스토리지에서 제거하여 재진입 시 잔여 방지)
+  const initialPrefill = (() => {
     try {
-      const prefill = sessionStorage.getItem('temp_signup_prefill');
-      if (prefill) {
-        const parsed = JSON.parse(prefill);
-        return parsed.birthDate || '';
+      if (typeof window !== 'undefined') {
+        const raw = sessionStorage.getItem('temp_signup_prefill');
+        if (raw) {
+          sessionStorage.removeItem('temp_signup_prefill');
+          return JSON.parse(raw);
+        }
       }
     } catch {}
-    return '';
-  }); // 자동 하이픈 (YYYY-MM-DD)
+    return null;
+  })();
+
+  const [birthDate, setBirthDate] = useState<string>(initialPrefill?.birthDate || '');
   const [calendarType, setCalendarType] = useState<CalendarType>('SOLAR'); // 'SOLAR'(양력) | 'LUNAR'(음력)
-  const [phone, setPhone] = useState(() => {
-    try {
-      const prefill = sessionStorage.getItem('temp_signup_prefill');
-      if (prefill) {
-        const parsed = JSON.parse(prefill);
-        return parsed.phone || '';
-      }
-    } catch {}
-    return '';
-  }); // 자동 하이픈 (010-XXXX-XXXX)
+  const [phone, setPhone] = useState<string>(initialPrefill?.phone || '');
 
   // 인라인 에러 상태 (생년월일 & 휴대폰 번호)
   const [birthDateError, setBirthDateError] = useState<string | null>(null);
@@ -637,8 +633,17 @@ export const Signup: React.FC<SignupProps> = ({
         })
       );
       sessionStorage.removeItem('temp_user_name');
+      sessionStorage.removeItem('temp_signup_prefill');
       localStorage.removeItem('kakao_name');
     }
+
+    // 다음 신규 회원가입을 위해 입력 필드 클린 리셋
+    setName('');
+    setBirthDate('');
+    setPhone('');
+    setParentInviteCode('');
+    setSelectedRole('SENIOR');
+    setCalendarType('SOLAR');
 
     setShowCompleteModal(false);
     console.log('회원가입 완료 -> 홈 화면으로 이동', userInfo);
@@ -674,7 +679,7 @@ export const Signup: React.FC<SignupProps> = ({
 
       {/* 메인 콘텐츠 영역 (1페이지 원스톱 통합 화면) */}
       <div className="flex-1 p-5 space-y-6">
-        <form onSubmit={handleSubmit} className="space-y-6 animate-fade-in">
+        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-6 animate-fade-in">
           {/* 상단 타이틀 */}
           <div className="text-center pt-1">
             <h3 className="text-xl font-black text-slate-900 leading-tight">
@@ -778,6 +783,8 @@ export const Signup: React.FC<SignupProps> = ({
               </div>
               <input
                 type="text"
+                name="signup_user_name"
+                autoComplete="off"
                 placeholder={
                   selectedRole === 'SENIOR'
                     ? '부모님 성함 (예: 박길순)'
@@ -823,6 +830,8 @@ export const Signup: React.FC<SignupProps> = ({
               </div>
               <input
                 type="tel"
+                name="signup_birth_date"
+                autoComplete="off"
                 inputMode="numeric"
                 maxLength={10}
                 placeholder="예 : 1954-10-25"
@@ -848,6 +857,8 @@ export const Signup: React.FC<SignupProps> = ({
               </label>
               <input
                 type="tel"
+                name="signup_phone_number"
+                autoComplete="off"
                 inputMode="numeric"
                 maxLength={13}
                 placeholder="예 : 010-1234-5678"
@@ -928,6 +939,8 @@ export const Signup: React.FC<SignupProps> = ({
                   </div>
                   <input
                     type="tel"
+                    name="signup_parent_invite_code"
+                    autoComplete="off"
                     inputMode="numeric"
                     maxLength={6}
                     placeholder="782914"

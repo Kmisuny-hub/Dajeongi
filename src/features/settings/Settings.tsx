@@ -805,6 +805,12 @@ export const Settings: React.FC<SettingsProps> = ({
   const handleLogout = () => {
     setIsLogoutModalOpen(false);
     showToast('안전하게 로그아웃되었습니다.');
+    try {
+      sessionStorage.removeItem('temp_signup_prefill');
+      sessionStorage.removeItem('temp_user_name');
+      localStorage.removeItem('kakao_name');
+      localStorage.removeItem('dajeong_auth_session');
+    } catch {}
     if (propOnLogout) {
       propOnLogout();
     } else {
