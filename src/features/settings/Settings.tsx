@@ -834,8 +834,7 @@ export const Settings: React.FC<SettingsProps> = ({
   };
 
   return (
- untitled-worktree
-   <div className="h-full flex flex-col bg-slate-50 overflow-hidden relative text-slate-800">
+    <div className="h-full flex flex-col bg-slate-50 overflow-hidden relative text-slate-800">
       {/* 0. 상단 GNB: 공통 TopGnb 통일화 (홈, 약, 병원과 동일한 규격) */}
       <TopGnb
         title="계정/설정"
@@ -845,28 +844,6 @@ export const Settings: React.FC<SettingsProps> = ({
 
       {/* 본문 독립 스크롤 컨테이너 */}
       <main className="flex-1 overflow-y-auto no-scrollbar px-5 pt-6 pb-28 space-y-8 max-w-[480px] mx-auto w-full">
-
-    <div className="h-full flex-1 flex flex-col bg-slate-50 text-slate-800 overflow-hidden relative">
-      {/* 0. 상단 헤더: settings-preview.html 기준 */}
-      <header className="flex-shrink-0 sticky top-0 z-10 bg-white border-b border-slate-200">
-        <div className="relative h-16 flex items-center justify-center px-4">
-          {onGoBack && (
-            <button
-              type="button"
-              onClick={onGoBack}
-              className="absolute left-3 flex items-center gap-1 py-2 pr-2 text-[18px] text-slate-700 hover:text-slate-900 transition cursor-pointer"
-            >
-              <ChevronLeft className="w-6 h-6" />
-              홈으로
-            </button>
-          )}
-          <h1 className="text-[22px] font-black text-slate-900">설정</h1>
-        </div>
-      </header>
-
-      {/* 본문 스크롤 컨테이너: 상단 헤더와 하단 GNB 사이에서 부드럽게 스크롤 */}
-      <main className="flex-1 overflow-y-auto no-scrollbar px-5 pt-6 pb-28 space-y-8 max-w-[480px] w-full mx-auto">
- main
         {/* ============================================================== */}
         {/* 1. 프로필 정보 카드 */}
         {/* ============================================================== */}
