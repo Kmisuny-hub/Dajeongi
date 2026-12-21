@@ -849,13 +849,24 @@ export const Settings: React.FC<SettingsProps> = ({
         {/* 1. 프로필 정보 카드 */}
         {/* ============================================================== */}
         <div className="bg-white border-2 border-slate-200 rounded-3xl p-5 flex items-center gap-4">
-          <div className="w-16 h-16 shrink-0 rounded-full bg-slate-100 flex items-center justify-center text-[36px]">
-            {role === 'SENIOR' ? '👵' : '🧑'}
+          <div className="w-16 h-16 shrink-0 rounded-full bg-gradient-to-tr from-orange-100 to-amber-50 border border-orange-200/80 p-1 flex items-center justify-center shadow-xs overflow-hidden">
+            {role === 'SENIOR' ? (
+              <img
+                src="/static/images/dajeongi_character_transparent.png"
+                alt="어르신 프로필 아이콘"
+                className="w-full h-full object-contain filter drop-shadow-xs"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = '/static/images/dajeongi_character.png';
+                }}
+              />
+            ) : (
+              <span className="text-[32px]">🧑</span>
+            )}
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-[20px] sm:text-[22px] font-black text-slate-900 whitespace-nowrap overflow-hidden text-ellipsis">
               {role === 'SENIOR'
-                ? (profileName.endsWith('어르신') ? profileName : `${profileName} 어르신`)
+                ? `${profileName.replace(/\s*(어르신|님)$/, '').trim() || profileName}님`
                 : (authGuardianInfo.name.endsWith('님')
                     ? authGuardianInfo.name
                     : `${authGuardianInfo.name}님`)}
