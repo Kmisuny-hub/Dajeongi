@@ -834,7 +834,7 @@ export const Settings: React.FC<SettingsProps> = ({
   };
 
   return (
-   <div className="h-full flex flex-col bg-slate-50 overflow-hidden relative text-slate-800">
+    <div className="h-full flex flex-col bg-slate-50 overflow-hidden relative text-slate-800">
       {/* 0. 상단 GNB: 공통 TopGnb 통일화 (홈, 약, 병원과 동일한 규격) */}
       <TopGnb
         title="계정/설정"

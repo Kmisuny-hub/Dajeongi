@@ -585,7 +585,7 @@ export const NoticeRegisterFormStep: React.FC<NoticeRegisterFormStepProps> = ({
           <button
             type="button"
             onClick={handleDeleteSchedule}
-            className="absolute right-4 text-[15px] font-bold text-red-500 hover:text-red-700 px-2 py-1 rounded-lg transition"
+            className="absolute right-4 text-[16px] font-bold text-rose-500 hover:text-rose-600 px-2 py-1 cursor-pointer"
           >
             삭제
           </button>
