@@ -1114,31 +1114,40 @@ export const Settings: React.FC<SettingsProps> = ({
       {/* 8. 프로필 정보 수정 모달 */}
       {/* ============================================================== */}
       {isProfileModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b-2 border-slate-100 pb-4">
-              <h2 className="text-[20px] font-black text-slate-900">
-                {role === 'SENIOR' ? '어르신 정보 수정' : '보호자 정보 수정'}
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md p-5 sm:p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b-2 border-slate-100 pb-3">
+              <h2 className="text-[20px] font-black text-slate-900 flex items-center gap-2">
+                <span>✏️</span> 계정 정보 수정
               </h2>
               <button
                 onClick={() => setIsProfileModalOpen(false)}
                 className="p-1 rounded-xl text-slate-400 hover:text-slate-600 transition"
+                aria-label="닫기"
               >
                 <X className="w-6 h-6" />
               </button>
             </div>
 
+            {/* 다정이 로그인 방식 안내 박스 */}
+            <div className="p-3 sm:p-3.5 bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 rounded-2xl flex items-start gap-2.5">
+              <span className="text-base leading-none shrink-0 mt-0.5">🔑</span>
+              <p className="text-[13px] font-bold text-orange-950 leading-relaxed">
+                다정이 로그인 방식: 휴대폰 번호 + 생년월일로 자동 로그인 됩니다.
+              </p>
+            </div>
+
             <form onSubmit={handleSaveProfile} className="space-y-4">
               {/* 이름 입력 */}
               <div>
-                <label className="block text-[15px] font-bold text-slate-700 mb-1.5">이름</label>
+                <label className="block text-[15px] font-bold text-slate-700 mb-1.5">성함 (이름)</label>
                 <input
                   type="text"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
                   placeholder="성함을 입력해 주세요"
                   className={`w-full h-14 px-4 rounded-2xl border-2 text-[17px] font-bold transition focus:outline-none ${
-                    nameError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-emerald-500'
+                    nameError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-orange-500'
                   }`}
                 />
                 {nameError && <p className="mt-1 text-[13px] font-bold text-rose-500">{nameError}</p>}
@@ -1154,25 +1163,27 @@ export const Settings: React.FC<SettingsProps> = ({
                   placeholder="010-0000-0000"
                   maxLength={13}
                   className={`w-full h-14 px-4 rounded-2xl border-2 text-[17px] font-bold transition focus:outline-none ${
-                    phoneError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-emerald-500'
+                    phoneError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-orange-500'
                   }`}
                 />
                 {phoneError && <p className="mt-1 text-[13px] font-bold text-rose-500">{phoneError}</p>}
               </div>
 
-              {/* 생년월일 입력 및 양력/음력 토글 (모바일 짤림 방지: 라벨 우측 배치 및 인풋 100% 폭) */}
+              {/* 생년월일 입력 및 양력/음력 토글 (모바일 짤림 방지: 라벨 우측 컴팩트 토글 배치 및 인풋 100% 폭) */}
               <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[15px] font-bold text-slate-700">생년월일 (YYYY-MM-DD)</label>
+                <div className="flex items-center justify-between mb-1.5 gap-1.5">
+                  <label className="text-[14px] sm:text-[15px] font-bold text-slate-700">
+                    생년월일 <span className="text-slate-400 font-normal text-xs">(YYYY-MM-DD)</span>
+                  </label>
                   {role === 'SENIOR' && (
-                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
+                    <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 shrink-0">
                       <button
                         type="button"
                         onClick={() => setEditCalendarType('SOLAR')}
-                        className={`px-3 py-1.5 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
+                        className={`px-3 py-1 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
                           editCalendarType === 'SOLAR'
-                            ? 'bg-white text-slate-900 shadow-sm font-black'
-                            : 'text-slate-500'
+                            ? 'bg-white text-orange-600 shadow-xs font-black'
+                            : 'text-slate-500 hover:text-slate-700'
                         }`}
                       >
                         양력
@@ -1180,10 +1191,10 @@ export const Settings: React.FC<SettingsProps> = ({
                       <button
                         type="button"
                         onClick={() => setEditCalendarType('LUNAR')}
-                        className={`px-3 py-1.5 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
+                        className={`px-3 py-1 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
                           editCalendarType === 'LUNAR'
-                            ? 'bg-white text-slate-900 shadow-sm font-black'
-                            : 'text-slate-500'
+                            ? 'bg-white text-orange-600 shadow-xs font-black'
+                            : 'text-slate-500 hover:text-slate-700'
                         }`}
                       >
                         음력
@@ -1195,10 +1206,10 @@ export const Settings: React.FC<SettingsProps> = ({
                   type="text"
                   value={editBirthDate}
                   onChange={(e) => setEditBirthDate(formatBirthDate(e.target.value))}
-                  placeholder="YYYY-MM-DD (예: 1952-08-15)"
+                  placeholder="YYYY-MM-DD (예: 1954-01-01)"
                   maxLength={10}
                   className={`w-full h-14 px-4 rounded-2xl border-2 text-[17px] font-bold transition focus:outline-none ${
-                    birthDateError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-emerald-500'
+                    birthDateError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-orange-500'
                   }`}
                 />
                 {birthDateError && (
@@ -1219,11 +1230,11 @@ export const Settings: React.FC<SettingsProps> = ({
                   disabled={!isProfileFormValid}
                   className={`flex-1 h-14 rounded-2xl font-bold text-[17px] text-white transition ${
                     isProfileFormValid
-                      ? 'bg-emerald-500 hover:bg-emerald-600'
+                      ? 'bg-[#FF8A3D] hover:bg-[#ff7a24] shadow-md shadow-orange-500/20'
                       : 'bg-slate-300 cursor-not-allowed'
                   }`}
                 >
-                  저장하기
+                  수정 완료
                 </button>
               </div>
             </form>

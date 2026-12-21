@@ -8,22 +8,24 @@ import {
 } from '../types';
 
 // ============================================================================
-// [다정이 중앙 스토리지 서비스 (Central Storage Service)]
-// - 4대 스토리지 키 규격:
-//   1. dajeongi_users: 회원/시니어/보호자 정보 테이블
-//   2. dajeongi_medications: 복약 일정 및 처방약 정보 테이블
-//   3. dajeongi_hospitals: 병원 예약 및 방문 일정 정보 테이블
-//   4. dajeongi_logs: 복약 체크/알람/시스템 활동 로그 테이블
+// [다정이 중앙 스토리지 서비스 (Central Storage Service - User Isolation)]
+// - 사용자별 완전 격리 키 규격:
+//   1. dajeongi_users: 회원/시니어/보호자 정보 테이블 (공통)
+//   2. dajeongi_${userId}_medications: 시니어별 복약 아이템 배열
+//   3. dajeongi_${userId}_hospitals: 시니어별 병원 예약 일정 배열
+//   4. dajeongi_${userId}_logs: 시니어별 활동 및 복약 로그
+//   5. dajeongi_${userId}_calendar: 시니어별 일자별 캘린더 복약/병원 스케줄
 // ============================================================================
 
 export const STORAGE_KEYS = {
   USERS: 'dajeongi_users',
-  MEDICATIONS: 'dajeongi_medications',
-  HOSPITALS: 'dajeongi_hospitals',
-  LOGS: 'dajeongi_logs',
   ACTIVE_SENIOR_ID: 'dajeongi_active_senior_id',
   CURRENT_USER_ID: 'dajeongi_user_id',
   USER_ROLE: 'dajeongi_user_role',
+  // 레거시 하위 호환 키
+  LEGACY_MEDICATIONS: 'dajeongi_medications',
+  LEGACY_HOSPITALS: 'dajeongi_hospitals',
+  LEGACY_LOGS: 'dajeongi_logs',
 } as const;
 
 export interface DajeongiUser {
@@ -71,7 +73,6 @@ function setStoredItem<T>(key: string, value: T): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(key, JSON.stringify(value));
-    // 타 탭 및 컴포넌트 실시간 동기화용 커스텀 이벤트
     window.dispatchEvent(new CustomEvent('dajeongi_storage_updated', { detail: { key } }));
     window.dispatchEvent(new Event('dajeongi_store_update'));
   } catch (err) {
@@ -79,23 +80,47 @@ function setStoredItem<T>(key: string, value: T): void {
   }
 }
 
-// ============================================================================
-// 1. Users CRUD (dajeongi_users)
-// ============================================================================
+/**
+ * 현재 활성 시니어/사용자 ID 해석
+ */
+export function getEffectiveSeniorId(explicitId?: string | null): string {
+  if (explicitId && explicitId.trim().length > 0) {
+    return explicitId;
+  }
+  if (typeof window !== 'undefined') {
+    const active = localStorage.getItem(STORAGE_KEYS.ACTIVE_SENIOR_ID);
+    if (active) return active;
+    const userRole = localStorage.getItem(STORAGE_KEYS.USER_ROLE);
+    const userId = localStorage.getItem(STORAGE_KEYS.CURRENT_USER_ID);
+    if (userRole === 'SENIOR' && userId) return userId;
+  }
+  return 'senior-01';
+}
+
+/**
+ * 사용자별 격리 키 생성
+ */
+export function getUserScopedKey(
+  userId: string,
+  category: 'medications' | 'hospitals' | 'logs' | 'calendar'
+): string {
+  return `dajeongi_${userId}_${category}`;
+}
 
 export const storageService = {
-  // 전체 유저 조회
+  // ============================================================================
+  // 1. Users CRUD (dajeongi_users)
+  // ============================================================================
+
   getUsers(): DajeongiUser[] {
     return getStoredItem<DajeongiUser[]>(STORAGE_KEYS.USERS, []);
   },
 
-  // ID로 유저 조회
   getUserById(id: string): DajeongiUser | undefined {
     const users = this.getUsers();
     return users.find((u) => u.id === id);
   },
 
-  // 유저 등록/수정
   saveUser(user: DajeongiUser): void {
     const users = this.getUsers();
     const idx = users.findIndex((u) => u.id === user.id);
@@ -107,13 +132,11 @@ export const storageService = {
     setStoredItem(STORAGE_KEYS.USERS, users);
   },
 
-  // 유저 삭제
   deleteUser(id: string): void {
     const users = this.getUsers().filter((u) => u.id !== id);
     setStoredItem(STORAGE_KEYS.USERS, users);
   },
 
-  // 시니어 목록만 조회
   getSeniors(): SeniorStatus[] {
     const users = this.getUsers();
     return users
@@ -135,49 +158,92 @@ export const storageService = {
   },
 
   // ============================================================================
-  // 2. Medications CRUD (dajeongi_medications)
+  // 2. Medications CRUD (사용자 ID 격리: dajeongi_${userId}_medications)
   // ============================================================================
 
-  // 특정 시니어(또는 전체)의 약 목록 조회 (회원 ID 필터링 강제)
-  getMedications(seniorId?: string | null): MedicineItem[] {
-    const all = getStoredItem<MedicineItem[]>(STORAGE_KEYS.MEDICATIONS, []);
-    if (!seniorId) return all;
-    return all.filter((item) => item.seniorId === seniorId);
-  },
+  getMedications(userId?: string | null): MedicineItem[] {
+    const targetId = getEffectiveSeniorId(userId);
+    const scopedKey = getUserScopedKey(targetId, 'medications');
 
-  getMedicationById(id: string): MedicineItem | undefined {
-    const all = getStoredItem<MedicineItem[]>(STORAGE_KEYS.MEDICATIONS, []);
-    return all.find((item) => item.id === id);
-  },
-
-  saveMedication(med: MedicineItem): void {
-    const all = getStoredItem<MedicineItem[]>(STORAGE_KEYS.MEDICATIONS, []);
-    const idx = all.findIndex((m) => m.id === med.id);
-    if (idx >= 0) {
-      all[idx] = { ...all[idx], ...med };
-    } else {
-      all.unshift(med);
+    // 1) 사용자 전용 키에서 우선 조회
+    if (typeof window !== 'undefined') {
+      const scopedRaw = localStorage.getItem(scopedKey);
+      if (scopedRaw) {
+        try {
+          return JSON.parse(scopedRaw) as MedicineItem[];
+        } catch {}
+      }
     }
-    setStoredItem(STORAGE_KEYS.MEDICATIONS, all);
 
-    // 복약 등록 로그 자동 기록
+    // 2) 레거시 전역 키에서 targetId 일치 데이터 마이그레이션
+    const legacyAll = getStoredItem<MedicineItem[]>(STORAGE_KEYS.LEGACY_MEDICATIONS, []);
+    const matching = legacyAll.filter((m) => m.seniorId === targetId);
+    if (matching.length > 0) {
+      setStoredItem(scopedKey, matching);
+      return matching;
+    }
+
+    // 3) 없으면 빈 배열 반환 (Empty State 보장)
+    return [];
+  },
+
+  getMedicationById(id: string, userId?: string | null): MedicineItem | undefined {
+    const meds = this.getMedications(userId);
+    return meds.find((item) => item.id === id);
+  },
+
+  saveMedication(med: MedicineItem, userId?: string | null): void {
+    const targetId = getEffectiveSeniorId(userId || med.seniorId);
+    const scopedKey = getUserScopedKey(targetId, 'medications');
+    const itemWithSenior: MedicineItem = { ...med, seniorId: targetId };
+
+    const meds = this.getMedications(targetId);
+    const idx = meds.findIndex((m) => m.id === med.id);
+    if (idx >= 0) {
+      meds[idx] = { ...meds[idx], ...itemWithSenior };
+    } else {
+      meds.unshift(itemWithSenior);
+    }
+    setStoredItem(scopedKey, meds);
+
+    // 레거시 전역 키도 백업 동기화
+    const legacy = getStoredItem<MedicineItem[]>(STORAGE_KEYS.LEGACY_MEDICATIONS, []);
+    const legacyIdx = legacy.findIndex((m) => m.id === med.id);
+    if (legacyIdx >= 0) {
+      legacy[legacyIdx] = { ...legacy[legacyIdx], ...itemWithSenior };
+    } else {
+      legacy.unshift(itemWithSenior);
+    }
+    setStoredItem(STORAGE_KEYS.LEGACY_MEDICATIONS, legacy);
+
+    // 로그 기록
     this.addLog({
-      seniorId: med.seniorId || 'unknown',
+      seniorId: targetId,
       category: 'MEDICINE',
       action: idx >= 0 ? 'UPDATE' : 'CREATE',
       message: `${med.name} (${getTimeSlotLabel(med.timeSlot)}) 등록/수정`,
     });
   },
 
-  deleteMedication(id: string): void {
-    const all = getStoredItem<MedicineItem[]>(STORAGE_KEYS.MEDICATIONS, []);
-    const target = all.find((m) => m.id === id);
-    const filtered = all.filter((m) => m.id !== id);
-    setStoredItem(STORAGE_KEYS.MEDICATIONS, filtered);
+  deleteMedication(id: string, userId?: string | null): void {
+    const targetId = getEffectiveSeniorId(userId);
+    const scopedKey = getUserScopedKey(targetId, 'medications');
+
+    const meds = this.getMedications(targetId);
+    const target = meds.find((m) => m.id === id);
+    const filtered = meds.filter((m) => m.id !== id);
+    setStoredItem(scopedKey, filtered);
+
+    // 레거시 키에서도 제거
+    const legacy = getStoredItem<MedicineItem[]>(STORAGE_KEYS.LEGACY_MEDICATIONS, []);
+    setStoredItem(
+      STORAGE_KEYS.LEGACY_MEDICATIONS,
+      legacy.filter((m) => m.id !== id)
+    );
 
     if (target) {
       this.addLog({
-        seniorId: target.seniorId || 'unknown',
+        seniorId: targetId,
         category: 'MEDICINE',
         action: 'DELETE',
         message: `${target.name} 삭제`,
@@ -185,16 +251,19 @@ export const storageService = {
     }
   },
 
-  // 복약 여부 토글 / 체크 기록
   recordMedicationTaken(
     id: string,
     isTaken: boolean,
-    takenAtTime?: string
+    takenAtTime?: string,
+    userId?: string | null
   ): void {
-    const all = getStoredItem<MedicineItem[]>(STORAGE_KEYS.MEDICATIONS, []);
-    const idx = all.findIndex((m) => m.id === id);
+    const targetId = getEffectiveSeniorId(userId);
+    const scopedKey = getUserScopedKey(targetId, 'medications');
+
+    const meds = this.getMedications(targetId);
+    const idx = meds.findIndex((m) => m.id === id);
     if (idx >= 0) {
-      const med = all[idx];
+      const med = meds[idx];
       const now = new Date();
       const timeStr =
         takenAtTime ||
@@ -204,7 +273,6 @@ export const storageService = {
       med.isTaken = isTaken;
       med.takenAt = isTaken ? timeStr : undefined;
 
-      // history 배열 누적
       if (!med.history) med.history = [];
       const histIdx = med.history.findIndex((h) => h.date === dateStr);
       if (histIdx >= 0) {
@@ -213,10 +281,18 @@ export const storageService = {
         med.history.push({ date: dateStr, time: timeStr, isTaken });
       }
 
-      setStoredItem(STORAGE_KEYS.MEDICATIONS, all);
+      setStoredItem(scopedKey, meds);
+
+      // 레거시 키에도 업데이트
+      const legacy = getStoredItem<MedicineItem[]>(STORAGE_KEYS.LEGACY_MEDICATIONS, []);
+      const legIdx = legacy.findIndex((m) => m.id === id);
+      if (legIdx >= 0) {
+        legacy[legIdx] = { ...med };
+        setStoredItem(STORAGE_KEYS.LEGACY_MEDICATIONS, legacy);
+      }
 
       this.addLog({
-        seniorId: med.seniorId || 'unknown',
+        seniorId: targetId,
         category: 'MEDICINE',
         action: isTaken ? 'TAKEN' : 'UNTAKEN',
         message: `${med.name} 복약 ${isTaken ? '완료' : '취소'} (${timeStr})`,
@@ -225,54 +301,96 @@ export const storageService = {
   },
 
   // ============================================================================
-  // 3. Hospitals CRUD (dajeongi_hospitals)
+  // 3. Hospitals CRUD (사용자 ID 격리: dajeongi_${userId}_hospitals)
   // ============================================================================
 
-  // 특정 시니어(또는 전체)의 병원 일정 목록 조회
-  getHospitals(seniorId?: string | null): HospitalSchedule[] {
-    const all = getStoredItem<HospitalSchedule[]>(STORAGE_KEYS.HOSPITALS, []);
-    if (!seniorId) return all;
-    return all.filter((item: any) => !item.seniorId || item.seniorId === seniorId);
-  },
+  getHospitals(userId?: string | null): HospitalSchedule[] {
+    const targetId = getEffectiveSeniorId(userId);
+    const scopedKey = getUserScopedKey(targetId, 'hospitals');
 
-  getHospitalById(id: string): HospitalSchedule | undefined {
-    const all = getStoredItem<HospitalSchedule[]>(STORAGE_KEYS.HOSPITALS, []);
-    return all.find((item) => item.id === id);
-  },
+    if (typeof window !== 'undefined') {
+      const scopedRaw = localStorage.getItem(scopedKey);
+      if (scopedRaw) {
+        try {
+          return JSON.parse(scopedRaw) as HospitalSchedule[];
+        } catch {}
+      }
+    }
 
-  saveHospital(hospital: HospitalSchedule & { seniorId?: string }): void {
-    const all = getStoredItem<(HospitalSchedule & { seniorId?: string })[]>(
-      STORAGE_KEYS.HOSPITALS,
+    const legacyAll = getStoredItem<(HospitalSchedule & { seniorId?: string })[]>(
+      STORAGE_KEYS.LEGACY_HOSPITALS,
       []
     );
-    const idx = all.findIndex((h) => h.id === hospital.id);
-    if (idx >= 0) {
-      all[idx] = { ...all[idx], ...hospital };
-    } else {
-      all.unshift(hospital);
+    const matching = legacyAll.filter((h) => h.seniorId === targetId);
+    if (matching.length > 0) {
+      setStoredItem(scopedKey, matching);
+      return matching;
     }
-    setStoredItem(STORAGE_KEYS.HOSPITALS, all);
+
+    return [];
+  },
+
+  getHospitalById(id: string, userId?: string | null): HospitalSchedule | undefined {
+    const list = this.getHospitals(userId);
+    return list.find((item) => item.id === id);
+  },
+
+  saveHospital(hospital: HospitalSchedule & { seniorId?: string }, userId?: string | null): void {
+    const targetId = getEffectiveSeniorId(userId || hospital.seniorId);
+    const scopedKey = getUserScopedKey(targetId, 'hospitals');
+    const itemWithSenior = { ...hospital, seniorId: targetId };
+
+    const list = this.getHospitals(targetId);
+    const idx = list.findIndex((h) => h.id === hospital.id);
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], ...itemWithSenior };
+    } else {
+      list.unshift(itemWithSenior);
+    }
+    setStoredItem(scopedKey, list);
+
+    // 레거시 키 동기화
+    const legacy = getStoredItem<(HospitalSchedule & { seniorId?: string })[]>(
+      STORAGE_KEYS.LEGACY_HOSPITALS,
+      []
+    );
+    const legIdx = legacy.findIndex((h) => h.id === hospital.id);
+    if (legIdx >= 0) {
+      legacy[legIdx] = { ...legacy[legIdx], ...itemWithSenior };
+    } else {
+      legacy.unshift(itemWithSenior);
+    }
+    setStoredItem(STORAGE_KEYS.LEGACY_HOSPITALS, legacy);
 
     this.addLog({
-      seniorId: hospital.seniorId || 'unknown',
+      seniorId: targetId,
       category: 'HOSPITAL',
       action: idx >= 0 ? 'UPDATE' : 'CREATE',
       message: `${hospital.hospitalName} ${hospital.department} 일정 등록/수정`,
     });
   },
 
-  deleteHospital(id: string): void {
-    const all = getStoredItem<(HospitalSchedule & { seniorId?: string })[]>(
-      STORAGE_KEYS.HOSPITALS,
+  deleteHospital(id: string, userId?: string | null): void {
+    const targetId = getEffectiveSeniorId(userId);
+    const scopedKey = getUserScopedKey(targetId, 'hospitals');
+
+    const list = this.getHospitals(targetId);
+    const target = list.find((h) => h.id === id);
+    const filtered = list.filter((h) => h.id !== id);
+    setStoredItem(scopedKey, filtered);
+
+    const legacy = getStoredItem<(HospitalSchedule & { seniorId?: string })[]>(
+      STORAGE_KEYS.LEGACY_HOSPITALS,
       []
     );
-    const target = all.find((h) => h.id === id);
-    const filtered = all.filter((h) => h.id !== id);
-    setStoredItem(STORAGE_KEYS.HOSPITALS, filtered);
+    setStoredItem(
+      STORAGE_KEYS.LEGACY_HOSPITALS,
+      legacy.filter((h) => h.id !== id)
+    );
 
     if (target) {
       this.addLog({
-        seniorId: target.seniorId || 'unknown',
+        seniorId: targetId,
         category: 'HOSPITAL',
         action: 'DELETE',
         message: `${target.hospitalName} 일정 삭제`,
@@ -281,232 +399,210 @@ export const storageService = {
   },
 
   // ============================================================================
-  // 4. Logs CRUD (dajeongi_logs)
+  // 4. Logs CRUD (사용자 ID 격리: dajeongi_${userId}_logs)
   // ============================================================================
 
-  getLogs(seniorId?: string | null): DajeongiLog[] {
-    const all = getStoredItem<DajeongiLog[]>(STORAGE_KEYS.LOGS, []);
-    if (!seniorId) return all;
-    return all.filter((log) => log.seniorId === seniorId);
+  getLogs(userId?: string | null): DajeongiLog[] {
+    const targetId = getEffectiveSeniorId(userId);
+    const scopedKey = getUserScopedKey(targetId, 'logs');
+
+    if (typeof window !== 'undefined') {
+      const scopedRaw = localStorage.getItem(scopedKey);
+      if (scopedRaw) {
+        try {
+          return JSON.parse(scopedRaw) as DajeongiLog[];
+        } catch {}
+      }
+    }
+
+    const legacyAll = getStoredItem<DajeongiLog[]>(STORAGE_KEYS.LEGACY_LOGS, []);
+    return legacyAll.filter((log) => log.seniorId === targetId);
   },
 
   addLog(log: Omit<DajeongiLog, 'id' | 'timestamp'>): void {
-    const all = getStoredItem<DajeongiLog[]>(STORAGE_KEYS.LOGS, []);
+    const targetId = log.seniorId || getEffectiveSeniorId();
+    const scopedKey = getUserScopedKey(targetId, 'logs');
+
+    const list = this.getLogs(targetId);
     const newLog: DajeongiLog = {
       ...log,
       id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       timestamp: new Date().toISOString(),
     };
-    all.unshift(newLog);
-    // 최대 200건 보관
-    if (all.length > 200) all.length = 200;
-    setStoredItem(STORAGE_KEYS.LOGS, all);
+    list.unshift(newLog);
+    if (list.length > 200) list.length = 200;
+    setStoredItem(scopedKey, list);
+
+    // 레거시 전역 로그도 보관
+    const legacy = getStoredItem<DajeongiLog[]>(STORAGE_KEYS.LEGACY_LOGS, []);
+    legacy.unshift(newLog);
+    if (legacy.length > 300) legacy.length = 300;
+    setStoredItem(STORAGE_KEYS.LEGACY_LOGS, legacy);
   },
 
   // ============================================================================
-  // 5. 시연용 데모 데이터 주입 (injectDemoData) / 완전 초기화 (clearAllData)
+  // 5. 시연용 데모 데이터 주입 (injectDemoData) & 초기화 (clearAllData)
   // ============================================================================
 
-  injectDemoData(): void {
-    console.log('[storageService] Injecting demo data for presentation...');
+  injectDemoData(targetUserId?: string): void {
+    const targetId = targetUserId || getEffectiveSeniorId();
+    console.log(`[storageService] Injecting demo data for target: ${targetId}...`);
 
-    const demoUsers: DajeongiUser[] = [
-      {
-        id: 'senior-01',
-        name: '일할매',
-        phone: '010-8765-4321',
-        birthDate: '1954-01-01',
-        calendarType: 'SOLAR',
-        role: 'SENIOR',
-        pairCode: '782914',
-        guardianName: '김민수 (아들)',
-        guardianPhone: '010-9999-8888',
-        emergencyPhone: '010-8765-4321',
-        batteryLevel: 92,
-        isCharging: true,
-        lastActiveTime: '방금 전',
-        createdAt: '2026-12-01T09:00:00Z',
-      },
-      {
-        id: 'senior-02',
-        name: '이할배',
-        phone: '010-5555-4444',
-        birthDate: '1950-08-15',
-        calendarType: 'LUNAR',
-        role: 'SENIOR',
-        pairCode: '314159',
-        guardianName: '김민수 (아들)',
-        guardianPhone: '010-9999-8888',
-        emergencyPhone: '010-5555-4444',
-        batteryLevel: 65,
-        isCharging: false,
-        lastActiveTime: '15분 전',
-        createdAt: '2026-12-05T10:00:00Z',
-      },
-      {
-        id: 'guardian-01',
-        name: '김민수',
-        phone: '010-9999-8888',
-        birthDate: '1982-03-24',
-        calendarType: 'SOLAR',
-        role: 'GUARDIAN',
-        createdAt: '2026-12-01T08:30:00Z',
-      },
-    ];
+    const demoUser: DajeongiUser = {
+      id: targetId,
+      name: '일할매',
+      phone: '010-8765-4321',
+      birthDate: '1954-01-01',
+      calendarType: 'SOLAR',
+      role: 'SENIOR',
+      pairCode: '782914',
+      guardianName: '김민수 (아들)',
+      guardianPhone: '010-9999-8888',
+      emergencyPhone: '010-8765-4321',
+      batteryLevel: 92,
+      isCharging: true,
+      lastActiveTime: '방금 전',
+      createdAt: '2026-12-01T09:00:00Z',
+    };
 
     const demoMeds: MedicineItem[] = [
       {
-        id: 'med_senior01_01',
-        seniorId: 'senior-01',
-        name: '혈압약 (노바스크정 외 1종)',
-        hospitalName: '서울아산병원 순환기내과',
+        id: `med_${targetId}_01`,
+        seniorId: targetId,
+        name: '소론도정 외 5개 (혈압 및 항염제)',
+        hospitalName: '한국병원 내과',
         timeSlot: 'MORNING',
         scheduledTime: '08:30',
         isTaken: true,
         takenAt: '08:32',
-        pills: ['노란색 원형 알약 1정 (노바스크)', '흰색 타원형 알약 1정 (디오반)'],
+        pills: ['흰색 원형 알약 (소론도정 5mg)', '노란색 타원형 알약 (항압제)'],
         dosageText: '아침 식후 30분, 1포 복용',
-        precautions: '매일 같은 시간에 미온수와 함께 복용하세요.',
+        precautions: '충분한 미온수와 함께 천천히 복용하세요.',
         registeredBy: 'GUARDIAN',
-        createdAt: '2026-12-10T08:00:00Z',
+        createdAt: new Date().toISOString(),
         history: [
-          { date: '2026-12-15', time: '08:30', isTaken: true },
-          { date: '2026-12-16', time: '08:35', isTaken: true },
-          { date: '2026-12-17', time: '08:28', isTaken: true },
-          { date: '2026-12-18', time: '08:40', isTaken: true },
-          { date: '2026-12-19', time: '08:32', isTaken: true },
-          { date: '2026-12-20', time: '08:30', isTaken: true },
-          { date: '2026-12-21', time: '08:32', isTaken: true },
+          {
+            date: new Date().toISOString().split('T')[0],
+            time: '08:32',
+            isTaken: true,
+          },
         ],
       },
       {
-        id: 'med_senior01_02',
-        seniorId: 'senior-01',
-        name: '관절염약 (쎄레브렉스정)',
-        hospitalName: '강남세브란스 정형외과',
+        id: `med_${targetId}_02`,
+        seniorId: targetId,
+        name: '시네츄라시럽 (진해거담제)',
+        hospitalName: '한국병원 내과',
         timeSlot: 'LUNCH',
         scheduledTime: '12:30',
         isTaken: false,
-        pills: ['노란색 캡슐 1정'],
-        dosageText: '점심 식후 즉시 1캡슐',
-        precautions: '위장장애 예방을 위해 식사 직후 복용하세요.',
+        pills: ['갈색 시럽 1포 (15ml)'],
+        dosageText: '점심 식후 30분, 1포 복용',
+        precautions: '복용 전 가볍게 흔들어 드세요.',
         registeredBy: 'SENIOR',
-        createdAt: '2026-12-11T12:00:00Z',
-        history: [
-          { date: '2026-12-19', time: '12:45', isTaken: true },
-          { date: '2026-12-20', time: '12:30', isTaken: true },
-        ],
+        createdAt: new Date().toISOString(),
       },
       {
-        id: 'med_senior01_03',
-        seniorId: 'senior-01',
-        name: '당뇨약 및 위장보호제',
-        hospitalName: '서울내과의원',
+        id: `med_${targetId}_03`,
+        seniorId: targetId,
+        name: '위장보호제 및 진통소염제',
+        hospitalName: '한국병원 내과',
         timeSlot: 'DINNER',
         scheduledTime: '18:30',
         isTaken: false,
-        pills: ['흰색 원형 알약 2정'],
-        dosageText: '저녁 식후 30분',
-        precautions: '식사를 거르지 마시고 복용해 주세요.',
+        pills: ['초록색 캡슐 1정', '흰색 원형 알약 1정'],
+        dosageText: '저녁 식후 즉시 복용',
+        precautions: '속쓰림 예방을 위해 식사 후 바로 복용하세요.',
         registeredBy: 'GUARDIAN',
-        createdAt: '2026-12-12T18:00:00Z',
-      },
-      {
-        id: 'med_senior02_01',
-        seniorId: 'senior-02',
-        name: '전립선 비대증 치료제',
-        hospitalName: '삼성서울병원 비뇨의학과',
-        timeSlot: 'BEDTIME',
-        scheduledTime: '21:30',
-        isTaken: false,
-        pills: ['갈색 원형 알약 1정'],
-        dosageText: '취침 전 1정 복용',
-        precautions: '어지럼증이 발생할 수 있으니 누운 상태에서 복용하세요.',
-        registeredBy: 'GUARDIAN',
-        createdAt: '2026-12-12T21:00:00Z',
+        createdAt: new Date().toISOString(),
       },
     ];
 
+    // 내일 날짜 계산
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowStr = tomorrow.toISOString().split('T')[0];
+
     const demoHospitals: (HospitalSchedule & { seniorId: string })[] = [
       {
-        id: 'hosp_senior01_01',
-        seniorId: 'senior-01',
-        hospitalName: '서울아산병원',
-        department: '순환기내과',
-        doctorName: '정우성 교수',
-        date: '2026-12-28',
+        id: `hosp_${targetId}_01`,
+        seniorId: targetId,
+        hospitalName: '한국병원',
+        department: '내과',
+        doctorName: '김진료 과장',
+        date: tomorrowStr,
         time: '오전 10:00',
-        dDay: 7,
+        dDay: 1,
         fastingRequired: true,
-        fastingNote: '오전 8시부터 물 포함 절대 금식 (혈액검사 예정)',
-        memo: '진료 전 본관 2층 채혈실 먼저 방문하기',
-        location: '본관 2층 심혈관센터 3번 진료실',
-        registeredBy: 'GUARDIAN',
-      },
-      {
-        id: 'hosp_senior01_02',
-        seniorId: 'senior-01',
-        hospitalName: '강남세브란스병원',
-        department: '정형외과',
-        doctorName: '김정훈 교수',
-        date: '2027-01-05',
-        time: '오후 02:30',
-        dDay: 15,
-        fastingRequired: false,
-        memo: '무릎 X-ray 촬영 후 진료실 대기',
-        location: '별관 1층 관절센터',
-        registeredBy: 'SENIOR',
-      },
-      {
-        id: 'hosp_senior02_01',
-        seniorId: 'senior-02',
-        hospitalName: '삼성서울병원',
-        department: '비뇨의학과',
-        doctorName: '이동현 교수',
-        date: '2026-12-24',
-        time: '오전 11:30',
-        dDay: 3,
-        fastingRequired: false,
-        memo: '처방전 3개월치 재발급 상담',
-        location: '본관 3층 비뇨의학센터',
+        fastingNote: '진료 전 혈액검사 예정 - 아침 식사 및 물 절대 금식',
+        memo: '혈압약은 새벽 6시 전 소량의 물과 함께 복용 가능',
+        location: '본관 2층 소화기내과 4번 진료실',
         registeredBy: 'GUARDIAN',
       },
     ];
 
     const demoLogs: DajeongiLog[] = [
       {
-        id: 'log_01',
-        seniorId: 'senior-01',
+        id: `log_${Date.now()}_01`,
+        seniorId: targetId,
         category: 'MEDICINE',
         action: 'TAKEN',
-        message: '혈압약 (노바스크정 외 1종) 아침 복약 완료',
-        timestamp: '2026-12-21T08:32:00Z',
+        message: '한국병원 내과 소론도정 외 5개 아침 복약 완료 🧡',
+        timestamp: new Date().toISOString(),
       },
       {
-        id: 'log_02',
-        seniorId: 'senior-01',
+        id: `log_${Date.now()}_02`,
+        seniorId: targetId,
         category: 'HOSPITAL',
         action: 'CREATE',
-        message: '서울아산병원 순환기내과 진료 일정 등록됨 (D-7)',
-        timestamp: '2026-12-20T14:10:00Z',
+        message: `한국병원 내과 진료 일정 등록됨 (내일 오전 10:00)`,
+        timestamp: new Date().toISOString(),
       },
     ];
 
-    setStoredItem(STORAGE_KEYS.USERS, demoUsers);
-    setStoredItem(STORAGE_KEYS.MEDICATIONS, demoMeds);
-    setStoredItem(STORAGE_KEYS.HOSPITALS, demoHospitals);
-    setStoredItem(STORAGE_KEYS.LOGS, demoLogs);
-    localStorage.setItem(STORAGE_KEYS.ACTIVE_SENIOR_ID, 'senior-01');
+    this.saveUser(demoUser);
+    setStoredItem(getUserScopedKey(targetId, 'medications'), demoMeds);
+    setStoredItem(getUserScopedKey(targetId, 'hospitals'), demoHospitals);
+    setStoredItem(getUserScopedKey(targetId, 'logs'), demoLogs);
+    localStorage.setItem(STORAGE_KEYS.ACTIVE_SENIOR_ID, targetId);
+
+    // 캘린더 연동도 자동 호출
+    try {
+      if (typeof window !== 'undefined' && (window as any).dajeongiCalendarService) {
+        (window as any).dajeongiCalendarService.syncDemoCalendar(targetId, demoMeds, demoHospitals);
+      }
+    } catch {}
+
+    window.dispatchEvent(new Event('dajeongi_store_update'));
   },
 
-  // 전체 데이터 깨끗이 비우기 (신규 가입자 테스트용)
+  // 특정 유저의 격리 데이터만 비우기 (신규 가입 테스트)
+  clearUserData(userId: string): void {
+    if (typeof window === 'undefined') return;
+    localStorage.removeItem(getUserScopedKey(userId, 'medications'));
+    localStorage.removeItem(getUserScopedKey(userId, 'hospitals'));
+    localStorage.removeItem(getUserScopedKey(userId, 'logs'));
+    localStorage.removeItem(getUserScopedKey(userId, 'calendar'));
+    window.dispatchEvent(new Event('dajeongi_store_update'));
+  },
+
+  // 전체 데이터 완전 초기화
   clearAllData(): void {
-    console.log('[storageService] Clearing all demo data (Empty State)...');
+    console.log('[storageService] Clearing all data (Empty State)...');
+    if (typeof window === 'undefined') return;
+    const allUsers = this.getUsers();
+    allUsers.forEach((u) => {
+      this.clearUserData(u.id);
+    });
+    this.clearUserData('senior-01');
+    this.clearUserData('senior-02');
+    this.clearUserData('guardian-01');
     setStoredItem(STORAGE_KEYS.USERS, []);
-    setStoredItem(STORAGE_KEYS.MEDICATIONS, []);
-    setStoredItem(STORAGE_KEYS.HOSPITALS, []);
-    setStoredItem(STORAGE_KEYS.LOGS, []);
+    setStoredItem(STORAGE_KEYS.LEGACY_MEDICATIONS, []);
+    setStoredItem(STORAGE_KEYS.LEGACY_HOSPITALS, []);
+    setStoredItem(STORAGE_KEYS.LEGACY_LOGS, []);
     localStorage.removeItem(STORAGE_KEYS.ACTIVE_SENIOR_ID);
+    window.dispatchEvent(new Event('dajeongi_store_update'));
   },
 };
 
