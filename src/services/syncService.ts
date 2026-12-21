@@ -1,11 +1,25 @@
-import { SeniorStatus } from '../types';
-import { RegisteredUser, REGISTERED_USERS_KEY, SENIORS_POOL_KEY } from '../store/dajeongStore';
+import type { SeniorStatus } from '../types';
 
 // ============================================================================
 // [다정이 클라이언트 실시간 동기화 서비스 (Web <-> Mobile Client Sync Service)]
 // - PC 브라우저(웹)와 스마트폰(모바일) 간 동일한 Vite 서버 백엔드 DB와
 //   회원가입 정보, 시니어 풀, 복약/병원 데이터를 상호 동기화합니다.
+// - 순환 참조(Circular Dependency) 방지를 위해 독립적인 모듈로 격리 운영됩니다.
 // ============================================================================
+
+export interface RegisteredUser {
+  id?: string;
+  name: string;
+  birthDate: string; // "YYYY-MM-DD"
+  phone: string; // "010-XXXX-XXXX"
+  role: 'SENIOR' | 'GUARDIAN';
+  calendarType?: 'SOLAR' | 'LUNAR';
+  pairCode?: string;
+  createdAt?: string;
+}
+
+const REGISTERED_USERS_KEY = 'dajeong_registered_users_v1';
+const SENIORS_POOL_KEY = 'dajeong_registered_seniors_pool_v2';
 
 const SYNC_KEYS = [
   REGISTERED_USERS_KEY,
@@ -61,7 +75,6 @@ class SyncService {
       });
 
       if (!res.ok) {
-        // 서버 API가 없는 정적 호스팅 등에서는 조용히 스킵
         this.isSyncing = false;
         return false;
       }
@@ -93,8 +106,7 @@ class SyncService {
 
       this.isSyncing = false;
       return true;
-    } catch (err) {
-      // 네트워크 연결 실패 등 예외 발생 시 로컬 단독으로 안전하게 계속 작동
+    } catch {
       this.isSyncing = false;
       return false;
     }
@@ -167,9 +179,7 @@ class SyncService {
       const data = await res.json();
       if (data.found && data.user) {
         const user: RegisteredUser = data.user;
-        // 로컬스토리지에 즉시 저장
         this.mergeUsersIntoLocal([user]);
-        // 해당 유저의 연관 복약/병원 데이터 동기화를 백그라운드에서 즉시 수행
         this.syncAll().catch(() => {});
         return user;
       }
@@ -251,7 +261,6 @@ class SyncService {
       for (const [key, serverVal] of Object.entries(serverStorage)) {
         if (!serverVal) continue;
 
-        // 세션 정보나 임시값은 덮어쓰지 않음
         if (key === 'dajeong_auth_session' || key === 'user_info' || key.startsWith('temp_')) {
           continue;
         }
@@ -265,7 +274,6 @@ class SyncService {
         try {
           const localVal = JSON.parse(localRaw);
           if (Array.isArray(serverVal) && Array.isArray(localVal)) {
-            // ID 기반 배열 병합
             const itemMap = new Map<string, any>();
             localVal.forEach((item) => {
               if (item && item.id) itemMap.set(item.id, item);
@@ -293,3 +301,30 @@ class SyncService {
 }
 
 export const syncService = new SyncService();
+
+// 비동기 이벤트 리스너 등록: 스토어 및 스토리지 업데이트 시 자동 서버 전파
+if (typeof window !== 'undefined') {
+  window.addEventListener('dajeongi_sync_user', (e: any) => {
+    if (e.detail?.user) {
+      syncService.pushUser(e.detail.user).catch(() => {});
+    }
+  });
+
+  window.addEventListener('dajeongi_sync_senior', (e: any) => {
+    if (e.detail?.senior) {
+      syncService.pushSenior(e.detail.senior).catch(() => {});
+    }
+  });
+
+  window.addEventListener('dajeongi_storage_updated', (e: any) => {
+    const key = e.detail?.key;
+    if (key && (SYNC_KEYS.includes(key) || key.startsWith('dajeongi_'))) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw) {
+          syncService.pushStorageItem(key, JSON.parse(raw)).catch(() => {});
+        }
+      } catch {}
+    }
+  });
+}

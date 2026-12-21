@@ -80,7 +80,10 @@ function syncServerPlugin(): Plugin {
   function readDB() {
     try {
       if (fs.existsSync(dbPath)) {
-        const raw = fs.readFileSync(dbPath, 'utf-8');
+        let raw = fs.readFileSync(dbPath, 'utf-8');
+        if (raw.charCodeAt(0) === 0xFEFF) {
+          raw = raw.slice(1);
+        }
         return JSON.parse(raw);
       }
     } catch (e) {

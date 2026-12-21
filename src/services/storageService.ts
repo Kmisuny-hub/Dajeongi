@@ -7,7 +7,6 @@ import {
   MedicineTimeSlot,
 } from '../types';
 import { calendarService } from './calendarService';
-import { syncService } from './syncService';
 
 // ============================================================================
 // [다정이 중앙 스토리지 서비스 (Central Storage Service - User Isolation)]
@@ -78,9 +77,6 @@ function setStoredItem<T>(key: string, value: T): void {
     localStorage.setItem(key, JSON.stringify(value));
     window.dispatchEvent(new CustomEvent('dajeongi_storage_updated', { detail: { key } }));
     window.dispatchEvent(new Event('dajeongi_store_update'));
-    try {
-      syncService.pushStorageItem(key, value).catch(() => {});
-    } catch {}
   } catch (err) {
     console.error(`[storageService] Failed to save key: ${key}`, err);
   }
