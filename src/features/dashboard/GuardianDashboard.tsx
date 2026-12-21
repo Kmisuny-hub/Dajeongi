@@ -120,7 +120,14 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
 
   const guardianDisplayMedicines = useMemo(() => {
     if (!effectiveSeniorId) return [];
-    return storageService.getMedications(effectiveSeniorId);
+    const todayStr = new Date().toISOString().split('T')[0];
+    return storageService
+      .getMedications(effectiveSeniorId)
+      .filter((m) => {
+        if (!m.endDate) return true;
+        const normEnd = m.endDate.replace(/\//g, '-').trim();
+        return normEnd >= todayStr;
+      });
   }, [effectiveSeniorId, storageUpdateTrigger]);
 
   const guardianDisplayHospitals = useMemo(() => {

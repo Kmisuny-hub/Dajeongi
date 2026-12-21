@@ -1181,14 +1181,29 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
 
   // 등록 및 수정 완료 핸들러 (스토어에 반영 후 오늘 먹을 약 화면으로 이동)
   const handleCompleteRegistration = () => {
+    const formatDateToYMD = (d: Date) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+
+    const startDateStr = formatDateToYMD(periodStartDate);
+    const endDateStr = isContinuousPeriod ? '계속 복용' : formatDateToYMD(calculatedEndDate);
+    const intakePeriodStr = isContinuousPeriod
+      ? `${formatDateStr(periodStartDate)} ~ 계속 복용`
+      : `${formatDateStr(periodStartDate)} ~ ${formatDateStr(calculatedEndDate)} (${periodDays}일)`;
+    const durationDaysVal = isContinuousPeriod ? undefined : periodDays;
+
     // 약 검색으로 개별 약 카드들이 등록되는 경우: 각 카드별 설정에 따라 독립적으로 복약 일정 생성
     if (isFromDrugSearch && !isEditing && drugCards.length > 0) {
       const allItemsToRegister = drugCards.flatMap((card) => {
         const medName = card.name.split('(')[0].trim() || card.name;
+        const cardImg = card.imageUrl || initialPillPhotoUrl || displayPhotoUrl || '';
         const photoItems: MedicinePhotoItem[] = [];
-        if (card.imageUrl) {
+        if (cardImg) {
           photoItems.push({
-            imageUrl: card.imageUrl,
+            imageUrl: cardImg,
             dosageText: `${card.doseCount}${card.doseUnit} (${medName})`,
           });
         }
@@ -1212,8 +1227,12 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
           dosageText: `${card.doseCount}${card.doseUnit} (${medName})`,
           photoItems,
           precautions: `${card.timing} 복용, 충분한 물과 함께 섭취하세요.`,
-          imageUrl: card.imageUrl || undefined,
+          imageUrl: cardImg || undefined,
           registeredBy: role,
+          startDate: startDateStr,
+          endDate: endDateStr,
+          intakePeriod: intakePeriodStr,
+          durationDays: durationDaysVal,
         }));
       });
 
@@ -1250,12 +1269,18 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
         // 해당 시간대의 모든 약 카드들을 photoItems 목록으로 통합
         const cardPhotoItems: MedicinePhotoItem[] = cards.map((c) => {
           const displayTitle = getPouchDisplayName(c);
-          const cardImg = c.imageUrl || initialPillPhotoUrl || undefined;
+          const cardImg = c.imageUrl || initialPillPhotoUrl || displayPhotoUrl || '';
           return {
             imageUrl: cardImg || '',
             dosageText: `${c.doseText || '1포'} (${displayTitle})`,
           };
         });
+
+        const mainImg =
+          cardPhotoItems.find((p) => p.imageUrl)?.imageUrl ||
+          initialPillPhotoUrl ||
+          displayPhotoUrl ||
+          undefined;
 
         // 알약 구성 목록 통합
         const pillsList = cards.flatMap((c) =>
@@ -1278,8 +1303,12 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
           dosageText: cardPhotoItems[0]?.dosageText || '1포 (처방약)',
           photoItems: cardPhotoItems,
           precautions: `${firstTiming} 복용, 충분한 물과 함께 섭취하세요.`,
-          imageUrl: cardPhotoItems[0]?.imageUrl || undefined,
+          imageUrl: mainImg,
           registeredBy: role,
+          startDate: startDateStr,
+          endDate: endDateStr,
+          intakePeriod: intakePeriodStr,
+          durationDays: durationDaysVal,
         });
       });
 
@@ -1296,10 +1325,11 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
         ? `${morningPills[0].name.split('(')[0]} 외 ${morningPills.length - 1}개`
         : morningPills[0]?.name || '처방약');
 
+    const mainPhotoImg = displayPhotoUrl || initialPillPhotoUrl || undefined;
     const photoItems: MedicinePhotoItem[] = [];
-    if (displayPhotoUrl) {
+    if (mainPhotoImg) {
       photoItems.push({
-        imageUrl: displayPhotoUrl,
+        imageUrl: mainPhotoImg,
         dosageText: `${morningDoseCount}${morningDoseUnit} (${medName})`,
       });
     }
@@ -1315,7 +1345,11 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
         dosageText: `${morningDoseCount}${morningDoseUnit} (${medName})`,
         photoItems,
         precautions: `${morningTiming} 복용, 충분한 물과 함께 섭취하세요.`,
-        imageUrl: displayPhotoUrl || undefined,
+        imageUrl: mainPhotoImg || editingMedicine.imageUrl || undefined,
+        startDate: startDateStr,
+        endDate: endDateStr,
+        intakePeriod: intakePeriodStr,
+        durationDays: durationDaysVal,
       });
 
       // 복수 슬롯 선택 시 추가 슬롯 등록
@@ -1340,8 +1374,12 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
           dosageText: `${morningDoseCount}${morningDoseUnit} (${medName})`,
           photoItems,
           precautions: `${morningTiming} 복용, 충분한 물과 함께 섭취하세요.`,
-          imageUrl: displayPhotoUrl || undefined,
+          imageUrl: mainPhotoImg || editingMedicine.imageUrl || undefined,
           registeredBy: role,
+          startDate: startDateStr,
+          endDate: endDateStr,
+          intakePeriod: intakePeriodStr,
+          durationDays: durationDaysVal,
         }));
         addMedicines(extraItems);
       }
@@ -1370,8 +1408,12 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
       dosageText: `${morningDoseCount}${morningDoseUnit} (${medName})`,
       photoItems,
       precautions: `${morningTiming} 복용, 충분한 물과 함께 섭취하세요.`,
-      imageUrl: displayPhotoUrl || undefined,
+      imageUrl: mainPhotoImg,
       registeredBy: role,
+      startDate: startDateStr,
+      endDate: endDateStr,
+      intakePeriod: intakePeriodStr,
+      durationDays: durationDaysVal,
     }));
 
     addMedicines(itemsToRegister);

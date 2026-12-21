@@ -28,6 +28,7 @@ export interface MedicineHistoryItem {
 export interface MedicinePhotoItem {
   imageUrl: string;
   dosageText: string;
+  pillName?: string;
 }
 
 export interface MedicineItem {
@@ -48,6 +49,10 @@ export interface MedicineItem {
   registeredBy: 'SENIOR' | 'GUARDIAN'; // 등록 주체
   createdAt: string;
   history?: MedicineHistoryItem[];     // 최근 복약 기록 로그
+  startDate?: string;                  // 복용 시작일 (예: "2026-12-22")
+  endDate?: string;                    // 복용 종료일 (예: "2026-12-24" 또는 "계속 복용")
+  intakePeriod?: string;               // 복용 기간 텍스트 (예: "2026-12-22 ~ 2026-12-24 (3일)")
+  durationDays?: number;               // 복용 일수 (예: 3)
 }
 
 export interface PastMedicationRecord {

@@ -68,6 +68,20 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
   const [activeSlot, setActiveSlot] = useState<MedicineTimeSlot>(initialSlot);
   const [historyPeriodTab, setHistoryPeriodTab] = useState<HistoryPeriodTab>('RECENT');
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
+  const [storageTrigger, setStorageTrigger] = useState(0);
+
+  // 실시간 스토리지 변경 이벤트 구독
+  useEffect(() => {
+    const handleUpdate = () => setStorageTrigger((prev) => prev + 1);
+    window.addEventListener('dajeongi_storage_updated', handleUpdate);
+    window.addEventListener('dajeongi_store_update', handleUpdate);
+    window.addEventListener('storage', handleUpdate);
+    return () => {
+      window.removeEventListener('dajeongi_storage_updated', handleUpdate);
+      window.removeEventListener('dajeongi_store_update', handleUpdate);
+      window.removeEventListener('storage', handleUpdate);
+    };
+  }, []);
 
   // GNB 약 아이콘 클릭 등 외부 initialSlot 변경 시 동기화
   useEffect(() => {
@@ -118,12 +132,20 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
   const seniorMedicines = useMemo(() => {
     if (!effectiveSeniorId) return [];
     return storageService.getMedications(effectiveSeniorId);
-  }, [effectiveSeniorId]);
+  }, [effectiveSeniorId, storageTrigger]);
 
-  // 현재 시간대 슬롯의 약 목록 (시간이 먼저인 순으로 오름차순 정렬)
+  // 오늘/미래 유효한 약 (복용 종료일이 오늘 이후이거나 종료일 미지정)
+  const isMedicineActive = (med: MedicineItem): boolean => {
+    if (!med.endDate) return true;
+    const todayStr = new Date().toISOString().split('T')[0];
+    const normEnd = med.endDate.replace(/\//g, '-').trim();
+    return normEnd >= todayStr;
+  };
+
+  // 현재 시간대 슬롯의 오늘 먹을 약 목록 (시간이 먼저인 순으로 오름차순 정렬)
   const currentSlotMedicines = useMemo(() => {
     return seniorMedicines
-      .filter((m) => m.timeSlot === activeSlot)
+      .filter((m) => isMedicineActive(m) && m.timeSlot === activeSlot)
       .sort((a, b) => {
         const timeA = parseTimeToMinutes(a.scheduledTime, a.timeSlot);
         const timeB = parseTimeToMinutes(b.scheduledTime, b.timeSlot);
@@ -425,27 +447,91 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
         {/* PPT 슬라이드 5: 시니어/보호자 공통 화면, 최근/30일/90일 탭 및 병원별 복용내역 텍스트 카드 */}
         {mainTab === 'HISTORY' && (() => {
           // [지난 복용 내역 필터링 규칙 - PPT 슬라이드 5 명세]
-          // 1. 복용 기간이 완료된 내역만 표출 (복용 중인 내역 제외)
-          const completedPastMedications = (pastMedications || []).filter((rec) => {
-            const [eYear, eMonth, eDay] = rec.endDate.split('/').map(Number);
-            const endDateTime = new Date(eYear, eMonth - 1, eDay, 23, 59, 59);
-            return endDateTime.getTime() < currentTime.getTime();
+          // 1. 등록된 약 중 복용 기간이 종료된 과거 약을 PastMedicationRecord 형태로 변환
+          const pastFromRegistered: {
+            id: string;
+            hospitalName: string;
+            startDate: string;
+            endDate: string;
+            medicines: string[];
+          }[] = [];
+
+          const expiredMedicines = seniorMedicines.filter((m) => !isMedicineActive(m));
+          const groups: Record<string, { hospitalName: string; startDate: string; endDate: string; medicines: string[] }> = {};
+
+          expiredMedicines.forEach((m) => {
+            const hName = m.hospitalName || '처방 병원';
+            const sDate = (m.startDate || m.intakePeriod?.split('~')[0] || '').replace(/-/g, '/').trim();
+            const eDate = (m.endDate || m.intakePeriod?.split('~')[1] || '').replace(/-/g, '/').trim();
+            const groupKey = `${hName}_${sDate}_${eDate}_${m.id}`;
+
+            const pillList: string[] = [];
+            if (m.photoItems && m.photoItems.length > 0) {
+              m.photoItems.forEach((p) => {
+                const dosage = p.dosageText || '';
+                const pill = p.pillName || '';
+                pillList.push(`${dosage} ${pill}`.trim() || m.name);
+              });
+            } else if (m.pills && m.pills.length > 0) {
+              pillList.push(...m.pills);
+            } else {
+              pillList.push(m.name);
+            }
+
+            if (!groups[groupKey]) {
+              groups[groupKey] = {
+                hospitalName: hName,
+                startDate: sDate,
+                endDate: eDate,
+                medicines: pillList,
+              };
+            } else {
+              groups[groupKey].medicines.push(...pillList);
+            }
           });
 
-          // 2. 선택된 기간(최근: 2주치=14일 / 30일: 1달치 / 90일: 3달치)에 해당하는 내역 필터링
+          Object.entries(groups).forEach(([key, g]) => {
+            pastFromRegistered.push({
+              id: `past-reg-${key}`,
+              hospitalName: g.hospitalName,
+              startDate: g.startDate,
+              endDate: g.endDate,
+              medicines: g.medicines,
+            });
+          });
+
+          // 2. 전체 복용 완료 내역 통합
+          const allCompletedRecords = [...pastFromRegistered, ...(pastMedications || [])];
+
+          // 3. 복용 기간이 완료된 내역만 표출 (종료일 기준)
+          const parseDate = (dStr?: string) => {
+            if (!dStr) return 0;
+            const norm = dStr.replace(/\./g, '-').replace(/\//g, '-').trim();
+            const parts = norm.split('-').map(Number);
+            if (parts.length >= 3) {
+              return new Date(parts[0], parts[1] - 1, parts[2], 23, 59, 59).getTime();
+            }
+            return new Date(dStr).getTime() || 0;
+          };
+
+          const completedPastMedications = allCompletedRecords.filter((rec) => {
+            const endDateTime = parseDate(rec.endDate);
+            return endDateTime < currentTime.getTime();
+          });
+
+          // 4. 선택된 기간(최근: 2주치=14일 / 30일: 1달치 / 90일: 3달치)에 해당하는 내역 필터링
           const selectedPeriodDays =
             HISTORY_PERIOD_TABS.find((t) => t.key === historyPeriodTab)?.days || 14;
           const periodCutoffTime =
             currentTime.getTime() - selectedPeriodDays * 24 * 60 * 60 * 1000;
 
           const filteredHistory = completedPastMedications.filter((rec) => {
-            const [eYear, eMonth, eDay] = rec.endDate.split('/').map(Number);
-            const endDateTime = new Date(eYear, eMonth - 1, eDay, 23, 59, 59);
-            return endDateTime.getTime() >= periodCutoffTime;
+            const endDateTime = parseDate(rec.endDate);
+            return endDateTime >= periodCutoffTime;
           });
 
           // 최신 복용 완료일 순으로 내림차순 정렬
-          filteredHistory.sort((a, b) => b.endDate.localeCompare(a.endDate));
+          filteredHistory.sort((a, b) => (b.endDate || '').localeCompare(a.endDate || ''));
 
           return (
             <div className="space-y-5">

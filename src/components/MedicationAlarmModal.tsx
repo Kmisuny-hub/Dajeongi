@@ -137,6 +137,12 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
     if (activeMode === 'single') {
       const first = filtered[0];
       if (!first) return [];
+      const firstImg =
+        first.imageUrl ||
+        (first.photoItems && first.photoItems.length > 0
+          ? first.photoItems[0]?.imageUrl
+          : '') ||
+        '';
       return [
         {
           id: `box-${first.id}`,
@@ -152,7 +158,7 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
                     ? '시럽'
                     : '알약'
                   : '알약',
-              imageUrl: first.imageUrl || '',
+              imageUrl: firstImg,
               guideMessage: first.precautions || '※ 충분한 미온수와 함께 천천히 복용하세요.',
             },
           ],
@@ -173,22 +179,47 @@ export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
     const result: MedicationBox[] = [];
     let boxNum = 1;
     hospMap.forEach((meds, hName) => {
+      const subItems: MedicationSubItem[] = [];
+      meds.forEach((m, idx) => {
+        const mImg =
+          m.imageUrl ||
+          (m.photoItems && m.photoItems.length > 0
+            ? m.photoItems[0]?.imageUrl
+            : '') ||
+          '';
+        const isSyrup = m.pills && m.pills.length > 0 && m.pills[0].includes('시럽');
+
+        if (m.photoItems && m.photoItems.length > 1) {
+          // 등록된 사진/약품이 여러 개인 경우 세부 항목으로 분기 노출
+          m.photoItems.forEach((p, pIdx) => {
+            const pImg = p.imageUrl || mImg;
+            const subTitle = p.pillName
+              ? `${idx + 1}-${pIdx + 1}. ${p.pillName} (${p.dosageText || '1정'})`
+              : `${idx + 1}. ${m.name} (${pIdx + 1}번 약)`;
+            subItems.push({
+              id: `${m.id}-${pIdx}`,
+              name: subTitle,
+              subType: isSyrup ? '시럽' : '알약',
+              imageUrl: pImg,
+              guideMessage: m.precautions || '※ 충분한 미온수와 함께 천천히 삼켜주세요.',
+            });
+          });
+        } else {
+          subItems.push({
+            id: m.id,
+            name: `${idx + 1}. ${m.name}`,
+            subType: isSyrup ? '시럽' : '알약',
+            imageUrl: mImg,
+            guideMessage: m.precautions || '※ 충분한 미온수와 함께 천천히 삼켜주세요.',
+          });
+        }
+      });
+
       result.push({
         id: `box-group-${boxNum}`,
         boxNumber: boxNum,
         hospitalName: hName,
-        items: meds.map((m, idx) => ({
-          id: m.id,
-          name: `${idx + 1}. ${m.name}`,
-          subType:
-            m.pills && m.pills.length > 0
-              ? m.pills[0].includes('시럽')
-                ? '시럽'
-                : '알약'
-              : '알약',
-          imageUrl: m.imageUrl || '',
-          guideMessage: m.precautions || '※ 충분한 미온수와 함께 천천히 삼켜주세요.',
-        })),
+        items: subItems,
       });
       boxNum++;
     });
