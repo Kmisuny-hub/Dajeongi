@@ -123,7 +123,6 @@ export const WeeklyHospitalDashboard: React.FC<WeeklyHospitalDashboardProps> = (
                   const isToday = s.date === todayStr;
                   const targetWd = weekDays.find((w) => w.fullDate === s.date);
                   const dayLabel = isToday ? '오늘' : `${targetWd?.dayName || ''}요일`;
-                  const dDay = getDDayBadge(s.date, baseDate);
 
                   return (
                     <div
