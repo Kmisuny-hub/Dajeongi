@@ -357,6 +357,22 @@ export const App: React.FC = () => {
   // 약 등록하기 액션 (C담당자 약 봉투 등록 화면으로 이동)
   const handleOpenRegisterMedicine = () => {
     setEditingMedicine(null);
+    setSelectedDrugsForRegister([]);
+    setPaperPhotoForRegister(null);
+    setPillPhotoForRegister(null);
+    setOcrPipelineOutput(null);
+    try {
+      sessionStorage.removeItem('reg_show_camera_guide');
+      sessionStorage.removeItem('reg_capture_step');
+      sessionStorage.removeItem('reg_camera_target');
+      sessionStorage.removeItem('reg_paper_photo_url');
+      sessionStorage.removeItem('reg_pill_photo_url');
+      sessionStorage.removeItem('reg_paper_photo_orientation');
+      sessionStorage.removeItem('reg_pill_photo_orientation');
+      sessionStorage.removeItem('reg_last_active_time');
+      sessionStorage.removeItem('reg_is_taking_photo');
+      sessionStorage.removeItem('reg_entry_mode');
+    } catch {}
     setCurrentScreen('register_medicine');
   };
 
