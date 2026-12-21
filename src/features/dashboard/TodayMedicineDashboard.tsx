@@ -32,6 +32,7 @@ interface TodayMedicineDashboardProps {
 export const TodayMedicineDashboard: React.FC<TodayMedicineDashboardProps> = ({
   medicines,
   onOpenRegister,
+  onOpenDetail,
   onSlotClick,
   seniorInfo,
 }) => {
