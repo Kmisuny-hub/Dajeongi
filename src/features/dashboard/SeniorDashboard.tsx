@@ -57,11 +57,6 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
     return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
   }, [sourceMedicines, effectiveSeniorId, storageUpdateTrigger]);
 
-  // 실수 되돌리기 (Undo) 핸들러
-  const handleToggleTaken = useCallback((medId: string) => {
-    storageService.cancelMedicationTaken(medId, effectiveSeniorId);
-  }, [effectiveSeniorId]);
-
   const morningStatus = calculateSlotTrafficLight('MORNING', seniorDisplayMedicines);
   const totalMeds = seniorDisplayMedicines.length;
   const takenMeds = seniorDisplayMedicines.filter((m) => m.isTaken).length;
@@ -103,7 +98,6 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
           onOpenRegister={onOpenRegisterMedicine}
           onOpenDetail={onOpenMedicineDetail}
           onSlotClick={onOpenMedicineSlotDetail}
-          onToggleTaken={handleToggleTaken}
         />
       </section>
 

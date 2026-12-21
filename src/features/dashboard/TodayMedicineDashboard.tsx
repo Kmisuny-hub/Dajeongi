@@ -1,7 +1,7 @@
 import React from 'react';
 import { MedicineItem, MedicineTimeSlot, TrafficLightStatus } from '../../types';
 import { TIME_SLOTS, calculateSlotTrafficLight } from './dashboardUtils';
-import { Check, Triangle, CheckCircle2, Clock } from 'lucide-react';
+import { Check, Triangle } from 'lucide-react';
 
 export interface SeniorDashboardInfo {
   name: string;
@@ -17,7 +17,6 @@ interface TodayMedicineDashboardProps {
   onOpenRegister: () => void;
   onOpenDetail?: (id: string) => void;
   onSlotClick?: (slot: MedicineTimeSlot) => void;
-  onToggleTaken?: (id: string) => void;
   isSeniorView?: boolean;
   seniorInfo?: SeniorDashboardInfo;
 }
@@ -34,7 +33,6 @@ export const TodayMedicineDashboard: React.FC<TodayMedicineDashboardProps> = ({
   onOpenRegister,
   onOpenDetail,
   onSlotClick,
-  onToggleTaken,
   seniorInfo,
 }) => {
   // 슬롯별 신호등 상태 계산
@@ -181,86 +179,6 @@ export const TodayMedicineDashboard: React.FC<TodayMedicineDashboardProps> = ({
               </button>
             );
           })}
-        </div>
-
-        {/* 2-1. 오늘 먹을 약 실시간 카드 목록 (등록 즉시 렌더링) */}
-        <div className="pt-2 border-t border-slate-100 space-y-2.5">
-          {medicines.length > 0 ? (
-            medicines.map((med) => {
-              const slotLabel =
-                med.timeSlot === 'MORNING'
-                  ? '아침'
-                  : med.timeSlot === 'LUNCH'
-                  ? '점심'
-                  : med.timeSlot === 'DINNER'
-                  ? '저녁'
-                  : '취침 전';
-
-              return (
-                <div
-                  key={med.id}
-                  onClick={() => {
-                    if (onOpenDetail) onOpenDetail(med.id);
-                    else if (onSlotClick) onSlotClick(med.timeSlot);
-                  }}
-                  className="p-4 rounded-2xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200 transition cursor-pointer flex items-center justify-between gap-3 active:scale-98"
-                  title="약 상세 보기"
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-black px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
-                        {slotLabel} {med.scheduledTime && `· ${med.scheduledTime}`}
-                      </span>
-                      {med.hospitalName && (
-                        <span className="text-xs font-bold text-slate-500 truncate">
-                          {med.hospitalName}
-                        </span>
-                      )}
-                    </div>
-                    <h4 className="text-[18px] sm:text-[19px] font-black text-slate-900 truncate">
-                      {med.name}
-                    </h4>
-                  </div>
-
-                  <div className="flex-shrink-0 flex items-center gap-1.5">
-                    {med.isTaken ? (
-                      <>
-                        <span className="flex items-center gap-1 text-[13px] font-black text-emerald-700 bg-emerald-100/80 px-2.5 py-1 rounded-xl border border-emerald-300">
-                          <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
-                          <span>복약 완료</span>
-                        </span>
-                        {onToggleTaken && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onToggleTaken(med.id);
-                            }}
-                            className="text-[11px] font-bold text-slate-500 hover:text-rose-600 bg-white hover:bg-rose-50 px-2 py-1 rounded-lg border border-slate-200 hover:border-rose-300 transition active:scale-95 cursor-pointer"
-                            title="복약 상태를 이전 대기 상태로 되돌립니다"
-                          >
-                            되돌릴래요
-                          </button>
-                        )}
-                      </>
-                    ) : (
-                      <span className="flex items-center gap-1 text-[13px] font-bold text-amber-800 bg-amber-100/80 px-2.5 py-1 rounded-xl border border-amber-300">
-                        <Clock className="w-4 h-4 stroke-[2.5]" />
-                        <span>미복용</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            <div className="py-4 text-center text-slate-500 font-bold text-[16px]">
-              <p>오늘 등록된 약이 없어요 😊</p>
-              <p className="text-xs text-slate-400 font-normal mt-0.5">
-                새로운 약을 등록하면 여기에 나타나요
-              </p>
-            </div>
-          )}
         </div>
       </div>
 

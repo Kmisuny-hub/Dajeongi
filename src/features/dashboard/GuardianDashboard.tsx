@@ -131,10 +131,6 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
     return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
   }, [sourceMedicines, effectiveSeniorId, storageUpdateTrigger]);
 
-  const handleToggleTaken = useCallback((medId: string) => {
-    storageService.cancelMedicationTaken(medId, effectiveSeniorId);
-  }, [effectiveSeniorId]);
-
   // 실시간 Firestore/로컬 배터리 상태 리스너 구독 (배터리 %, 충전 아이콘, 마지막 확인 N분 전)
   const [liveBattery, setLiveBattery] = useState<SeniorBatteryStatus | null>(null);
   const prevBatteryLevelRef = useRef<number | null>(null);
@@ -322,7 +318,6 @@ export const GuardianDashboard: React.FC<GuardianDashboardProps> = ({
               onOpenRegister={onOpenRegisterMedicine}
               onOpenDetail={onOpenMedicineDetail}
               onSlotClick={onOpenMedicineSlotDetail}
-              onToggleTaken={handleToggleTaken}
               seniorInfo={
                 mappedSenior
                   ? {
