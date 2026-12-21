@@ -569,6 +569,41 @@ export const DevPageSwitcher: React.FC<DevPageSwitcherProps> = ({
               <span>1회 리알람 푸시 발송</span>
             </button>
 
+            {/* 2회 리알람 푸시 전송 버튼 */}
+            <button
+              type="button"
+              onClick={() => {
+                const targetUserId = getEffectiveSeniorId(senior?.id);
+                const meds = storageService.getMedications(targetUserId);
+                const seniorName = senior?.name || '어르신';
+                let title = `[2회 리알람] ${seniorName}님 복용 알림 시간`;
+                let body = '약 드실 때까지 계속 알려드릴게요! 꼭 챙겨드세요.';
+
+                if (meds && meds.length > 0) {
+                  const firstMed = meds.find((m) => !m.isTaken) || meds[0];
+                  const slotMap: Record<string, string> = {
+                    MORNING: '아침',
+                    LUNCH: '점심',
+                    DINNER: '저녁',
+                    BEDTIME: '취침전',
+                  };
+                  const slot = slotMap[firstMed.timeSlot] || '아침';
+                  const hosp = firstMed.hospitalName ? `${firstMed.hospitalName} ` : '';
+                  title = `[2회 리알람] ${seniorName}님 ${slot} 복약 시간`;
+                  body = `${hosp}${firstMed.name} 약 드실 때까지 계속 알려드릴게요! 꼭 챙겨드세요.`;
+                }
+
+                sendNativePush(title, body, 'alarm');
+                if (onTriggerPushBanner) {
+                  onTriggerPushBanner(title, body);
+                }
+              }}
+              className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-xs border border-slate-800 transition cursor-pointer active:scale-98"
+            >
+              <Send className="w-3 h-3" />
+              <span>2회 리알람 푸시 발송</span>
+            </button>
+
             {/* 배터리 잔량 20% 미만 시 푸시 발송 버튼 */}
             <button
               type="button"
