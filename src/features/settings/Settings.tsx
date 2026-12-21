@@ -754,21 +754,21 @@ export const Settings: React.FC<SettingsProps> = ({
     },
     {
       q: '가족 연동 코드는 어디서 보나요?',
-      a: '보호자 화면의 가족 연결 메뉴에서 코드를 확인하고 입력할 수 있어요.',
+      a: "'계정/설정' 페이지의 '가족 연결 메뉴'에서 코드를 확인하고 입력할 수 있어요.",
     },
     {
       q: '알림 소리가 잘 안 들려요',
       a: '휴대폰 소리 크기를 올리고, 위의 알림 목소리에서 다른 목소리를 골라 보세요.',
     },
     {
-      q: '검사 전날 금식도 알려주나요?',
-      a: '병원 안내문을 등록하면 금식이 필요한 날 전날 저녁에 알려드려요.',
+      q: '병원가기전날 일정을 알려주나요?',
+      a: '병원 안내문을 등록하면 병원가기전 일정을 알려드려요.',
     },
   ];
 
   // 고객센터 문의 (이메일 복사)
   const handleContactClick = () => {
-    const email = 'help@dajeongi.kr';
+    const email = 'songpa_ai05@iceu.kr';
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(email);
     }
@@ -795,12 +795,12 @@ export const Settings: React.FC<SettingsProps> = ({
 
   // 서비스 이용약관
   const handleOpenTerms = () => {
-    window.open('https://notion.so', '_blank', 'noopener,noreferrer');
+    window.open('https://app.notion.com/p/4390daa1141b80d1a53fe3989eb6bac1?source=copy_link', '_blank', 'noopener,noreferrer');
   };
 
   // 개인정보 처리방침
   const handleOpenPrivacy = () => {
-    window.open('https://notion.so', '_blank', 'noopener,noreferrer');
+    window.open('https://app.notion.com/p/4390daa1141b80c2bbdec9fd269ebf82?source=copy_link', '_blank', 'noopener,noreferrer');
   };
 
   // 로그아웃 / 회원탈퇴 모달 상태
@@ -1149,7 +1149,7 @@ export const Settings: React.FC<SettingsProps> = ({
         <Section title="고객 지원">
           <Row
             label="고객센터 문의하기"
-            sub="help@dajeongi.kr"
+            sub="songpa_ai05@iceu.kr"
             onClick={handleContactClick}
           />
           <Row
@@ -1253,39 +1253,11 @@ export const Settings: React.FC<SettingsProps> = ({
                 {phoneError && <p className="mt-1 text-[13px] font-bold text-rose-500">{phoneError}</p>}
               </div>
 
-              {/* 생년월일 입력 및 양력/음력 토글 (모바일 짤림 방지: 라벨 우측 컴팩트 토글 배치 및 인풋 100% 폭) */}
+              {/* 생년월일 입력 */}
               <div>
-                <div className="flex items-center justify-between mb-1.5 gap-1.5">
-                  <label className="text-[14px] sm:text-[15px] font-bold text-slate-700">
-                    생년월일 <span className="text-slate-400 font-normal text-xs">(YYYY-MM-DD)</span>
-                  </label>
-                  {role === 'SENIOR' && (
-                    <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setEditCalendarType('SOLAR')}
-                        className={`px-3 py-1 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
-                          editCalendarType === 'SOLAR'
-                            ? 'bg-white text-orange-600 shadow-xs font-black'
-                            : 'text-slate-500 hover:text-slate-700'
-                        }`}
-                      >
-                        양력
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditCalendarType('LUNAR')}
-                        className={`px-3 py-1 rounded-lg text-[13px] font-bold transition whitespace-nowrap ${
-                          editCalendarType === 'LUNAR'
-                            ? 'bg-white text-orange-600 shadow-xs font-black'
-                            : 'text-slate-500 hover:text-slate-700'
-                        }`}
-                      >
-                        음력
-                      </button>
-                    </div>
-                  )}
-                </div>
+                <label className="block text-[15px] font-bold text-slate-700 mb-1.5">
+                  생년월일 <span className="text-slate-400 font-normal text-xs">(YYYY-MM-DD)</span>
+                </label>
                 <input
                   type="text"
                   value={editBirthDate}
