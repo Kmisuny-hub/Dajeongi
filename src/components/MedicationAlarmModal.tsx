@@ -63,7 +63,7 @@ const CHARACTER_IMAGE_URL = '/static/images/dajeongi_character.png';
 export const MedicationAlarmModal: React.FC<MedicationAlarmModalProps> = ({
   isOpen,
   onClose,
-  userName,
+  userName: _userName,
   step: externalStep = 0,
   onStepChange,
   boxes,
