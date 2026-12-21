@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useDajeongStore, isMedicineForSenior } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
+import { storageService } from '../../services/storageService';
 import { TodayMedicineDashboard } from './TodayMedicineDashboard';
 import { WeeklyHospitalDashboard } from './WeeklyHospitalDashboard';
 import { calculateSlotTrafficLight } from './dashboardUtils';
@@ -36,6 +37,10 @@ export const SeniorDashboard: React.FC<SeniorDashboardProps> = ({
   const effectiveSeniorId = targetSeniorId || activeSeniorId || senior?.id || 'senior_01';
   const sourceMedicines = allMedicines && allMedicines.length > 0 ? allMedicines : medicines;
   const seniorDisplayMedicines = useMemo(() => {
+    const fromStorage = storageService.getMedications(effectiveSeniorId);
+    if (fromStorage && fromStorage.length > 0) {
+      return fromStorage;
+    }
     return sourceMedicines.filter((m) => isMedicineForSenior(m, effectiveSeniorId));
   }, [sourceMedicines, effectiveSeniorId]);
 

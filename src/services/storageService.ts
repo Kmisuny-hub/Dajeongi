@@ -94,6 +94,20 @@ export function getEffectiveSeniorId(explicitId?: string | null): string {
     const userRole = localStorage.getItem(STORAGE_KEYS.USER_ROLE);
     const userId = localStorage.getItem(STORAGE_KEYS.CURRENT_USER_ID);
     if (userRole === 'SENIOR' && userId) return userId;
+
+    // 현재 로그인된 user_info 정보로부터 복합 ID (전화번호_생년월일) 도출
+    const userInfoRaw = localStorage.getItem('user_info');
+    if (userInfoRaw) {
+      try {
+        const parsed = JSON.parse(userInfoRaw);
+        if (parsed?.id) return parsed.id;
+        if (parsed?.phone && parsed?.birthDate) {
+          const cleanP = parsed.phone.replace(/\D/g, '');
+          const cleanB = parsed.birthDate.replace(/\D/g, '');
+          return `${cleanP}_${cleanB}`;
+        }
+      } catch {}
+    }
   }
   return '01087654321_19540101';
 }
@@ -166,19 +180,26 @@ export const storageService = {
     const targetId = getEffectiveSeniorId(userId);
     const scopedKey = getUserScopedKey(targetId, 'medications');
 
-    // 1) 사용자 전용 키에서 우선 조회
+    // 1) 사용자 전용 키에서 우선 조회 및 targetId 일치 필터링 강제
     if (typeof window !== 'undefined') {
       const scopedRaw = localStorage.getItem(scopedKey);
       if (scopedRaw) {
         try {
-          return JSON.parse(scopedRaw) as MedicineItem[];
+          const parsed = JSON.parse(scopedRaw) as MedicineItem[];
+          if (Array.isArray(parsed)) {
+            return parsed
+              .filter((m) => m && (m.seniorId === targetId || !m.seniorId))
+              .map((m) => ({ ...m, seniorId: targetId }));
+          }
         } catch {}
       }
     }
 
-    // 2) 레거시 전역 키에서 targetId 일치 데이터 마이그레이션
+    // 2) 레거시 전역 키에서 targetId 일치 데이터만 엄격 조회 및 마이그레이션
     const legacyAll = getStoredItem<MedicineItem[]>(STORAGE_KEYS.LEGACY_MEDICATIONS, []);
-    const matching = legacyAll.filter((m) => m.seniorId === targetId);
+    const matching = legacyAll
+      .filter((m) => m && m.seniorId === targetId)
+      .map((m) => ({ ...m, seniorId: targetId }));
     if (matching.length > 0) {
       setStoredItem(scopedKey, matching);
       return matching;
@@ -313,7 +334,12 @@ export const storageService = {
       const scopedRaw = localStorage.getItem(scopedKey);
       if (scopedRaw) {
         try {
-          return JSON.parse(scopedRaw) as HospitalSchedule[];
+          const parsed = JSON.parse(scopedRaw) as (HospitalSchedule & { seniorId?: string })[];
+          if (Array.isArray(parsed)) {
+            return parsed
+              .filter((h) => h && (h.seniorId === targetId || !h.seniorId))
+              .map((h) => ({ ...h, seniorId: targetId }));
+          }
         } catch {}
       }
     }
@@ -322,7 +348,9 @@ export const storageService = {
       STORAGE_KEYS.LEGACY_HOSPITALS,
       []
     );
-    const matching = legacyAll.filter((h) => h.seniorId === targetId);
+    const matching = legacyAll
+      .filter((h) => h && h.seniorId === targetId)
+      .map((h) => ({ ...h, seniorId: targetId }));
     if (matching.length > 0) {
       setStoredItem(scopedKey, matching);
       return matching;
@@ -411,13 +439,16 @@ export const storageService = {
       const scopedRaw = localStorage.getItem(scopedKey);
       if (scopedRaw) {
         try {
-          return JSON.parse(scopedRaw) as DajeongiLog[];
+          const parsed = JSON.parse(scopedRaw) as DajeongiLog[];
+          if (Array.isArray(parsed)) {
+            return parsed.filter((log) => log && log.seniorId === targetId);
+          }
         } catch {}
       }
     }
 
     const legacyAll = getStoredItem<DajeongiLog[]>(STORAGE_KEYS.LEGACY_LOGS, []);
-    return legacyAll.filter((log) => log.seniorId === targetId);
+    return legacyAll.filter((log) => log && log.seniorId === targetId);
   },
 
   addLog(log: Omit<DajeongiLog, 'id' | 'timestamp'>): void {

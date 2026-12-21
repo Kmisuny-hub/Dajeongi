@@ -5,6 +5,7 @@ import { useActiveSenior } from '../../context/ActiveSeniorContext';
 import { ChevronDown, ChevronLeft, ChevronRight, X, CheckCircle2, Clock } from 'lucide-react';
 import { TopGnb } from '../../components/common/TopGnb';
 import { calendarService, CalendarMedicationCheck } from '../../services/calendarService';
+import { storageService } from '../../services/storageService';
 
 interface HospitalDetailScreenProps {
   onBackToHome: () => void;
@@ -351,21 +352,18 @@ export const HospitalDetailScreen: React.FC<HospitalDetailScreenProps> = ({
 
   const seniorHospitals = useMemo(() => {
     if (!effectiveSeniorId) return hospitals;
+    const fromStorage = storageService.getHospitals(effectiveSeniorId);
+    if (fromStorage && fromStorage.length > 0) {
+      return fromStorage;
+    }
     return hospitals.filter((h: any) => {
-      if (!h.seniorId || h.seniorId === 'senior_default') return true;
+      if (!h.seniorId) return false;
       if (h.seniorId === effectiveSeniorId) return true;
       if (h.seniorId.replace('_', '-') === effectiveSeniorId.replace('_', '-')) return true;
       if (normalizeSeniorId(h.seniorId) === normalizeSeniorId(effectiveSeniorId)) return true;
-      if (senior?.id && (h.seniorId === senior.id || normalizeSeniorId(h.seniorId) === normalizeSeniorId(senior.id))) return true;
-      if (
-        role === 'SENIOR' &&
-        normalizeSeniorId(h.seniorId) === 'senior_1'
-      ) {
-        return true;
-      }
       return false;
     });
-  }, [hospitals, effectiveSeniorId, senior?.id, role]);
+  }, [hospitals, effectiveSeniorId]);
 
   // 사용자(자녀 본인) 및 매핑된 시니어 전체 생일 타깃 목록 생성 (모든 생일 정보 연동)
   const birthdayTargets: BirthdayTarget[] = useMemo(() => {

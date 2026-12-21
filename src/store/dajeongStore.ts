@@ -1007,13 +1007,25 @@ export function useDajeongStore() {
     notifyStoreChange();
   };
 
-  const currentSeniorMedicines = medicines.filter((m) =>
-    isMedicineForSenior(m, senior?.id)
-  );
+  const currentSeniorMedicines = (() => {
+    if (senior?.id) {
+      const fromStorage = storageService.getMedications(senior.id);
+      if (fromStorage && fromStorage.length > 0) {
+        return fromStorage;
+      }
+    }
+    return medicines.filter((m) => isMedicineForSenior(m, senior?.id));
+  })();
 
-  const currentSeniorHospitals = hospitals.filter((h: any) =>
-    isHospitalForSenior(h, senior?.id)
-  );
+  const currentSeniorHospitals = (() => {
+    if (senior?.id) {
+      const fromStorage = storageService.getHospitals(senior.id);
+      if (fromStorage && fromStorage.length > 0) {
+        return fromStorage;
+      }
+    }
+    return hospitals.filter((h: any) => isHospitalForSenior(h, senior?.id));
+  })();
 
   return {
     role,
