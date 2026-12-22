@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useDajeongStore } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
+import { getEffectiveSeniorId } from '../../services/storageService';
 import { MedicineTimeSlot, MedicineItem, MedicinePhotoItem } from '../../types';
 import {
   searchDrugsFromApi,
@@ -206,7 +207,9 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
   const effectiveSeniorId =
     (role === 'SENIOR'
       ? (senior?.id || targetSeniorId || activeSeniorId)
-      : (targetSeniorId || activeSeniorId || senior?.id)) || 'senior_01';
+      : (targetSeniorId || activeSeniorId || senior?.id)) ||
+    getEffectiveSeniorId() ||
+    'senior_01';
 
   const isEditing = Boolean(editingMedicine);
   const isFromDrugSearch = Boolean(

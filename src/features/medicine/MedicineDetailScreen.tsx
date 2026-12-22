@@ -61,7 +61,7 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
   onOpenRegisterMedicine,
   onEditMedicine,
 }) => {
-  const { role, senior, pastMedications, toggleMedicineTaken } = useDajeongStore();
+  const { role, senior, medicines, pastMedications, toggleMedicineTaken } = useDajeongStore();
   const isGuardian = role === 'GUARDIAN';
 
   const [mainTab, setMainTab] = useState<MainTab>('TODAY');
@@ -130,19 +130,32 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
     getEffectiveSeniorId() ||
     '';
 
-  // 현재 시니어의 약만 필터링 (storageService SSOT 격리 로드 우선)
+  // 현재 시니어의 약만 필터링 (storageService + dajeongStore 통합 병합)
   const seniorMedicines = useMemo(() => {
-    const meds = storageService.getMedications(effectiveSeniorId);
-    if (meds && meds.length > 0) return meds;
-    return storageService.getMedications();
-  }, [effectiveSeniorId, storageTrigger]);
+    const fromStorage = storageService.getMedications(effectiveSeniorId);
+    const fromStore = (medicines || []).filter((m) => {
+      if (!m) return false;
+      if (!effectiveSeniorId || effectiveSeniorId === 'senior_01') return true;
+      return !m.seniorId || m.seniorId === effectiveSeniorId || m.seniorId === 'senior_01';
+    });
+
+    const map = new Map<string, MedicineItem>();
+    fromStore.forEach((m) => {
+      if (m && m.id) map.set(m.id, m);
+    });
+    fromStorage.forEach((m) => {
+      if (m && m.id) map.set(m.id, m);
+    });
+
+    return Array.from(map.values());
+  }, [effectiveSeniorId, medicines, storageTrigger]);
 
   // 오늘/미래 유효한 약 (복용 종료일이 오늘 이후이거나 종료일 미지정/계속 복용)
   const isMedicineActive = (med: MedicineItem): boolean => {
     if (!med.endDate || med.endDate === '계속 복용') return true;
     const today = new Date();
     const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    const normEnd = med.endDate.replace(/\//g, '-').trim();
+    const normEnd = med.endDate.replace(/[./]/g, '-').trim();
     return normEnd >= todayStr;
   };
 
