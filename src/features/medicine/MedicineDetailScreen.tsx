@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { MedicineItem, MedicineTimeSlot } from '../../types';
 import { useDajeongStore } from '../../store/dajeongStore';
 import { useActiveSenior } from '../../context/ActiveSeniorContext';
-import { storageService } from '../../services/storageService';
+import { storageService, getEffectiveSeniorId } from '../../services/storageService';
 import { Check, ChevronRight, RotateCcw, AlertCircle } from 'lucide-react';
 import { TopGnb } from '../../components/common/TopGnb';
 
@@ -122,22 +122,26 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
     return (fh || 0) * 60 + (fm || 0);
   };
 
-  const { targetSeniorId } = useActiveSenior();
+  const { activeSeniorId, targetSeniorId } = useActiveSenior();
   const effectiveSeniorId =
     (role === 'SENIOR'
-      ? (senior?.id || targetSeniorId)
-      : (targetSeniorId || senior?.id)) || '';
+      ? (senior?.id || targetSeniorId || activeSeniorId)
+      : (targetSeniorId || activeSeniorId || senior?.id)) ||
+    getEffectiveSeniorId() ||
+    '';
 
   // 현재 시니어의 약만 필터링 (storageService SSOT 격리 로드 우선)
   const seniorMedicines = useMemo(() => {
-    if (!effectiveSeniorId) return [];
-    return storageService.getMedications(effectiveSeniorId);
+    const meds = storageService.getMedications(effectiveSeniorId);
+    if (meds && meds.length > 0) return meds;
+    return storageService.getMedications();
   }, [effectiveSeniorId, storageTrigger]);
 
-  // 오늘/미래 유효한 약 (복용 종료일이 오늘 이후이거나 종료일 미지정)
+  // 오늘/미래 유효한 약 (복용 종료일이 오늘 이후이거나 종료일 미지정/계속 복용)
   const isMedicineActive = (med: MedicineItem): boolean => {
-    if (!med.endDate) return true;
-    const todayStr = new Date().toISOString().split('T')[0];
+    if (!med.endDate || med.endDate === '계속 복용') return true;
+    const today = new Date();
+    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     const normEnd = med.endDate.replace(/\//g, '-').trim();
     return normEnd >= todayStr;
   };
