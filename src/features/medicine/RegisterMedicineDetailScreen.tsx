@@ -338,53 +338,50 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
       });
       const hasCards = SLOT_ORDER.some((s) => slotsClone[s].length > 0);
       if (!hasCards && !isFromDrugSearch && !isEditing) {
-        slotsClone.morning = [
-          {
-            kind: 'pouch',
-            slot: 'morning',
-            title: '약국 조제약',
-            image: null,
-            imageUrl: effectivePhotoUrl || null,
-            doseText: '1포',
-            timing: '식후 30분',
-            pills: [],
-            pillCountCheck: null,
-            hint: null,
-            hintText: null,
-            needsCheck: false,
-            needsCheckReason: null,
-            slotConfidence: 'handwritten',
-            drugIds: [],
-          },
-        ];
+        const defaultCard: ScheduledCard = {
+          kind: 'pouch',
+          slot: 'morning',
+          title: '약국 조제약',
+          image: null,
+          imageUrl: effectivePhotoUrl || null,
+          doseText: '1포',
+          timing: '식후 30분',
+          pills: [],
+          pillCountCheck: null,
+          hint: null,
+          hintText: null,
+          needsCheck: false,
+          needsCheckReason: null,
+          slotConfidence: 'handwritten',
+          drugIds: [],
+        };
+        slotsClone.morning = [{ ...defaultCard, slot: 'morning' }];
+        slotsClone.lunch = [{ ...defaultCard, slot: 'lunch' }];
+        slotsClone.dinner = [{ ...defaultCard, slot: 'dinner' }];
       }
       return slotsClone;
     }
+    const defaultPouch: ScheduledCard = {
+      kind: 'pouch',
+      slot: 'morning',
+      title: '약국 조제약',
+      image: null,
+      imageUrl: effectivePhotoUrl || null,
+      doseText: '1포',
+      timing: '식후 30분',
+      pills: [],
+      pillCountCheck: null,
+      hint: null,
+      hintText: null,
+      needsCheck: false,
+      needsCheckReason: null,
+      slotConfidence: 'handwritten',
+      drugIds: [],
+    };
     return {
-      morning:
-        !isFromDrugSearch && !isEditing
-          ? [
-              {
-                kind: 'pouch',
-                slot: 'morning',
-                title: '약국 조제약',
-                image: null,
-                imageUrl: effectivePhotoUrl || null,
-                doseText: '1포',
-                timing: '식후 30분',
-                pills: [],
-                pillCountCheck: null,
-                hint: null,
-                hintText: null,
-                needsCheck: false,
-                needsCheckReason: null,
-                slotConfidence: 'handwritten',
-                drugIds: [],
-              },
-            ]
-          : [],
-      lunch: [],
-      dinner: [],
+      morning: !isFromDrugSearch && !isEditing ? [{ ...defaultPouch, slot: 'morning' }] : [],
+      lunch: !isFromDrugSearch && !isEditing ? [{ ...defaultPouch, slot: 'lunch' }] : [],
+      dinner: !isFromDrugSearch && !isEditing ? [{ ...defaultPouch, slot: 'dinner' }] : [],
       bedtime: [],
     };
   });

@@ -130,21 +130,28 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
     getEffectiveSeniorId() ||
     '';
 
-  // 현재 시니어의 약만 필터링 (storageService + dajeongStore 통합 병합)
+  // 현재 시니어의 약 목록 통합 (dajeongStore + storageService + localStorage)
   const seniorMedicines = useMemo(() => {
     const fromStorage = storageService.getMedications(effectiveSeniorId);
-    const fromStore = (medicines || []).filter((m) => {
-      if (!m) return false;
-      if (!effectiveSeniorId || effectiveSeniorId === 'senior_01') return true;
-      return !m.seniorId || m.seniorId === effectiveSeniorId || m.seniorId === 'senior_01';
-    });
+    const fromStore = Array.isArray(medicines) ? medicines : [];
+
+    let fromLocalStore: MedicineItem[] = [];
+    try {
+      const saved = localStorage.getItem('dajeong_medicines_v4');
+      if (saved) fromLocalStore = JSON.parse(saved);
+    } catch {}
+
+    let fromLegacy: MedicineItem[] = [];
+    try {
+      const saved = localStorage.getItem('dajeongi_medications');
+      if (saved) fromLegacy = JSON.parse(saved);
+    } catch {}
 
     const map = new Map<string, MedicineItem>();
-    fromStore.forEach((m) => {
-      if (m && m.id) map.set(m.id, m);
-    });
-    fromStorage.forEach((m) => {
-      if (m && m.id) map.set(m.id, m);
+    [...fromLegacy, ...fromLocalStore, ...fromStore, ...fromStorage].forEach((m) => {
+      if (m && m.id && m.name) {
+        map.set(m.id, m);
+      }
     });
 
     return Array.from(map.values());
@@ -154,12 +161,21 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
   const isMedicineActive = (med: MedicineItem): boolean => {
     if (!med.endDate || med.endDate === '계속 복용' || med.endDate.trim() === '') return true;
     const today = new Date();
-    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    const endMatch = med.endDate.match(/\d{4}[-./]\d{1,2}[-./]\d{1,2}/);
-    if (endMatch) {
-      const parts = endMatch[0].split(/[-./]/).map((p) => p.padStart(2, '0'));
-      const normEnd = `${parts[0]}-${parts[1]}-${parts[2]}`;
-      return normEnd >= todayStr;
+    const todayY = today.getFullYear();
+    const todayM = today.getMonth() + 1;
+    const todayD = today.getDate();
+    const todayInt = todayY * 10000 + todayM * 100 + todayD;
+
+    // YYYY-MM-DD 또는 YYYY/MM/DD 또는 YYYY.MM.DD 검색
+    const matches = med.endDate.match(/\d{4}[-./]\d{1,2}[-./]\d{1,2}/g);
+    if (matches && matches.length > 0) {
+      // 복수 날짜가 있을 경우(예: 시작일 ~ 종료일), 마지막 날짜(종료일) 사용
+      const targetDateStr = matches[matches.length - 1];
+      const [y, m, d] = targetDateStr.split(/[-./]/).map((v) => parseInt(v, 10));
+      if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+        const endInt = y * 10000 + m * 100 + d;
+        return endInt >= todayInt;
+      }
     }
     return true;
   };
