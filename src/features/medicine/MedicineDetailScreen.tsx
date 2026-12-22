@@ -152,17 +152,22 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
 
   // 오늘/미래 유효한 약 (복용 종료일이 오늘 이후이거나 종료일 미지정/계속 복용)
   const isMedicineActive = (med: MedicineItem): boolean => {
-    if (!med.endDate || med.endDate === '계속 복용') return true;
+    if (!med.endDate || med.endDate === '계속 복용' || med.endDate.trim() === '') return true;
     const today = new Date();
     const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    const normEnd = med.endDate.replace(/[./]/g, '-').trim();
-    return normEnd >= todayStr;
+    const endMatch = med.endDate.match(/\d{4}[-./]\d{1,2}[-./]\d{1,2}/);
+    if (endMatch) {
+      const parts = endMatch[0].split(/[-./]/).map((p) => p.padStart(2, '0'));
+      const normEnd = `${parts[0]}-${parts[1]}-${parts[2]}`;
+      return normEnd >= todayStr;
+    }
+    return true;
   };
 
   // 현재 시간대 슬롯의 오늘 먹을 약 목록 (시간이 먼저인 순으로 오름차순 정렬)
   const currentSlotMedicines = useMemo(() => {
     return seniorMedicines
-      .filter((m) => isMedicineActive(m) && m.timeSlot === activeSlot)
+      .filter((m) => isMedicineActive(m) && (m.timeSlot === activeSlot || m.timeSlot?.toUpperCase() === activeSlot))
       .sort((a, b) => {
         const timeA = parseTimeToMinutes(a.scheduledTime, a.timeSlot);
         const timeB = parseTimeToMinutes(b.scheduledTime, b.timeSlot);

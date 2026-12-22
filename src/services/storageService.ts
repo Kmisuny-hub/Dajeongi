@@ -87,13 +87,11 @@ function setStoredItem<T>(key: string, value: T): void {
  */
 export function getEffectiveSeniorId(explicitId?: string | null): string {
   if (explicitId && explicitId.trim().length > 0) {
-    if (explicitId !== 'senior_01' && explicitId !== 'senior_02') {
-      return explicitId;
-    }
+    return explicitId;
   }
   if (typeof window !== 'undefined') {
     const active = localStorage.getItem(STORAGE_KEYS.ACTIVE_SENIOR_ID);
-    if (active && active !== 'senior_01' && active !== 'senior_02') return active;
+    if (active) return active;
 
     const currentUserId =
       localStorage.getItem('dajeongi_current_user_id') ||
@@ -101,12 +99,7 @@ export function getEffectiveSeniorId(explicitId?: string | null): string {
     const userRole =
       localStorage.getItem('dajeong_user_role_v4') ||
       localStorage.getItem(STORAGE_KEYS.USER_ROLE);
-    if (
-      userRole === 'SENIOR' &&
-      currentUserId &&
-      currentUserId !== 'senior_01' &&
-      currentUserId !== 'senior_02'
-    ) {
+    if (userRole === 'SENIOR' && currentUserId) {
       return currentUserId;
     }
 
@@ -120,9 +113,9 @@ export function getEffectiveSeniorId(explicitId?: string | null): string {
             const cleanCode = parsed.pairCode.replace(/\D/g, '');
             return `senior_${cleanCode}`;
           }
-          return '';
+          return 'senior_01';
         }
-        if (parsed?.id && parsed.id !== 'senior_01' && parsed.id !== 'senior_02') return parsed.id;
+        if (parsed?.id) return parsed.id;
         if (parsed?.phone && parsed?.birthDate) {
           const cleanP = parsed.phone.replace(/\D/g, '');
           const cleanB = parsed.birthDate.replace(/\D/g, '');
@@ -149,17 +142,13 @@ export function getEffectiveSeniorId(explicitId?: string | null): string {
     if (seniorRaw) {
       try {
         const parsedSenior = JSON.parse(seniorRaw);
-        if (parsedSenior?.id && parsedSenior.id !== 'senior_01' && parsedSenior.id !== 'senior_02') {
+        if (parsedSenior?.id) {
           return parsedSenior.id;
         }
       } catch {}
     }
-
-    if (userRole === 'GUARDIAN') {
-      return '';
-    }
   }
-  return '';
+  return 'senior_01';
 }
 
 /**
@@ -427,36 +416,38 @@ export const storageService = {
       return preparedMeds;
     }
 
-    if (!targetId) return [];
+    if (!targetId) {
+      const legacyAll = getStoredItem<MedicineItem[]>(STORAGE_KEYS.LEGACY_MEDICATIONS, []);
+      return legacyAll;
+    }
+
     const scopedKey = getUserScopedKey(targetId, 'medications');
 
-    // 1) 사용자 전용 키에서 우선 조회 및 targetId 일치 필터링 강제
+    // 1) 사용자 전용 키에서 우선 조회
     if (typeof window !== 'undefined') {
       const scopedRaw = localStorage.getItem(scopedKey);
       if (scopedRaw) {
         try {
           const parsed = JSON.parse(scopedRaw) as MedicineItem[];
-          if (Array.isArray(parsed)) {
-            return parsed
-              .filter((m) => m && m.seniorId === targetId)
-              .map((m) => ({ ...m, seniorId: targetId }));
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed.map((m) => ({ ...m, seniorId: targetId }));
           }
         } catch {}
       }
     }
 
-    // 2) 레거시 전역 키에서 targetId 일치 데이터만 엄격 조회 및 마이그레이션
+    // 2) 레거시 전역 키에서 조회
     const legacyAll = getStoredItem<MedicineItem[]>(STORAGE_KEYS.LEGACY_MEDICATIONS, []);
     const matching = legacyAll
-      .filter((m) => m && m.seniorId === targetId)
+      .filter((m) => m && (!m.seniorId || m.seniorId === targetId || targetId === 'senior_01'))
       .map((m) => ({ ...m, seniorId: targetId }));
     if (matching.length > 0) {
-      setStoredItem(scopedKey, matching);
       return matching;
     }
 
-    // 3) 없으면 빈 배열 반환 (신규 회원 Empty State 완전 보장)
-    return [];
+    // 3) store 키(dajeong_medicines_v4)에서 조회
+    const storeMeds = getStoredItem<MedicineItem[]>('dajeong_medicines_v4', []);
+    return storeMeds.map((m) => ({ ...m, seniorId: m.seniorId || targetId }));
   },
 
   getMedicationById(id: string, userId?: string | null): MedicineItem | undefined {

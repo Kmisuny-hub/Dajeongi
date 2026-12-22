@@ -1244,7 +1244,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
       return;
     }
 
-    // [개발자 C 전담 로직] 사진으로 등록하기 진입 시: 병원 기준으로 4대 시간대별 약들을 묶어서 등록
+    // [개발자 C 전담 로직] 사진으로 등록하기 진입 시: 4대 시간대별 slotCards 기반 등록
     if (!isFromDrugSearch && !isEditing) {
       const slotMap: Record<Slot, MedicineTimeSlot> = {
         morning: 'MORNING',
@@ -1277,15 +1277,15 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
         if ((slotCards[s] || []).length > 0) targetSlotsToRegister.add(s);
       });
       (selectedSlots || []).forEach((ms) => {
-        targetSlotsToRegister.add(reverseSlotMap[ms]);
+        if (reverseSlotMap[ms]) targetSlotsToRegister.add(reverseSlotMap[ms]);
       });
       if (targetSlotsToRegister.size === 0) {
         targetSlotsToRegister.add('morning');
       }
 
-      targetSlotsToRegister.forEach((slot) => {
+      SLOT_ORDER.forEach((slot) => {
         let cards = slotCards[slot] || [];
-        if (cards.length === 0) {
+        if (cards.length === 0 && targetSlotsToRegister.has(slot)) {
           const anyCard = SLOT_ORDER.flatMap((s) => slotCards[s] || []).find(Boolean);
           if (anyCard) {
             cards = [{ ...anyCard, slot }];
@@ -1312,50 +1312,46 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
           }
         }
 
+        if (cards.length === 0) return;
+
         const medSlot = slotMap[slot];
 
-        // 해당 시간대의 모든 약 카드들을 photoItems 목록으로 통합
-        const cardPhotoItems: MedicinePhotoItem[] = cards.map((c) => {
+        cards.forEach((c) => {
           const displayTitle = getPouchDisplayName(c);
           const cardImg = c.imageUrl || fallbackPhoto || '';
-          return {
-            imageUrl: cardImg || '',
+          const cardPhotoItems: MedicinePhotoItem[] = [];
+          if (cardImg) {
+            cardPhotoItems.push({
+              imageUrl: cardImg,
+              dosageText: `${c.doseText || '1포'} (${displayTitle})`,
+            });
+          }
+
+          const pillsList =
+            c.pills && c.pills.length > 0
+              ? c.pills.map((p) => `${p.name} 1정`)
+              : [`${displayTitle} 1포`];
+
+          const medName = displayTitle || hospitalName || '처방약';
+
+          ocrItemsToRegister.push({
+            seniorId: effectiveSeniorId,
+            name: medName,
+            hospitalName: hospitalName,
+            timeSlot: medSlot,
+            scheduledTime: slotTimes[medSlot] || defaultTimes[medSlot],
+            isTaken: false,
+            pills: pillsList,
             dosageText: `${c.doseText || '1포'} (${displayTitle})`,
-          };
-        });
-
-        const mainImg =
-          cardPhotoItems.find((p) => p.imageUrl)?.imageUrl ||
-          fallbackPhoto ||
-          undefined;
-
-        // 알약 구성 목록 통합
-        const pillsList = cards.flatMap((c) =>
-          c.pills && c.pills.length > 0
-            ? c.pills.map((p) => `${p.name} 1정`)
-            : [`${getPouchDisplayName(c)} 1포`]
-        );
-
-        // 첫 번째 카드의 복약 시기(예: 식후 30분) 우선 참조
-        const firstTiming = cards.find((c) => c.timing)?.timing || '식후 30분';
-
-        ocrItemsToRegister.push({
-          seniorId: effectiveSeniorId,
-          name: hospitalName,
-          hospitalName: hospitalName,
-          timeSlot: medSlot,
-          scheduledTime: slotTimes[medSlot] || defaultTimes[medSlot],
-          isTaken: false,
-          pills: pillsList.length > 0 ? pillsList : [hospitalName],
-          dosageText: cardPhotoItems[0]?.dosageText || '1포 (처방약)',
-          photoItems: cardPhotoItems,
-          precautions: `${firstTiming} 복용, 충분한 물과 함께 섭취하세요.`,
-          imageUrl: mainImg,
-          registeredBy: role,
-          startDate: startDateStr,
-          endDate: endDateStr,
-          intakePeriod: intakePeriodStr,
-          durationDays: durationDaysVal,
+            photoItems: cardPhotoItems,
+            precautions: `${c.timing || '식후 30분'} 복용, 충분한 물과 함께 섭취하세요.`,
+            imageUrl: cardImg || undefined,
+            registeredBy: role,
+            startDate: startDateStr,
+            endDate: endDateStr,
+            intakePeriod: intakePeriodStr,
+            durationDays: durationDaysVal,
+          });
         });
       });
 

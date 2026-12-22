@@ -3160,34 +3160,6 @@
           }
         ],
         "takenAt": "01:43"
-      },
-      {
-        "seniorId": "01011111111_19540101",
-        "name": "레이디원연질캡슐",
-        "hospitalName": "",
-        "timeSlot": "LUNCH",
-        "scheduledTime": "12:30",
-        "isTaken": false,
-        "pills": [
-          "레이디원연질캡슐 1정"
-        ],
-        "dosageText": "1정 (레이디원연질캡슐)",
-        "photoItems": [
-          {
-            "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/152795406231200063",
-            "dosageText": "1정 (레이디원연질캡슐)"
-          }
-        ],
-        "precautions": "식후 30분 복용, 충분한 물과 함께 섭취하세요.",
-        "imageUrl": "https://nedrug.mfds.go.kr/pbp/cmn/itemImageDownload/152795406231200063",
-        "registeredBy": "SENIOR",
-        "startDate": "2026-12-22",
-        "endDate": "2026-12-24",
-        "intakePeriod": "2026/12/22 ~ 2026/12/24 (3일)",
-        "durationDays": 3,
-        "id": "med_1797893780623_0_ft7vo",
-        "createdAt": "2026-12-21T22:56:20.623Z",
-        "history": []
       }
     ],
     "dajeongi__logs": [
@@ -3513,6 +3485,14 @@
       }
     ],
     "dajeongi_logs": [
+      {
+        "seniorId": "01011111111_19540101",
+        "category": "MEDICINE",
+        "action": "DELETE",
+        "message": "레이디원연질캡슐 삭제",
+        "id": "log_1797901529277_3lz4b",
+        "timestamp": "2026-12-22T01:05:29.277Z"
+      },
       {
         "seniorId": "01011111111_19540101",
         "category": "MEDICINE",
@@ -7864,6 +7844,14 @@
       }
     ],
     "dajeongi_01011111111_19540101_logs": [
+      {
+        "seniorId": "01011111111_19540101",
+        "category": "MEDICINE",
+        "action": "DELETE",
+        "message": "레이디원연질캡슐 삭제",
+        "id": "log_1797901529277_3lz4b",
+        "timestamp": "2026-12-22T01:05:29.277Z"
+      },
       {
         "seniorId": "01011111111_19540101",
         "category": "MEDICINE",
@@ -15049,5 +15037,5 @@
       }
     ]
   },
-  "updatedAt": "2026-12-22T00:58:00.848Z"
+  "updatedAt": "2026-12-22T01:14:49.147Z"
 }
