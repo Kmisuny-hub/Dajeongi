@@ -200,7 +200,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
   editingMedicine,
   initialOcrResult,
 }) => {
-  void initialPaperPhotoUrl;
+  const effectivePhotoUrl = initialPillPhotoUrl || initialPaperPhotoUrl || null;
   const { senior, role, addMedicines, updateMedicine, deleteMedicine } = useDajeongStore();
   const { activeSeniorId, targetSeniorId } = useActiveSenior();
   const effectiveSeniorId =
@@ -327,8 +327,8 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
           if (!img && initialOcrResult.images instanceof Map) {
             img = initialOcrResult.images.get(c) || null;
           }
-          if (!img && initialPillPhotoUrl) {
-            img = initialPillPhotoUrl;
+          if (!img && effectivePhotoUrl) {
+            img = effectivePhotoUrl;
           }
           return { ...c, imageUrl: img };
         });
@@ -341,7 +341,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
             slot: 'morning',
             title: '약국 조제약',
             image: null,
-            imageUrl: initialPillPhotoUrl || null,
+            imageUrl: effectivePhotoUrl || null,
             doseText: '1포',
             timing: '식후 30분',
             pills: [],
@@ -366,7 +366,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                 slot: 'morning',
                 title: '약국 조제약',
                 image: null,
-                imageUrl: initialPillPhotoUrl || null,
+                imageUrl: effectivePhotoUrl || null,
                 doseText: '1포',
                 timing: '식후 30분',
                 pills: [],
@@ -640,14 +640,14 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
     if (pillsWithImages.length > 0 && pillsWithImages[0].imageUrl) {
       return pillsWithImages[0].imageUrl;
     }
-    if (initialPillPhotoUrl) return initialPillPhotoUrl;
+    if (effectivePhotoUrl) return effectivePhotoUrl;
     return null;
-  }, [selectedPillPhoto, initialPillPhotoUrl, pillsWithImages]);
+  }, [selectedPillPhoto, effectivePhotoUrl, pillsWithImages]);
 
   const isPublicDataPhoto = useMemo(() => {
-    if (initialPillPhotoUrl && displayPhotoUrl === initialPillPhotoUrl) return false;
+    if (effectivePhotoUrl && displayPhotoUrl === effectivePhotoUrl) return false;
     return Boolean(displayPhotoUrl && (displayPhotoUrl.startsWith('http') || displayPhotoUrl.includes('nedrug')));
-  }, [initialPillPhotoUrl, displayPhotoUrl]);
+  }, [effectivePhotoUrl, displayPhotoUrl]);
 
   // morningPills / drugCards / slotCards 변경 시 각 약의 1일 최대투여량 안전 기준 자동 조회
   useEffect(() => {
@@ -1250,6 +1250,13 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
         bedtime: 'BEDTIME',
       };
 
+      const reverseSlotMap: Record<MedicineTimeSlot, Slot> = {
+        MORNING: 'morning',
+        LUNCH: 'lunch',
+        DINNER: 'dinner',
+        BEDTIME: 'bedtime',
+      };
+
       const defaultTimes: Record<MedicineTimeSlot, string> = {
         MORNING: '08:30',
         LUNCH: '12:30',
@@ -1259,17 +1266,55 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
 
       const ocrItemsToRegister: Array<Parameters<typeof addMedicines>[0][0]> = [];
       const hospitalName = medicineTitle.trim() || '처방약';
+      const fallbackPhoto = effectivePhotoUrl || displayPhotoUrl || '';
 
-      SLOT_ORDER.forEach((slot) => {
-        const cards = slotCards[slot] || [];
-        if (cards.length === 0) return;
+      // 등록할 슬롯 목록 결정 (슬롯에 카드가 있거나 명시적으로 선택된 슬롯)
+      const targetSlotsToRegister = new Set<Slot>();
+      SLOT_ORDER.forEach((s) => {
+        if ((slotCards[s] || []).length > 0) targetSlotsToRegister.add(s);
+      });
+      (selectedSlots || []).forEach((ms) => {
+        targetSlotsToRegister.add(reverseSlotMap[ms]);
+      });
+      if (targetSlotsToRegister.size === 0) {
+        targetSlotsToRegister.add('morning');
+      }
+
+      targetSlotsToRegister.forEach((slot) => {
+        let cards = slotCards[slot] || [];
+        if (cards.length === 0) {
+          const anyCard = SLOT_ORDER.flatMap((s) => slotCards[s] || []).find(Boolean);
+          if (anyCard) {
+            cards = [{ ...anyCard, slot }];
+          } else {
+            cards = [
+              {
+                kind: 'pouch',
+                slot,
+                title: '약국 조제약',
+                image: null,
+                imageUrl: fallbackPhoto || null,
+                doseText: '1포',
+                timing: '식후 30분',
+                pills: [],
+                pillCountCheck: null,
+                hint: null,
+                hintText: null,
+                needsCheck: false,
+                needsCheckReason: null,
+                slotConfidence: 'handwritten',
+                drugIds: [],
+              },
+            ];
+          }
+        }
 
         const medSlot = slotMap[slot];
 
         // 해당 시간대의 모든 약 카드들을 photoItems 목록으로 통합
         const cardPhotoItems: MedicinePhotoItem[] = cards.map((c) => {
           const displayTitle = getPouchDisplayName(c);
-          const cardImg = c.imageUrl || initialPillPhotoUrl || displayPhotoUrl || '';
+          const cardImg = c.imageUrl || fallbackPhoto || '';
           return {
             imageUrl: cardImg || '',
             dosageText: `${c.doseText || '1포'} (${displayTitle})`,
@@ -1278,8 +1323,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
 
         const mainImg =
           cardPhotoItems.find((p) => p.imageUrl)?.imageUrl ||
-          initialPillPhotoUrl ||
-          displayPhotoUrl ||
+          fallbackPhoto ||
           undefined;
 
         // 알약 구성 목록 통합
@@ -1828,7 +1872,7 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                 <div className="space-y-3.5">
                   {(slotCards[activeSlotTab] || []).map((card, cardIdx) => {
                     const displayTitle = getPouchDisplayName(card);
-                    const cardImg = card.imageUrl || initialPillPhotoUrl || null;
+                    const cardImg = card.imageUrl || effectivePhotoUrl || null;
                     const isSyrup =
                       card.kind === 'single' ||
                       Boolean(card.title && card.title.includes('시럽')) ||
@@ -2530,6 +2574,43 @@ export const RegisterMedicineDetailScreen: React.FC<RegisterMedicineDetailScreen
                   } else {
                     setSelectedSlots(draftSelectedSlots);
                     setSlotTimes(draftSlotTimes);
+                    if (!isFromDrugSearch && !isEditing) {
+                      setSlotCards((prev) => {
+                        const nextSlots = { ...prev };
+                        const reverseMap: Record<MedicineTimeSlot, Slot> = {
+                          MORNING: 'morning',
+                          LUNCH: 'lunch',
+                          DINNER: 'dinner',
+                          BEDTIME: 'bedtime',
+                        };
+                        const templateCard =
+                          SLOT_ORDER.flatMap((s) => prev[s] || []).find(Boolean) || {
+                            kind: 'pouch' as const,
+                            slot: 'morning' as Slot,
+                            title: '약국 조제약',
+                            image: null,
+                            imageUrl: effectivePhotoUrl || displayPhotoUrl || null,
+                            doseText: '1포',
+                            timing: '식후 30분',
+                            pills: [],
+                            pillCountCheck: null,
+                            hint: null,
+                            hintText: null,
+                            needsCheck: false,
+                            needsCheckReason: null,
+                            slotConfidence: 'handwritten' as const,
+                            drugIds: [],
+                          };
+
+                        draftSelectedSlots.forEach((slotKey) => {
+                          const s = reverseMap[slotKey];
+                          if (!nextSlots[s] || nextSlots[s].length === 0) {
+                            nextSlots[s] = [{ ...templateCard, slot: s }];
+                          }
+                        });
+                        return nextSlots;
+                      });
+                    }
                   }
                   setShowSlotModal(false);
                 }}

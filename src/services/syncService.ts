@@ -265,9 +265,17 @@ class SyncService {
           continue;
         }
 
+        const safeSet = (k: string, v: any) => {
+          try {
+            localStorage.setItem(k, JSON.stringify(v));
+          } catch (err) {
+            console.warn(`[SyncService] setItem quota warning for key ${k}:`, err);
+          }
+        };
+
         const localRaw = localStorage.getItem(key);
         if (!localRaw) {
-          localStorage.setItem(key, JSON.stringify(serverVal));
+          safeSet(key, serverVal);
           continue;
         }
 
@@ -286,12 +294,12 @@ class SyncService {
                 itemMap.set(JSON.stringify(item), item);
               }
             });
-            localStorage.setItem(key, JSON.stringify(Array.from(itemMap.values())));
+            safeSet(key, Array.from(itemMap.values()));
           } else if (typeof serverVal === 'object' && typeof localVal === 'object') {
-            localStorage.setItem(key, JSON.stringify({ ...localVal, ...serverVal }));
+            safeSet(key, { ...localVal, ...serverVal });
           }
         } catch {
-          localStorage.setItem(key, JSON.stringify(serverVal));
+          safeSet(key, serverVal);
         }
       }
     } catch (e) {

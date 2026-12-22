@@ -417,12 +417,7 @@ export const storageService = {
         if (scopedRaw) {
           try {
             const parsed = JSON.parse(scopedRaw) as MedicineItem[];
-            // 12월 1일~22일 히스토리가 온전히 들어있는 경우에만 사용, 부족하면 갱신
-            if (
-              Array.isArray(parsed) &&
-              parsed.length >= 3 &&
-              parsed.some((m) => m.history && m.history.length >= 20)
-            ) {
+            if (Array.isArray(parsed) && parsed.length > 0) {
               return parsed.map((m) => ({ ...m, seniorId: testId }));
             }
           } catch {}

@@ -871,7 +871,11 @@ export function useDajeongStore() {
         history: [],
       }));
       const next = [...newItems, ...currentMeds];
-      localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
+      try {
+        localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
+      } catch (quotaErr) {
+        console.warn('localStorage setItem quota warning:', quotaErr);
+      }
       setMedicinesState(next);
 
       // [중앙 스토리지 및 캘린더 파이프라인 자동 연동]
@@ -898,7 +902,11 @@ export function useDajeongStore() {
         }
         return m;
       });
-      localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
+      try {
+        localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
+      } catch (quotaErr) {
+        console.warn('localStorage setItem quota warning:', quotaErr);
+      }
       setMedicinesState(next);
 
       if (updatedItem) {
@@ -917,7 +925,11 @@ export function useDajeongStore() {
       const raw = localStorage.getItem(STORAGE_KEYS.MEDICINES);
       const currentMeds: MedicineItem[] = raw ? JSON.parse(raw) : medicines;
       const next = currentMeds.filter((m) => m.id !== id);
-      localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
+      try {
+        localStorage.setItem(STORAGE_KEYS.MEDICINES, JSON.stringify(next));
+      } catch (quotaErr) {
+        console.warn('localStorage setItem quota warning:', quotaErr);
+      }
       setMedicinesState(next);
 
       storageService.deleteMedication(id);

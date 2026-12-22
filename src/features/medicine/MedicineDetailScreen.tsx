@@ -354,10 +354,10 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
                           return (
                             <div key={pIdx} className="space-y-2">
                               {/* 약 실물 사진 또는 공공데이터 사진 없을 시 '등록된 사진 없음' 빈칸 카드 */}
-                              {item.imageUrl ? (
+                              {item.imageUrl || med.imageUrl ? (
                                 <div className="w-full aspect-video rounded-2xl overflow-hidden bg-slate-50 border border-slate-300/80 shadow-2xs flex items-center justify-center p-2 relative">
                                   <img
-                                    src={item.imageUrl}
+                                    src={item.imageUrl || med.imageUrl}
                                     alt={`${med.name} 사진 ${pIdx + 1}`}
                                     className="max-h-full max-w-full object-contain"
                                     onError={(e) => {

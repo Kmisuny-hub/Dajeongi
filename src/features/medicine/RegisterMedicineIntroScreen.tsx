@@ -268,7 +268,7 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
     const img = new Image();
     img.onload = () => {
       const orientation = img.naturalWidth > img.naturalHeight ? 'landscape' : 'portrait';
-      const maxDim = 1200;
+      const maxDim = 600;
       let w = img.naturalWidth;
       let h = img.naturalHeight;
       if (w > maxDim || h > maxDim) {
@@ -286,7 +286,7 @@ export const RegisterMedicineIntroScreen: React.FC<RegisterMedicineIntroScreenPr
       const ctx = canvas.getContext('2d');
       if (ctx) {
         ctx.drawImage(img, 0, 0, w, h);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.65);
         try {
           sessionStorage.setItem(storageKey, dataUrl);
         } catch (e) {
